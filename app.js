@@ -3,7 +3,6 @@
 const $=id=>document.getElementById(id);
 const app=$('app'),act=$('act'),sheet=$('sheet'),panel=$('panel'),toast=$('toast');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const gu=n=>String(n).replace(/\d/g,d=>'૦૧૨૩૪૫૬૭૮૯'[d]);
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const K={seen:'patrika.seen',theme:'patrika.theme',fs:'patrika.fs',pos:'patrika.pos',last:'patrika.last',hl:'patrika.hl',tags:'patrika.tags'};
 const say=(t,ms=2600)=>{toast.textContent=t;toast.style.display='block';clearTimeout(say.t);say.t=setTimeout(()=>toast.style.display='none',ms)};
@@ -30,7 +29,6 @@ const loadExtras=async()=>{if(!extras){try{extras=await getJSON('issues/extras.j
 const plain=x=>String(x||'').replace(/\{\{pg:\d+\}\}/g,'');
 const swamiOf=a=>{const l=(a.subs||[]).find(x=>/આશિષ/.test(x));return l?l.replace(/^\s*આશિષ\s*:\s*/,''):(a.subs||[]).slice(-1)[0]||''};
 const articleOf=(is,b)=>is.articles.find(a=>a.id===String(b).split('-')[0]);
-const spokenOf=(a,is)=>{const l=a&&(a.subs||[]).find(x=>/^\s*તા\./.test(x));return l?l.trim():(is?is.name:'')};
 const todayIndex=n=>{const d=new Date();return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5)%n};
 const isNew=id=>{const s=store.get(K.seen,[]);return !s.includes(id)};
 const markSeen=id=>{const s=store.get(K.seen,[]);if(!s.includes(id)){s.push(id);store.set(K.seen,s)}};
@@ -52,147 +50,249 @@ const wrapRange=(el,s,e,hid)=>{
 };
 const paintHL=()=>{if(!cur)return;for(const h of HL){if(h.issue!==cur.id)continue;const el=app.querySelector(`[data-b="${CSS.escape(h.b)}"]`);if(el)wrapRange(el,h.s,h.e,h.id)}};
 
+/* ---------- English labels ---------- */
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const issueName=x=>{const m=typeof x==='string'?x.match(/^(\d{4})-(\d{2})$/):null;const y=m?+m[1]:x.year,mo=m?+m[2]:x.month;return MONTHS[mo-1]+' '+y};
+const latin=s=>String(s||'').replace(/[૦-૯]/g,d=>'૦૧૨૩૪૫૬૭૮૯'.indexOf(d));
+const volText=v=>latin(v).replace('વર્ષ','Year').replace('અંક','Issue');
+const SW_EN=[[/હરિપ્રસાદ/,'Hariprasad Swamiji'],[/પ્રબોધજીવન/,'Prabodhjivan Swamiji'],[/આનંદસાગર/,'Sadhu Anandsagardas']];
+const shortSwami=a=>{const s=swamiOf(a);for(const[r,n]of SW_EN)if(r.test(s))return n;const w=s.split(/\s+/).find(x=>/સ્વામીજી/.test(x));return w||s};
+const GMON={'જાન્યુઆરી':1,'ફેબ્રુઆરી':2,'માર્ચ':3,'એપ્રિલ':4,'મે':5,'જૂન':6,'જુલાઈ':7,'ઓગસ્ટ':8,'સપ્ટેમ્બર':9,'ઓક્ટોબર':10,'નવેમ્બર':11,'ડિસેમ્બર':12};
+const TIMES={'સવારે':'morning','બપોરે':'afternoon','સાંજે':'evening','રાત્રે':'night'};
+/* "તા. ૨૯ મે, ૨૦૨૨, place" -> "29 May 2022 · place" (date in English, place kept as written) */
+const shortDate=(a,is)=>{const l=a&&(a.subs||[]).find(x=>/^\s*તા\./.test(x));if(!l)return is?issueName(is):'';
+  let r=latin(l).replace(/^\s*તા\.\s*/,'').replace(/\.\s*$/,'');let date='',rest=r;
+  let m=r.match(/^(\d{1,2})-(\d{1,2})-(\d{4})\s*,?\s*/);
+  if(m){date=`${+m[1]} ${MONTHS[+m[2]-1].slice(0,3)} ${m[3]}`;rest=r.slice(m[0].length)}
+  else if((m=r.match(/^(\d{1,2})\s+(\S+?)\s*,?\s*(\d{4})\s*,?\s*/))&&GMON[m[2]]){date=`${+m[1]} ${MONTHS[GMON[m[2]]-1].slice(0,3)} ${m[3]}`;rest=r.slice(m[0].length)}
+  const bits=rest.split(/,\s*/).map(x=>x.trim()).filter(Boolean);const out=[date];
+  for(const b of bits){if(TIMES[b]){continue}if(/^\S+\s+(સવારે|રાત્રે|સાંજે)$/.test(b))continue;out.push(b);break}
+  return out.filter(Boolean).join(' · ')};
+const spokenOf=(a,is)=>{const l=a&&(a.subs||[]).find(x=>/^\s*તા\./.test(x));return l?l.trim():(is?issueName(is):'')};
+
+/* ---------- icons ---------- */
+const I={
+ back:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+ list:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>',
+ speak:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" fill-opacity=".15"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
+ pen:'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h5l10-10-5-5L4 15z" fill="currentColor" fill-opacity=".15"/><path d="M12.5 6.5l5 5"/><path d="M3 22h18" opacity=".5"/></svg>',
+ search:'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6" fill="currentColor" fill-opacity=".12"/><path d="M15 15l5.5 5.5"/></svg>',
+ book:'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z" fill="currentColor" fill-opacity=".12"/><path d="M12 6.5v13"/></svg>',
+ share:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12v7h14v-7"/></svg>',
+ ios:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5"/><path d="M5 11v9h14v-9"/></svg>',
+ help:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>'
+};
+
 /* ---------- views ---------- */
-const bar=(title,back,extra='')=>`<div class="bar"><div class="wrap">${back?`<a class="ib" href="#${esc(back)}" aria-label="Back" style="display:grid;place-items:center;text-decoration:none">←</a>`:''}<div class="t">${esc(title)}</div>${extra}</div><div class="prog" id="prog"></div></div>`;
+const bar=(title,o={})=>`<div class="bar"><div class="wrap"><button class="ib" data-back="1" aria-label="Back">${I.back}</button>${o.sub!==undefined?`<div class="t"><b id="bt">${esc(title)}</b><small id="bs">${esc(o.sub)}</small></div>`:`<div class="t">${esc(title)}</div>`}${o.extra||''}</div>${o.prog?'<div class="prog" id="prog"></div>':''}</div>`;
+const offlineNote=()=>navigator.onLine===false?'<div class="offline">Offline · showing issues saved on this phone</div>':'';
+const standalone=()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}};
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let installEvt=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;const b=$('instbtn');if(b)b.hidden=false});
+const installCard=()=>{if(standalone()||store.get('patrika.noinstall',false))return'';
+  return `<div class="install"><b>Add this app to your home screen</b><p>${isIOS?`In Safari, tap the Share button ${I.ios} at the bottom, then <b>Add to Home Screen</b>.`:`In Chrome, tap the <b>⋮</b> menu at the top right, then <b>Add to Home screen</b> or <b>Install app</b>.`} It then opens like an app and works without internet.</p>
+  <div class="irow"><button class="ib pri" id="instbtn" ${installEvt?'':'hidden'}>Install</button><button class="ib" data-noinstall="1">Not now</button></div></div>`};
 
 let todNow=null;
 const libraryView=async()=>{
   cur=null;const l=await loadLib(true);const fresh=l.filter(x=>isNew(x.id));const last=store.get(K.last,null);
   const lastIssue=last&&l.find(x=>x.id===last);
   const years=[...new Set(l.map(x=>x.year))].sort((a,b)=>b-a);
-  const body=years.map(y=>`<div class="yr">${gu(y)}</div><div class="issues">${l.filter(x=>x.year===y).sort((a,b)=>b.month-a.month).map(x=>
-    `<a class="row" href="#issue-${esc(x.id)}"><span class="cover" aria-hidden="true"></span><span style="flex:1"><b>${esc(x.name)}${isNew(x.id)?'<span class="new">New</span>':''}</b><small>${esc((x.titles||[]).join(' · '))}</small>${pct(x.id)?`<span class="mini" aria-label="${pct(x.id)}% read"><i style="width:${pct(x.id)}%"></i></span>`:''}</span>${pct(x.id)?`<small class="pc">${pct(x.id)>=99?'Read':pct(x.id)+'%'}</small>`:''}</a>`).join('')}</div>`).join('');
+  const body=years.map(y=>`<div class="yr">${y}</div><div class="issues">${l.filter(x=>x.year===y).sort((a,b)=>b.month-a.month).map(x=>
+    `<a class="row" href="#issue-${esc(x.id)}"><span class="cover" aria-hidden="true"></span><span style="flex:1"><b class="en">${esc(issueName(x))}${isNew(x.id)?'<span class="new">New</span>':''}</b><small>${esc((x.titles||[]).join(' · '))}</small>${pct(x.id)?`<span class="mini" aria-label="${pct(x.id)}% read"><i style="width:${pct(x.id)}%"></i></span>`:''}</span>${pct(x.id)?`<small class="pc">${pct(x.id)>=99?'Read':pct(x.id)+'%'}</small>`:''}</a>`).join('')}</div>`).join('');
   const ex=await loadExtras();let tod='';
   const pool=ex.thoughts.filter(t=>l.some(x=>x.id===t.issue));
   if(pool.length){const t=pool[todayIndex(pool.length)];try{const is=await loadIssue(t.issue);const a=articleOf(is,t.b);
     tod=`<div class="tod"><small>Thought of the day</small><a href="#issue-${esc(t.issue)}--${esc(t.b)}" class="todq">${esc(t.t)}</a>
-      <div class="todm"><span>${esc(swamiOf(a))}<br>${esc(a.title)} · ${esc(spokenOf(a,is))}</span><button class="ib" data-tod="1" aria-label="Share as image">Share</button></div></div>`;
+      <div class="todm"><span>${esc(shortSwami(a))}<br>${esc(shortDate(a,is))}</span><button class="ib" data-tod="1" aria-label="Share as image">${I.share}<span>Share</span></button></div></div>`;
     todNow={t:t.t,title:a.title,name:spokenOf(a,is)}}catch(e){}}
-  app.innerHTML=`<div class="mast"><div class="wrap"><h1>હરિપ્રબોધમ્ આચમન</h1><p>Patrika Reading Must</p><i></i></div></div>
-  <div class="wrap">${tod}${fresh.length?`<a class="resume newbar" href="#issue-${esc(fresh[0].id)}"><span style="flex:1"><small>New issue is here</small><b>${esc(fresh[0].name)}</b></span><span aria-hidden="true">→</span></a>`:''}${lastIssue&&!fresh.some(x=>x.id===lastIssue.id)?`<a class="resume" href="#issue-${esc(lastIssue.id)}"><span style="flex:1"><small>Continue reading where you left off · ${pct(lastIssue.id)}% read</small><b>${esc(lastIssue.name)}</b></span><span aria-hidden="true">→</span></a>`:''}
-  <a class="row" href="#highlights" style="margin-top:14px"><span style="font-size:26px;width:46px;text-align:center" aria-hidden="true">✎</span><span><b>My highlights</b><small>${HL.length?HL.length+(HL.length===1?' highlight':' highlights')+' · search by topic':'Select text while reading to highlight it'}</small></span></a>
-  <div class="two"><a class="row" href="#search"><span class="ico" aria-hidden="true">⌕</span><span><b>Search</b><small>Every issue</small></span></a><a class="row" href="#prasang"><span class="ico" aria-hidden="true">❦</span><span><b>Prasang index</b><small>${ex.prasangs.length} stories</small></span></a></div>
-  ${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically, sorted by year and month.</div></div>`;
-  document.title='HP Aachaman';scrollTo(0,0);
+  let main='';
+  if(fresh.length){const f=fresh[0];const other=lastIssue&&lastIssue.id!==f.id&&pct(lastIssue.id)?lastIssue:null;
+    main=`<div class="resume newbar"><a href="#issue-${esc(f.id)}" class="rmain"><span style="flex:1"><small>New issue is here</small><b>${esc(issueName(f))}</b></span><span aria-hidden="true">→</span></a>${other?`<a class="rsub" href="#issue-${esc(other.id)}">Or continue ${esc(issueName(other))} · ${pct(other.id)}% read →</a>`:''}</div>`}
+  else if(lastIssue)main=`<div class="resume"><a href="#issue-${esc(lastIssue.id)}" class="rmain"><span style="flex:1"><small>Continue reading · ${pct(lastIssue.id)}% read</small><b>${esc(issueName(lastIssue))}</b></span><span aria-hidden="true">→</span></a></div>`;
+  app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>Patrika Reading Must</p><i></i></div></div>
+  <div class="wrap">${offlineNote()}${installCard()}${tod}${main}
+  <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${HL.length||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>All issues</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
+  ${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.<br><a href="#help">Help · how to use this app</a></div></div>`;
+  document.title='HP Aachaman';
 };
 
 const blockHTML=(b,bid)=>{
-  const x=esc(b.x).replace(/\{\{pg:(\d+)\}\}/g,(m,p)=>`<span class="pg" id="pg-${p}" data-pg="પાન ${gu(p)}"></span>`);
+  const x=esc(b.x).replace(/\{\{pg:(\d+)\}\}/g,(m,p)=>`<span class="pg" id="pg-${p}" data-pg="p. ${p}"></span>`);
   const cls=b.k==='v'?'v':b.k==='b'?'b':b.k==='h'?'h':'';
   return `<p${cls?` class="${cls}"`:''} data-b="${bid}">${x}</p>`;
 };
-const issueView=async(id,target)=>{
-  const is=await loadIssue(id);cur=is;store.set(K.last,id);markSeen(id);
-  const toc=is.articles.map(a=>`<li><a class="tt" href="#issue-${esc(id)}--${esc(a.id)}">${esc(a.title)}</a>
+const tocHTML=(is,ex,here)=>is.articles.map(a=>{const ps=(ex.prasangs||[]).filter(p=>p.issue===is.id&&p.b.split('-')[0]===a.id);
+  return `<li${a.id===here?' class="here"':''}><a class="tt" data-goto="${esc(a.id)}" href="#issue-${esc(is.id)}--${esc(a.id)}">${esc(a.title)}${a.id===here?'<span class="youare">You are here</span>':''}</a>
     ${a.subs&&a.subs.length?`<div class="ts">${a.subs.map(esc).join('<br>')}</div>`:''}
-    <div class="chips"><span>Pages</span>${(a.pages||[]).map(p=>`<a href="#issue-${esc(id)}--pg-${p}">${p}</a>`).join('')}</div></li>`).join('');
-  const arts=is.articles.map(a=>`<section class="art" id="${esc(a.id)}"><h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}<button class="lnk" data-link="${esc(a.id)}">↗ Share link to this article</button>
-    <div class="txt">${a.blocks.map((b,i)=>blockHTML(b,a.id+'-'+i)).join('')}</div></section>`).join('');
-  const extra=`<button class="ib" data-do="index" aria-label="Contents">☰</button><button class="ib" data-do="speak" aria-label="Read aloud">🔊</button><span class="pct" id="pct" aria-live="off"></span><button class="ib" data-do="look" aria-label="Text size and theme">Aa</button>`;
-  app.innerHTML=bar(is.name,'library',extra)+`<div class="wrap"><div class="ihead"><h1>${esc(is.name)}</h1>${is.vol?`<p>${esc(is.vol)}</p>`:''}</div>
-    <h3 style="margin:18px 0 0;color:var(--mute);font-size:15px">Contents</h3><ol class="toc" id="toc">${toc}</ol>${arts}<div class="end">— End of issue —</div></div>`;
-  document.title=is.name+' · HP Aachaman';
+    ${ps.length?`<div class="stories"><span>Prasangs</span>${ps.map(p=>`<a data-goto="${esc(p.b)}" href="#issue-${esc(is.id)}--${esc(p.b)}">${esc(p.title)}</a>`).join('')}</div>`:''}
+    <div class="chips"><span>Pages</span>${(a.pages||[]).map(p=>`<a data-goto="pg-${p}" href="#issue-${esc(is.id)}--pg-${p}">${p}</a>`).join('')}</div></li>`}).join('');
+const issueView=async(id,opt={})=>{
+  const is=await loadIssue(id);const ex=await loadExtras();cur=is;if(!opt.jump){store.set(K.last,id)}markSeen(id);
+  const l=await loadLib();const ix=l.findIndex(x=>x.id===id);const newer=l[ix-1],older=l[ix+1];
+  const arts=is.articles.map((a,k)=>{const nx=is.articles[k+1];return `<section class="art" id="${esc(a.id)}"><h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}<button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this article</button>
+    <div class="txt">${a.blocks.map((b,i)=>blockHTML(b,a.id+'-'+i)).join('')}</div>
+    ${nx?`<button class="nextart" data-goto="${esc(nx.id)}"><small>Next article</small><b>${esc(nx.title)}</b><span aria-hidden="true">→</span></button>`:''}</section>`}).join('');
+  const extra=`<button class="ib" data-do="index" aria-label="Contents">${I.list}</button><button class="ib" data-do="speak" aria-label="Read aloud">${I.speak}</button><button class="ib" data-do="look" aria-label="Text size and theme">Aa</button>`;
+  app.innerHTML=bar(issueName(is),{sub:'',extra,prog:true})+`<div class="wrap"><div class="ihead"><h1 class="en">${esc(issueName(is))}</h1>${is.vol?`<p>${esc(volText(is.vol))}</p>`:''}</div>
+    <h3 class="cap">Contents</h3><ol class="toc" id="toc">${tocHTML(is,ex,null)}</ol>${arts}
+    <div class="end">End of ${esc(issueName(is))}</div>
+    <div class="issnav">${older?`<a href="#issue-${esc(older.id)}"><small>← Older issue</small><b>${esc(issueName(older))}</b></a>`:'<span></span>'}${newer?`<a href="#issue-${esc(newer.id)}" style="text-align:end"><small>Newer issue →</small><b>${esc(issueName(newer))}</b></a>`:'<span></span>'}</div></div>`;
+  document.title=issueName(is)+' · HP Aachaman';
   paintHL();
+};
+const restoreReading=id=>{
   const fr=document.fonts&&document.fonts.ready||Promise.resolve();
-  if(!target)fr.then(()=>requestAnimationFrame(()=>{
-    if(!target){const p=store.get(K.pos,{})[id];const el=p&&app.querySelector(`[data-b="${CSS.escape(p.b)}"]`);if(el){el.scrollIntoView({block:'start'});scrollBy(0,p.d||0)}else scrollTo(0,0)}
-    onScroll();
-  }));
+  return fr.then(()=>new Promise(res=>requestAnimationFrame(()=>{const p=store.get(K.pos,{})[id];const el=p&&app.querySelector(`[data-b="${CSS.escape(p.b)}"]`);if(el){el.scrollIntoView({block:'start'});scrollBy(0,p.d||0)}else scrollTo(0,0);onScroll();res()})));
 };
 
-const searchView=()=>{
+const searchView=async()=>{
   cur=null;
-  app.innerHTML=bar('Search','library')+`<div class="wrap"><div class="ihead"><h1>Search</h1><p>Find a word or phrase in every issue.</p></div>
-    <input id="sq" type="search" placeholder="Type a Gujarati word…" autocomplete="off" style="width:100%;font-size:18px;min-height:50px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin:14px 0 6px">
-    <p class="hint" id="sinfo" style="color:var(--mute);font-size:14px;margin:4px 0 12px"></p><div id="sres"></div></div>`;
+  app.innerHTML=bar('Search')+`<div class="wrap"><div class="ihead"><h1>Search</h1><p>Find a word or phrase in every issue.</p></div>
+    <input id="sq" type="search" placeholder="Type a Gujarati word…" autocomplete="off" class="field">
+    <p class="hint" id="sinfo"></p><div id="sres"></div></div>`;
   let all=null,t;
   const load=async()=>{if(all)return all;const l=await loadLib();all=[];for(const x of l){try{const is=await loadIssue(x.id);for(const a of is.articles)a.blocks.forEach((b,i)=>all.push({is,a,b:a.id+'-'+i,x:plain(b.x)}))}catch(e){}}return all};
-  const run=async()=>{const q=$('sq').value.trim();const info=$('sinfo'),res=$('sres');
+  const run=async()=>{const q=$('sq').value.trim();const info=$('sinfo'),res=$('sres');store.set('patrika.lastq',q);
     if(q.length<2){info.textContent='Type at least 2 letters.';res.innerHTML='';return}
-    info.textContent='Searching…';const rows=await load();if($('sq').value.trim()!==q)return;
+    info.textContent='Searching…';const rows=await load();if(!$('sq')||$('sq').value.trim()!==q)return;
     const ql=q.toLowerCase();const hits=[];let total=0;
     for(const r of rows){const xl=r.x.toLowerCase();let i=xl.indexOf(ql);if(i<0)continue;let c=0;while(i>=0){c++;i=xl.indexOf(ql,i+ql.length)}total+=c;hits.push(r)}
     info.textContent=hits.length?`Found ${total} times in ${hits.length} paragraphs`:'Nothing found. Try a shorter word.';
     res.innerHTML=hits.slice(0,200).map(r=>{const i=r.x.toLowerCase().indexOf(ql);let st=Math.max(0,i-70),en=Math.min(r.x.length,i+q.length+110);if(st>0){const k=r.x.lastIndexOf(' ',st);st=k<0?0:k+1}if(en<r.x.length){const k=r.x.indexOf(' ',en);en=k<0?r.x.length:k}
       const snip=(st?'…':'')+esc(r.x.slice(st,i))+'<mark class="hl">'+esc(r.x.slice(i,i+q.length))+'</mark>'+esc(r.x.slice(i+q.length,en))+(en<r.x.length?'…':'');
-      return `<a class="row hit" href="#issue-${esc(r.is.id)}--${esc(r.b)}"><span><small>${esc(r.is.name)} · ${esc(r.a.title)}</small><span class="snip">${snip}</span></span></a>`}).join('')+(hits.length>200?'<p class="empty">Showing the first 200. Add another word to narrow it down.</p>':'');
+      return `<a class="row hit" href="#issue-${esc(r.is.id)}--${esc(r.b)}"><span><small>${esc(issueName(r.is))} · ${esc(r.a.title)}</small><span class="snip">${snip}</span></span></a>`}).join('')+(hits.length>200?'<p class="empty">Showing the first 200. Add another word to narrow it down.</p>':'');
   };
   $('sq').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(run,250)});
-  const prev=store.get('patrika.lastq','');if(prev){$('sq').value=prev;run()}
-  $('sq').addEventListener('change',()=>store.set('patrika.lastq',$('sq').value.trim()));
-  document.title='Search · HP Aachaman';scrollTo(0,0);setTimeout(()=>{try{$('sq').focus()}catch(e){}},50);
+  const prev=store.get('patrika.lastq','');if(prev){$('sq').value=prev;await run()}else setTimeout(()=>{try{$('sq').focus()}catch(e){}},50);
+  document.title='Search · HP Aachaman';
 };
 const prasangView=async()=>{
   cur=null;const ex=await loadExtras();const l=await loadLib();
   const groups=l.map(x=>({x,items:ex.prasangs.filter(p=>p.issue===x.id)})).filter(g=>g.items.length);
   const parts=[];for(const g of groups){let is=null;try{is=await loadIssue(g.x.id)}catch(e){}
-    parts.push(`<div class="yr" style="font-size:20px">${esc(g.x.name)}</div><ol class="plist">${g.items.map(p=>{const a=is&&articleOf(is,p.b);
-      return `<li><a href="#issue-${esc(p.issue)}--${esc(p.b)}"><b>${esc(p.title)}</b><small>${esc(a?a.title:'')}</small></a></li>`}).join('')}</ol>`)}
-  app.innerHTML=bar('Prasang index','library')+`<div class="wrap"><div class="ihead"><h1>Prasang index</h1><p>Every પ્રસંગ (story) in the issues. Tap one to read it.</p></div>${parts.join('')||'<p class="empty">No stories listed yet.</p>'}<div class="foot"></div></div>`;
-  document.title='Prasang index · HP Aachaman';scrollTo(0,0);
+    parts.push(`<section><div class="yr sticky">${esc(issueName(g.x))}</div><ol class="plist">${g.items.map(p=>{const a=is&&articleOf(is,p.b);
+      return `<li><a href="#issue-${esc(p.issue)}--${esc(p.b)}"><b>${esc(p.title)}</b><small>${esc(a?a.title:'')}</small></a></li>`}).join('')}</ol></section>`)}
+  app.innerHTML=bar('Prasangs')+`<div class="wrap"><div class="ihead"><h1>Prasangs</h1><p>Every story (પ્રસંગ) in the issues. Tap one to read it.</p></div>${parts.join('')||'<p class="empty">No stories listed yet.</p>'}<div class="foot"></div></div>`;
+  document.title='Prasangs · HP Aachaman';
 };
-const hlView=()=>{
-  cur=null;let q='',tag='';
-  const tags=allTags();
-  app.innerHTML=bar('My highlights','library')+`<div class="wrap"><div class="ihead"><h1>My highlights</h1><p>Pick a topic or type a word to search.</p></div>
-    <input id="q" type="search" placeholder="Search…" style="width:100%;font-size:17px;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin:14px 0 10px">
-    <div class="chips" id="tf" style="margin:0 0 14px">${tags.map(t=>`<a href="#highlights" data-tag="${esc(t)}" style="padding:0 12px">${esc(t)}</a>`).join('')}</div><div id="hlist"></div></div>`;
+const hlView=async()=>{
+  cur=null;let q='',tag='',sort=store.get('patrika.hlsort','new');
+  const tags=allTags();const meta={};
+  for(const id of [...new Set(HL.map(h=>h.issue))]){try{const is=await loadIssue(id);meta[id]=is}catch(e){}}
+  app.innerHTML=bar('My highlights')+`<div class="wrap"><div class="ihead"><h1>My highlights</h1><p>Pick a topic or type a word to search.</p></div>
+    <input id="q" type="search" placeholder="Search your highlights…" class="field">
+    <div class="seg" role="group" aria-label="Sort"><button data-sort="new">Newest first</button><button data-sort="issue">By issue</button></div>
+    <div class="chips tagf" id="tf">${tags.map(t=>`<a href="#highlights" data-tag="${esc(t)}">${esc(t)}</a>`).join('')}</div><div id="hlist"></div></div>`;
+  const order=(a,b)=>sort==='issue'?(b.issue.localeCompare(a.issue)||a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s):b.ts-a.ts;
   const draw=()=>{
     const ql=q.trim().toLowerCase();
-    const list=HL.filter(h=>(!tag||(h.tags||[]).includes(tag))&&(!ql||h.t.toLowerCase().includes(ql)||(h.tags||[]).some(t=>t.toLowerCase().includes(ql)))).sort((a,b)=>b.ts-a.ts);
-    $('tf').querySelectorAll('[data-tag]').forEach(a=>{const on=a.dataset.tag===tag;a.style.background=on?'var(--mast)':'';a.style.color=on?'var(--mastInk)':''});
-    $('hlist').innerHTML=list.length?list.map(h=>`<div class="row" style="display:block;margin-bottom:12px">
-      <div style="font-size:var(--fs);line-height:1.7;text-align:justify">${esc(h.t)}</div>
-      <small style="margin-top:8px">${esc(h.name||h.issue)}${h.title?' · '+esc(h.title):''}</small>
-      <div class="chips" style="margin:8px 0 0">${(h.tags||[]).map(t=>`<span style="background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--ink)">${esc(t)}</span>`).join('')}
-      <a href="#issue-${esc(h.issue)}--${esc(h.b)}" style="padding:0 12px;margin-inline-start:auto">Open →</a>
-      <a href="#highlights" data-edit="${esc(h.id)}" style="padding:0 12px">Topics</a></div></div>`).join(''):`<p class="empty">${HL.length?'Nothing found for this search.':'No highlights yet. While reading, select some text and tap “Highlight”.'}</p>`;
+    const list=HL.filter(h=>(!tag||(h.tags||[]).includes(tag))&&(!ql||h.t.toLowerCase().includes(ql)||(h.tags||[]).some(t=>t.toLowerCase().includes(ql)))).sort(order);
+    app.querySelectorAll('[data-sort]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sort===sort));
+    $('tf').querySelectorAll('[data-tag]').forEach(a=>a.classList.toggle('on',a.dataset.tag===tag));
+    $('hlist').innerHTML=list.length?list.map(h=>{const is=meta[h.issue];const a=is&&articleOf(is,h.b);return `<div class="row hcard">
+      <div class="htext">${esc(h.t)}</div>
+      <small>${esc(issueName(h.issue))}${a?' · '+esc(a.title):''}${a?'<br>'+esc(shortDate(a,is)):''}</small>
+      <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
+      <a href="#issue-${esc(h.issue)}--${esc(h.b)}" class="hbtn" style="margin-inline-start:auto">Open →</a>
+      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></div></div>`}).join(''):`<p class="empty">${HL.length?'Nothing found for this search.':'No highlights yet. While reading, select some text and tap “Highlight”.'}</p>`;
   };
   $('q').addEventListener('input',e=>{q=e.target.value;draw()});
-  app.addEventListener('click',function f(e){
-    if(!location.hash.startsWith('#highlights')){app.removeEventListener('click',f);return}
-    const t=e.target.closest('[data-tag]');if(t){e.preventDefault();tag=tag===t.dataset.tag?'':t.dataset.tag;draw();return}
-    const ed=e.target.closest('[data-edit]');if(ed){e.preventDefault();const h=HL.find(x=>x.id===ed.dataset.edit);if(h)tagSheet([h],()=>hlView(),true)}
-  });
-  draw();document.title='My highlights';scrollTo(0,0);
+  app.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-sort]');if(!b)return;sort=b.dataset.sort;store.set('patrika.hlsort',sort);draw()});
+  $('tf').addEventListener('click',e=>{const t=e.target.closest('[data-tag]');if(t){e.preventDefault();tag=tag===t.dataset.tag?'':t.dataset.tag;draw()}});
+  $('hlist').addEventListener('click',e=>{const ed=e.target.closest('[data-edit]');if(ed){e.preventDefault();const h=HL.find(x=>x.id===ed.dataset.edit);if(h)tagSheet([h],()=>draw(),true)}});
+  draw();document.title='My highlights · HP Aachaman';
 };
-
-/* ---------- routing ---------- */
-const jump=t=>{const el=/^a\d+-\d+$/.test(t)?app.querySelector(`[data-b="${CSS.escape(t)}"]`):$(t);if(!el)return;
-  if(/^a\d+-\d+$/.test(t)){el.scrollIntoView({block:'center'});el.animate&&el.animate([{background:'var(--hl)'},{background:'transparent'}],{duration:1600})}
+const helpView=()=>{
+  cur=null;
+  app.innerHTML=bar('Help')+`<div class="wrap help"><div class="ihead"><h1>How to use this app</h1></div>
+  <h3>Add it to your home screen</h3><p><b>iPhone:</b> open the link in Safari, tap Share ${I.ios}, then <b>Add to Home Screen</b>.<br><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.<br>After that it opens like an app and works without internet.</p>
+  <h3>Reading</h3><p>Each issue reads top to bottom in one column. The app remembers where you stopped. Tap ${I.list} for the contents, the stories (prasangs) and the original page numbers. The line under the month shows which article you're in and how much you've read.</p>
+  <h3>Text size and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, pick Light, Sepia or Night, and show or hide the original page numbers.</p>
+  <h3>Highlights and topics</h3><p>Press and hold a word, drag to select the lines you want, then tap <b>Highlight</b>. Pick or type a topic so you can find it later in <b>My highlights</b>. Tap a highlight to change its topics or remove it.</p>
+  <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos.</p>
+  <h3>Read aloud</h3><p>Tap ${I.speak} to have the issue read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice.</p>
+  <h3>Search and prasangs</h3><p><b>Search</b> looks through every issue. <b>Prasangs</b> lists all the stories. When you open one, a small bar at the top takes you back to the list or to your own reading place.</p>
+  <div class="foot">HP Aachaman</div></div>`;
+  document.title='Help · HP Aachaman';
+};
+/* ---------- navigation: back returns to where you came from ---------- */
+const ss={get(k,d){try{const v=sessionStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let stack=ss.get('patrika.nav',[]),scrollMem=ss.get('patrika.navy',{}),curHash=null,jumpCtx=null;
+const SRC={library:'Home',prasang:'Prasangs',search:'Search results',highlights:'My highlights'};
+const saveNav=()=>{ss.set('patrika.nav',stack.slice(-40));ss.set('patrika.navy',scrollMem)};
+const goBack=()=>{if(stack.length>1)history.back();else location.hash='library'};
+const pill=$('pill');
+const hidePill=()=>{pill.classList.remove('on');pill.innerHTML=''};
+const endJump=()=>{jumpCtx=null;hidePill();app.querySelectorAll('.landed').forEach(e=>e.classList.remove('landed'));if(cur){store.set(K.last,cur.id);onScroll()}};
+const showPill=()=>{if(!jumpCtx)return;const c=jumpCtx;
+  pill.innerHTML=`${c.src?`<button data-pill="back">← ${esc(c.src)}</button>`:''}${c.prev?`<button data-pill="mine">My reading place</button>`:''}<button data-pill="stay" aria-label="Stay here and keep reading">Keep reading here ✓</button>`;
+  pill.classList.add('on')};
+pill.addEventListener('click',e=>{const b=e.target.closest('[data-pill]');if(!b||!jumpCtx)return;const c=jumpCtx;
+  if(b.dataset.pill==='back'){goBack();return}
+  if(b.dataset.pill==='stay'){endJump();say('Your reading place is now here');return}
+  if(b.dataset.pill==='mine'){jumpCtx=null;hidePill();app.querySelectorAll('.landed').forEach(e=>e.classList.remove('landed'));
+    if(c.prev.issue===cur.id){restoreReading(cur.id)}else{location.hash='issue-'+c.prev.issue}}});
+const findTarget=t=>/^a\d+-\d+$/.test(t)?app.querySelector(`[data-b="${CSS.escape(t)}"]`):$(t);
+const jump=(t,mark)=>{const el=findTarget(t);if(!el)return;
+  if(/^a\d+-\d+$/.test(t)){el.scrollIntoView({block:'start'});scrollBy(0,-Math.round(innerHeight*0.18));if(mark){app.querySelectorAll('.landed').forEach(e=>e.classList.remove('landed'));el.classList.add('landed')}}
   else{el.scrollIntoView({block:'start'});if(t.startsWith('pg-'))scrollBy(0,-110)}onScroll()};
 const route=async()=>{
   hideAct();closeSheet();stopSpeak();
+  if(curHash!==null)scrollMem[curHash]=scrollY;
   const h=location.hash.slice(1);
+  const isBack=stack.length>1&&stack[stack.length-2]===h;
+  const from=stack[stack.length-1];
+  if(isBack)stack.pop();else if(from!==h)stack.push(h);
+  curHash=h;saveNav();
+  const restore=()=>{if(isBack&&scrollMem[h]!=null)scrollTo(0,scrollMem[h]);else scrollTo(0,0)};
+  if(jumpCtx&&!(h.startsWith('issue-'+(cur&&cur.id)))){jumpCtx=null;hidePill()}
   try{
-    if(h==='highlights')return hlView();
-    if(h==='search')return searchView();
-    if(h==='prasang')return await prasangView();
+    if(h==='highlights'){await hlView();return restore()}
+    if(h==='search'){await searchView();return restore()}
+    if(h==='prasang'){await prasangView();return restore()}
+    if(h==='help'){helpView();return restore()}
     const m=h.match(/^issue-(\d{4}-\d{2})(?:--(.+))?$/);
     if(m){
-      if(!(cur&&cur.id===m[1]&&app.querySelector('[data-b]')))await issueView(m[1],!!m[2]);
-      if(m[2]){jump(m[2]);history.replaceState(null,'','#issue-'+m[1])}
+      const id=m[1],t=m[2];const block=t&&/^a\d+-\d+$/.test(t);
+      if(block){ // came from a list: mark the spot, keep the reader's own place
+        const prevPos=store.get(K.pos,{})[store.get(K.last,'')];const prevIssue=store.get(K.last,null);
+        jumpCtx={src:SRC[from]||(from&&from.startsWith('issue-')?null:'Home'),prev:prevIssue&&prevPos?{issue:prevIssue}:null};
+        if(jumpCtx.prev&&prevIssue===id){const p=prevPos;if(p&&p.b===t)jumpCtx.prev=null}
+      }
+      if(!(cur&&cur.id===id&&app.querySelector('[data-b]')))await issueView(id,{jump:!!block});
+      await (document.fonts&&document.fonts.ready||Promise.resolve());
+      if(t){jump(t,block);history.replaceState(null,'','#issue-'+id);stack[stack.length-1]='issue-'+id;curHash='issue-'+id;saveNav();if(block)showPill()}
+      else if(isBack&&scrollMem[h]!=null){scrollTo(0,scrollMem[h]);onScroll()}
+      else await restoreReading(id);
       return;
     }
-    if(h==='library')return await libraryView();
-    const last=store.get(K.last,null);
-    if(!h&&last){history.replaceState(null,'','#issue-'+last);return await issueView(last)}
-    return await libraryView();
-  }catch(e){console.error(e);app.innerHTML=bar('હરિપ્રબોધમ્','library')+`<div class="wrap"><p class="empty">This page could not open. Check your internet and try again.</p></div>`}
+    if(h==='library'||!h){
+      const last=store.get(K.last,null);
+      if(!h&&last&&!stack.slice(0,-1).length){history.replaceState(null,'','#issue-'+last);stack[stack.length-1]='issue-'+last;curHash='issue-'+last;saveNav();await issueView(last);return await restoreReading(last)}
+      await libraryView();return restore();
+    }
+    await libraryView();restore();
+  }catch(e){console.error(e);app.innerHTML=bar('HP Aachaman')+`<div class="wrap"><p class="empty">${navigator.onLine===false?"You're offline, and this page hasn't been saved on this phone yet. Connect to the internet and try again.":'This page could not open. Check your internet and try again.'}</p></div>`}
 };
+addEventListener('online',()=>{if(!cur&&(curHash==='library'||!curHash))libraryView()});
+addEventListener('offline',()=>{if(!cur&&(curHash==='library'||!curHash))libraryView()});
 
 /* ---------- reading position ---------- */
 let posT;
 const onScroll=()=>{
-  const p=$('prog');let pc=0;if(p){const d=document.documentElement,max=d.scrollHeight-innerHeight;pc=max>0?Math.min(100,Math.round(scrollY/max*100)):0;p.style.width=pc+'%';const t=$('pct');if(t)t.textContent=pc+'%'}
-  if(!cur)return;clearTimeout(posT);posT=setTimeout(()=>{
-    const bs=app.querySelectorAll('[data-b]');let pick=null;
-    for(const el of bs){const r=el.getBoundingClientRect();if(r.bottom>64){pick={b:el.dataset.b,d:Math.round(64-r.top)};break}}
+  const p=$('prog');let pc=0;if(p){const d=document.documentElement,max=d.scrollHeight-innerHeight;pc=max>0?Math.min(100,Math.round(scrollY/max*100)):0;p.style.width=pc+'%'}
+  if(!cur)return;
+  let here=null;for(const s of app.querySelectorAll('section.art')){if(s.getBoundingClientRect().top<120)here=s.id}
+  const a=here&&cur.articles.find(x=>x.id===here);const bs=$('bs');if(bs)bs.textContent=(a?a.title+' · ':'Contents · ')+pc+'% read';
+  if(jumpCtx)return; // don't move the reader's own place while visiting a story
+  clearTimeout(posT);posT=setTimeout(()=>{
+    const bl=app.querySelectorAll('[data-b]');let pick=null;
+    for(const el of bl){const r=el.getBoundingClientRect();if(r.bottom>64){pick={b:el.dataset.b,d:Math.round(64-r.top)};break}}
     if(!pick)return;const all=store.get(K.pos,{});pick.pc=pc;all[cur.id]=pick;store.set(K.pos,all);
   },300);
 };
 addEventListener('scroll',onScroll,{passive:true});
-
 /* ---------- selection → action bar ---------- */
 let selSegs=null,tapHL=null;
 const hideAct=()=>{act.classList.remove('on');selSegs=null;tapHL=null};
@@ -222,14 +322,14 @@ act.addEventListener('click',e=>{
   if(tapHL){const h=HL.find(x=>x.id===tapHL);hideAct();if(!h)return;
     if(a==='rm'){HL=HL.filter(x=>x.id!==h.id);saveHL();unpaint(h.id);say('Highlight removed')}
     if(a==='tag')tagSheet([h],null,true);
-    if(a==='share')shareQuote(h.t,{title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur):h.name});
+    if(a==='share')shareQuote(h.t,{title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur):issueName(h.issue)});
     return}
   const segs=selSegs;if(!segs)return;hideAct();getSelection().removeAllRanges();
   if(a==='hl')tagSheet(addHL(segs));
   if(a==='share')shareQuote(segs.map(g=>g.t.trim()).filter(Boolean).join('\n'),{title:artOf(segs[0].b)?.title,name:spokenOf(artOf(segs[0].b),cur)});
 });
 const artOf=b=>cur&&cur.articles.find(a=>a.id===b.split('-')[0]);
-const addHL=segs=>{const ts=Date.now();const made=segs.map((g,i)=>({id:ts.toString(36)+i,issue:cur.id,name:cur.name,title:artOf(g.b)?.title||'',b:g.b,s:g.s,e:g.e,t:g.t.trim(),tags:[],ts}));
+const addHL=segs=>{const ts=Date.now();const made=segs.map((g,i)=>({id:ts.toString(36)+i,issue:cur.id,name:issueName(cur),title:artOf(g.b)?.title||'',b:g.b,s:g.s,e:g.e,t:g.t.trim(),tags:[],ts}));
   HL.push(...made);saveHL();for(const h of made){const el=app.querySelector(`[data-b="${CSS.escape(h.b)}"]`);if(el)wrapRange(el,h.s,h.e,h.id)}return made};
 const unpaint=id=>app.querySelectorAll(`mark.hl[data-h="${CSS.escape(id)}"]`).forEach(m=>{const p=m.parentNode;while(m.firstChild)p.insertBefore(m.firstChild,m);p.removeChild(m);p.normalize()});
 app.addEventListener('click',e=>{
@@ -243,6 +343,7 @@ document.addEventListener('click',e=>{if(tapHL&&!e.target.closest('mark.hl,#act'
 const openSheet=html=>{panel.innerHTML=html;sheet.classList.add('on')};
 const closeSheet=()=>{sheet.classList.remove('on');panel.innerHTML=''};
 sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet.classList.contains('on'))closeSheet()});
 const tagSheet=(hs,after,editing)=>{
   let chosen=new Set(hs[0].tags||[]);const pool=allTags();
   const chips=()=>[...new Set([...pool,...chosen])].map(t=>`<button data-t="${esc(t)}" style="min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);cursor:pointer;${chosen.has(t)?'background:var(--mast);color:var(--mastInk);border-color:transparent':'background:var(--card)'}">${esc(t)}</button>`).join('');
@@ -259,15 +360,16 @@ const tagSheet=(hs,after,editing)=>{
     closeSheet();if(after)after()});
 };
 
-/* ---------- text size and theme ---------- */
+/* ---------- text size, theme, page numbers ---------- */
+let showPg=store.get('patrika.pgnum',true);document.documentElement.classList.toggle('nopg',!showPg);
 const lookSheet=()=>{
   openSheet(`<h3>Text size and theme</h3>
   <p class="hint">Text size</p><div class="btns" style="grid-template-columns:1fr auto 1fr;align-items:center"><button data-fs="-1" aria-label="Smaller text" style="font-size:15px">A−</button><b style="padding:0 10px">${fs}</b><button data-fs="1" aria-label="Larger text" style="font-size:22px">A+</button></div>
-  <p class="hint" style="margin-top:16px">Theme</p><div class="themes">${THEMES.map(([k,l])=>`<button data-theme-set="${k}" class="sw sw-${k}${theme===k?' on':''}" aria-pressed="${theme===k}"><span>ક</span>${l}</button>`).join('')}</div>
+  <p class="hint" style="margin-top:16px">Theme</p><div class="themes">${THEMES.map(([k,l])=>`<button data-theme-set="${k}" class="sw${theme===k?' on':''}" aria-pressed="${theme===k}"><i class="tile tile-${k}">ક</i>${l}</button>`).join('')}</div>
+  <p class="hint" style="margin-top:16px">Original page numbers in the text</p><div class="seg"><button data-pgset="1" aria-pressed="${showPg}">Show</button><button data-pgset="0" aria-pressed="${!showPg}">Hide</button></div>
   <div class="btns" style="grid-template-columns:1fr;margin-top:16px"><button data-x="close">Done</button></div>`);
   panel.querySelector('[data-x="close"]').addEventListener('click',closeSheet);
 };
-
 /* ---------- share a quote as an image ---------- */
 let logoImg=null;const logo=()=>logoImg||(logoImg=new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src='icon-192.png'}));
 const wrapLines=(ctx,text,W)=>{const out=[];for(const para of text.split('\n')){const words=para.split(/\s+/).filter(Boolean);let line=[];
@@ -307,7 +409,7 @@ const shareQuote=async(text,meta)=>{
 
 /* ---------- new issue check when the app comes back ---------- */
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible')return;
-  try{const before=(lib||[]).map(x=>x.id).join();const l=await loadLib(true);if(before&&l.map(x=>x.id).join()!==before){const n=l.find(x=>isNew(x.id));if(n){say('New issue: '+n.name+' (see Library)',5000)}if(!cur)libraryView()}}catch(e){}});
+  try{const before=(lib||[]).map(x=>x.id).join();const l=await loadLib(true);if(before&&l.map(x=>x.id).join()!==before){const n=l.find(x=>isNew(x.id));if(n){say('New issue: '+issueName(n)+' (see Home)',5000)}if(!cur)libraryView()}}catch(e){}});
 
 /* ---------- read aloud ---------- */
 const TTS=window.speechSynthesis;let spk=null; // {els,i,c,chunks,rate,voice,deva,paused}
@@ -317,7 +419,7 @@ if(TTS)try{TTS.onvoiceschanged=()=>{}}catch(e){}
 const toDeva=t=>t.replace(/[\u0A80-\u0AFF]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x180));
 const chunksOf=t=>{const out=[];for(const s of t.split(/(?<=[.!?।…’”])\s+/)){let x=s.trim();while(x.length>220){let k=x.lastIndexOf(' ',220);if(k<60)k=220;out.push(x.slice(0,k));x=x.slice(k).trim()}if(x)out.push(x)}return out};
 const player=$('player');
-const drawPlayer=()=>{if(!spk){player.classList.remove('on');player.innerHTML='';return}
+const drawPlayer=()=>{document.body.classList.toggle('playing',!!spk);if(!spk){player.classList.remove('on');player.innerHTML='';return}
   player.innerHTML=`<button data-sp="toggle" aria-label="${spk.paused?'Play':'Pause'}">${spk.paused?'▶':'❚❚'}</button><span class="pl">${spk.paused?'Paused':'Reading aloud'}${spk.deva?' · Hindi voice':''}</span><button data-sp="rate" aria-label="Speed">${spk.rate}×</button><button data-sp="stop" aria-label="Stop">■</button>`;
   player.classList.add('on')};
 const mark=()=>{app.querySelectorAll('.speaking').forEach(e=>e.classList.remove('speaking'));const el=spk&&spk.els[spk.i];if(!el)return;el.classList.add('speaking');
@@ -365,18 +467,25 @@ addEventListener('pagehide',stopSpeak);
 
 /* ---------- misc clicks ---------- */
 document.addEventListener('click',e=>{
-  const f=e.target.closest('[data-fs]');if(f){const p=store.get(K.pos,{});setFs(fs+ +f.dataset.fs);if(sheet.classList.contains('on')&&panel.querySelector('.themes'))lookSheet();if(cur&&p[cur.id]){const el=app.querySelector(`[data-b="${CSS.escape(p[cur.id].b)}"]`);el&&el.scrollIntoView({block:'start'})}return}
+  if(e.target.closest('[data-back]')){e.preventDefault();goBack();return}
+  const g=e.target.closest('[data-goto]');if(g&&cur){e.preventDefault();closeSheet();if(jumpCtx)endJump();jump(g.dataset.goto,false);return}
+  const f=e.target.closest('[data-fs]');if(f){const p=store.get(K.pos,{});setFs(fs+ +f.dataset.fs);if(sheet.classList.contains('on')&&panel.querySelector('.themes'))lookSheet();if(cur&&p[cur.id]&&!jumpCtx){const el=app.querySelector(`[data-b="${CSS.escape(p[cur.id].b)}"]`);el&&el.scrollIntoView({block:'start'})}return}
+  const pg=e.target.closest('[data-pgset]');if(pg){showPg=pg.dataset.pgset==='1';store.set('patrika.pgnum',showPg);document.documentElement.classList.toggle('nopg',!showPg);lookSheet();return}
   const td=e.target.closest('[data-tod]');if(td&&todNow){shareQuote(todNow.t,{title:todNow.title,name:todNow.name});return}
+  if(e.target.closest('[data-noinstall]')){store.set('patrika.noinstall',true);const c=app.querySelector('.install');c&&c.remove();return}
+  if(e.target.closest('#instbtn')&&installEvt){installEvt.prompt();installEvt.userChoice.finally(()=>{installEvt=null;const c=app.querySelector('.install');c&&c.remove()});return}
   const ln=e.target.closest('[data-link]');if(ln&&cur){const a=cur.articles.find(x=>x.id===ln.dataset.link);const url=location.origin+location.pathname+'#issue-'+cur.id+'--'+ln.dataset.link;
-    const title=(a?a.title:'')+' · '+cur.name;
+    const title=(a?a.title:'')+' · '+issueName(cur);
     (async()=>{try{if(navigator.share){await navigator.share({title,text:title,url});return}}catch(err){if(err&&err.name==='AbortError')return}
       try{await navigator.clipboard.writeText(url);say('Link copied. Paste it in WhatsApp.')}catch(err){say(url,8000)}})();return}
   if(e.target.closest('[data-do="speak"]')){speakClick();return}
   const lk=e.target.closest('[data-do="look"]');if(lk){lookSheet();return}
   const th=e.target.closest('[data-theme-set]');if(th){setTheme(th.dataset.themeSet);lookSheet();return}
   const d=e.target.closest('[data-do="index"]');if(d&&cur){
-    openSheet(`<h3>Contents</h3><ol class="toc">${$('toc').innerHTML}</ol><div class="btns" style="grid-template-columns:1fr"><button data-x="close">Close</button></div>`);
-    panel.addEventListener('click',ev=>{if(ev.target.closest('a,[data-x]'))closeSheet()},{once:false});}
+    let here=null;for(const s of app.querySelectorAll('section.art')){if(s.getBoundingClientRect().top<120)here=s.id}
+    openSheet(`<h3>Contents · ${esc(issueName(cur))}</h3><ol class="toc">${tocHTML(cur,extras||{prasangs:[]},here)}</ol><div class="btns" style="grid-template-columns:1fr"><button data-x="close">Close</button></div>`);
+    panel.querySelector('[data-x="close"]').addEventListener('click',closeSheet);
+    const h=panel.querySelector('li.here');if(h)h.scrollIntoView({block:'start'})}
 });
 addEventListener('hashchange',route);
 route();
