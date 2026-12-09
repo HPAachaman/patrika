@@ -39,6 +39,10 @@ let cur=null; // current issue object when reading
 /* ---------- highlights ---------- */
 let HL=store.get(K.hl,[]);
 const saveHL=()=>store.set(K.hl,HL);
+/* one selection may span several paragraphs: those parts share issue+ts and count as ONE highlight */
+const hlGroup=h=>HL.filter(x=>x.issue===h.issue&&x.ts===h.ts).sort((a,b)=>a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s);
+const hlGroups=()=>{const m=new Map();for(const h of HL){const k=h.issue+'|'+h.ts;if(!m.has(k))m.set(k,[]);m.get(k).push(h)}
+  return [...m.values()].map(g=>{g.sort((a,b)=>a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s);const f=g[0];return{...f,t:g.map(x=>x.t).join('\n'),tags:[...new Set(g.flatMap(x=>x.tags||[]))],parts:g}})};
 const allTags=()=>{const c={};for(const h of HL)for(const t of h.tags||[])c[t]=(c[t]||0)+1;for(const t of store.get(K.tags,[]))c[t]=c[t]||0;return Object.keys(c).sort((a,b)=>c[b]-c[a]||a.localeCompare(b,'gu'))};
 
 /* text offset helpers: offsets count only real text (page chips are CSS-only) */
@@ -112,7 +116,7 @@ const libraryView=async()=>{
   else if(lastIssue)main=`<div class="resume"><a href="#issue-${esc(lastIssue.id)}" class="rmain"><span style="flex:1"><small>Continue reading · ${pct(lastIssue.id)}% read</small><b>${esc(issueName(lastIssue))}</b></span><span aria-hidden="true">→</span></a></div>`;
   app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>Patrika Reading Must</p><i></i></div></div>
   <div class="wrap">${offlineNote()}${installCard()}${tod}${main}
-  <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${HL.length||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>All issues</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
+  <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${hlGroups().length||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>All issues</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
   ${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.<br><a href="#help">Help · how to use this app</a></div></div>`;
   document.title='HP Aachaman';
 };
@@ -185,11 +189,11 @@ const hlView=async()=>{
   const order=(a,b)=>sort==='issue'?(b.issue.localeCompare(a.issue)||a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s):b.ts-a.ts;
   const draw=()=>{
     const ql=q.trim().toLowerCase();
-    const list=HL.filter(h=>(!tag||(h.tags||[]).includes(tag))&&(!ql||h.t.toLowerCase().includes(ql)||(h.tags||[]).some(t=>t.toLowerCase().includes(ql)))).sort(order);
+    const list=hlGroups().filter(h=>(!tag||(h.tags||[]).includes(tag))&&(!ql||h.t.toLowerCase().includes(ql)||(h.tags||[]).some(t=>t.toLowerCase().includes(ql)))).sort(order);
     app.querySelectorAll('[data-sort]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sort===sort));
     $('tf').querySelectorAll('[data-tag]').forEach(a=>a.classList.toggle('on',a.dataset.tag===tag));
     $('hlist').innerHTML=list.length?list.map(h=>{const is=meta[h.issue];const a=is&&articleOf(is,h.b);return `<div class="row hcard">
-      <div class="htext">${esc(h.t)}</div>
+      <div class="htext">${h.t.split('\n').map(esc).join('<br>')}</div>
       <small>${esc(issueName(h.issue))}${a?' · '+esc(a.title):''}${a?'<br>'+esc(shortDate(a,is)):''}</small>
       <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
       <a href="#issue-${esc(h.issue)}--${esc(h.b)}" class="hbtn" style="margin-inline-start:auto">Open →</a>
@@ -198,7 +202,7 @@ const hlView=async()=>{
   $('q').addEventListener('input',e=>{q=e.target.value;draw()});
   app.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-sort]');if(!b)return;sort=b.dataset.sort;store.set('patrika.hlsort',sort);draw()});
   $('tf').addEventListener('click',e=>{const t=e.target.closest('[data-tag]');if(t){e.preventDefault();tag=tag===t.dataset.tag?'':t.dataset.tag;draw()}});
-  $('hlist').addEventListener('click',e=>{const ed=e.target.closest('[data-edit]');if(ed){e.preventDefault();const h=HL.find(x=>x.id===ed.dataset.edit);if(h)tagSheet([h],()=>draw(),true)}});
+  $('hlist').addEventListener('click',e=>{const ed=e.target.closest('[data-edit]');if(ed){e.preventDefault();const h=HL.find(x=>x.id===ed.dataset.edit);if(h)tagSheet(hlGroup(h),()=>draw(),true)}});
   draw();document.title='My highlights · HP Aachaman';
 };
 const helpView=()=>{
@@ -318,9 +322,10 @@ act.addEventListener('pointerdown',e=>e.preventDefault()); // keep the selection
 act.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
   if(tapHL){const h=HL.find(x=>x.id===tapHL);hideAct();if(!h)return;
-    if(a==='rm'){HL=HL.filter(x=>x.id!==h.id);saveHL();unpaint(h.id);say('Highlight removed')}
-    if(a==='tag')tagSheet([h],null,true);
-    if(a==='share')shareQuote(h.t,{title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur):issueName(h.issue)});
+    const grp=hlGroup(h);
+    if(a==='rm'){const ids=new Set(grp.map(x=>x.id));HL=HL.filter(x=>!ids.has(x.id));saveHL();ids.forEach(unpaint);say('Highlight removed')}
+    if(a==='tag')tagSheet(grp,null,true);
+    if(a==='share')shareQuote(grp.map(x=>x.t).join('\n'),{title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur):issueName(h.issue)});
     return}
   const segs=selSegs;if(!segs)return;hideAct();getSelection().removeAllRanges();
   if(a==='hl')tagSheet(addHL(segs));
@@ -343,7 +348,7 @@ const closeSheet=()=>{sheet.classList.remove('on');panel.innerHTML=''};
 sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet.classList.contains('on'))closeSheet()});
 const tagSheet=(hs,after,editing)=>{
-  let chosen=new Set(hs[0].tags||[]);const pool=allTags();
+  let chosen=new Set(hs.flatMap(h=>h.tags||[]));const pool=allTags();
   const chips=()=>[...new Set([...pool,...chosen])].map(t=>`<button data-t="${esc(t)}" style="min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);cursor:pointer;${chosen.has(t)?'background:var(--mast);color:var(--mastInk);border-color:transparent':'background:var(--card)'}">${esc(t)}</button>`).join('');
   openSheet(`<h3>Topics (tags)</h3><p class="hint">What is this highlight about? You can then find it by topic in “My highlights”.</p>
     <div id="tc" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">${chips()}</div>
