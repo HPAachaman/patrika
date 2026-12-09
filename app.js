@@ -118,14 +118,13 @@ const libraryView=async()=>{
 };
 
 const blockHTML=(b,bid)=>{
-  const x=esc(b.x).replace(/\{\{pg:(\d+)\}\}/g,(m,p)=>`<span class="pg" id="pg-${p}" data-pg="p. ${p}"></span>`);
+  const x=esc(b.x).replace(/\{\{pg:(\d+)\}\}/g,(m,p)=>`<span class="pg" id="pg-${p}"></span>`);
   const cls=b.k==='v'?'v':b.k==='b'?'b':b.k==='h'?'h':'';
   return `<p${cls?` class="${cls}"`:''} data-b="${bid}">${x}</p>`;
 };
 const tocHTML=(is,ex,here)=>is.articles.map(a=>{const ps=(ex.prasangs||[]).filter(p=>p.issue===is.id&&p.b.split('-')[0]===a.id);
   return `<li${a.id===here?' class="here"':''}><a class="tt" data-goto="${esc(a.id)}" href="#issue-${esc(is.id)}--${esc(a.id)}">${esc(a.title)}${a.id===here?'<span class="youare">You are here</span>':''}</a>
-    ${a.subs&&a.subs.length?`<div class="ts">${a.subs.map(esc).join('<br>')}</div>`:''}
-    <div class="chips"><span>Pages</span>${(a.pages||[]).map(p=>`<a data-goto="pg-${p}" href="#issue-${esc(is.id)}--pg-${p}">${p}</a>`).join('')}</div></li>`}).join('');
+    ${a.subs&&a.subs.length?`<div class="ts">${a.subs.map(esc).join('<br>')}</div>`:''}</li>`}).join('');
 const issueView=async(id,opt={})=>{
   const is=await loadIssue(id);const ex=await loadExtras();cur=is;if(!opt.jump){store.set(K.last,id)}markSeen(id);
   const l=await loadLib();const ix=l.findIndex(x=>x.id===id);const newer=l[ix-1],older=l[ix+1];
@@ -206,8 +205,8 @@ const helpView=()=>{
   cur=null;
   app.innerHTML=bar('Help')+`<div class="wrap help"><div class="ihead"><h1>How to use this app</h1></div>
   <h3>Add it to your home screen</h3><p><b>iPhone:</b> open the link in Safari, tap Share ${I.ios}, then <b>Add to Home Screen</b>.<br><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.<br>After that it opens like an app and works without internet.</p>
-  <h3>Reading</h3><p>Each issue reads top to bottom in one column. The app remembers where you stopped. Tap ${I.list} for the contents and the original page numbers. The line under the month shows which article you're in and how much you've read.</p>
-  <h3>Text size and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, pick Light, Sepia or Night, and show or hide the original page numbers.</p>
+  <h3>Reading</h3><p>Each issue reads top to bottom in one column. The app remembers where you stopped. Tap ${I.list} for the contents. The line under the month shows which article you're in and how much you've read.</p>
+  <h3>Text size and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, pick Light, Sepia or Night.</p>
   <h3>Highlights and topics</h3><p>Press and hold a word, drag to select the lines you want, then tap <b>Highlight</b>. Pick or type a topic so you can find it later in <b>My highlights</b>. Tap a highlight to change its topics or remove it.</p>
   <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos.</p>
   <h3>Read aloud</h3><p>Tap ${I.speak} to have the issue read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. Tap <b>Voice</b> in the player to pick another voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
@@ -359,13 +358,12 @@ const tagSheet=(hs,after,editing)=>{
     closeSheet();if(after)after()});
 };
 
-/* ---------- text size, theme, page numbers ---------- */
-let showPg=store.get('patrika.pgnum',true);document.documentElement.classList.toggle('nopg',!showPg);
+/* ---------- text size, theme ---------- */
+
 const lookSheet=()=>{
   openSheet(`<h3>Text size and theme</h3>
   <p class="hint">Text size</p><div class="btns" style="grid-template-columns:1fr auto 1fr;align-items:center"><button data-fs="-1" aria-label="Smaller text" style="font-size:15px">A−</button><b style="padding:0 10px">${fs}</b><button data-fs="1" aria-label="Larger text" style="font-size:22px">A+</button></div>
   <p class="hint" style="margin-top:16px">Theme</p><div class="themes">${THEMES.map(([k,l])=>`<button data-theme-set="${k}" class="sw${theme===k?' on':''}" aria-pressed="${theme===k}"><i class="tile tile-${k}">ક</i>${l}</button>`).join('')}</div>
-  <p class="hint" style="margin-top:16px">Original page numbers in the text</p><div class="seg"><button data-pgset="1" aria-pressed="${showPg}">Show</button><button data-pgset="0" aria-pressed="${!showPg}">Hide</button></div>
   <div class="btns" style="grid-template-columns:1fr;margin-top:16px"><button data-x="close">Done</button></div>`);
   panel.querySelector('[data-x="close"]').addEventListener('click',closeSheet);
 };
@@ -486,7 +484,6 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-back]')){e.preventDefault();goBack();return}
   const g=e.target.closest('[data-goto]');if(g&&cur){e.preventDefault();closeSheet();if(jumpCtx)endJump();jump(g.dataset.goto,false);return}
   const f=e.target.closest('[data-fs]');if(f){const p=store.get(K.pos,{});setFs(fs+ +f.dataset.fs);if(sheet.classList.contains('on')&&panel.querySelector('.themes'))lookSheet();if(cur&&p[cur.id]&&!jumpCtx){const el=app.querySelector(`[data-b="${CSS.escape(p[cur.id].b)}"]`);el&&el.scrollIntoView({block:'start'})}return}
-  const pg=e.target.closest('[data-pgset]');if(pg){showPg=pg.dataset.pgset==='1';store.set('patrika.pgnum',showPg);document.documentElement.classList.toggle('nopg',!showPg);lookSheet();return}
   const td=e.target.closest('[data-tod]');if(td&&todNow){shareQuote(todNow.t,{title:todNow.title,name:todNow.name});return}
   if(e.target.closest('[data-noinstall]')){store.set('patrika.noinstall',true);const c=app.querySelector('.install');c&&c.remove();return}
   if(e.target.closest('#instbtn')&&installEvt){installEvt.prompt();installEvt.userChoice.finally(()=>{installEvt=null;const c=app.querySelector('.install');c&&c.remove()});return}
