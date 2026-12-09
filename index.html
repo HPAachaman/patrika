@@ -16,7 +16,7 @@
 <link rel="icon" href="icon-192.png" sizes="192x192">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;600;700&family=Noto+Serif:wght@700;800&family=Noto+Serif+Gujarati:wght@700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;600;700&family=Noto+Serif:wght@700;800&family=Noto+Serif+Gujarati:wght@700;800&family=Shrikhand&display=swap" rel="stylesheet">
 <style>
 /* VOICE: calm and reverent, made for long, comfortable reading on a phone.
    IDEA: the monthly patrika reset as a pocket booklet: one column, big justified type.
@@ -72,6 +72,10 @@ a{color:inherit}
 .art .sub{color:var(--deep);font-size:calc(var(--fs)*.85);line-height:1.5;opacity:.9}
 .art .sub:last-of-type{margin-bottom:18px}
 .txt{font-size:var(--fs);line-height:1.8}
+@font-face{font-family:"Rekha";src:url(fonts/Rekha.woff2) format("woff2");font-display:swap}
+.f-rekha .txt{font-family:"Rekha","Noto Sans Gujarati",sans-serif;line-height:1.85}
+.f-shrikhand .txt{font-family:"Shrikhand","Noto Sans Gujarati",sans-serif;line-height:1.9}
+.fonts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.fonts button{min-height:64px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.fonts button i{font-style:normal;font-size:22px;line-height:1.3}.fonts button.on{border:2px solid var(--acc)}
 .txt p{margin:0 0 .75em;text-align:justify;text-justify:inter-word;hyphens:none}
 .txt .b{padding-inline-start:1.1em;position:relative;text-align:start}
 .txt .b::before{content:"•";position:absolute;inset-inline-start:.2em;color:var(--acc)}

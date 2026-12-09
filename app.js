@@ -210,7 +210,7 @@ const helpView=()=>{
   app.innerHTML=bar('Help')+`<div class="wrap help"><div class="ihead"><h1>How to use this app</h1></div>
   <h3>Add it to your home screen</h3><p><b>iPhone:</b> open the link in Safari, tap Share ${I.ios}, then <b>Add to Home Screen</b>.<br><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.<br>After that it opens like an app and works without internet.</p>
   <h3>Reading</h3><p>Each issue reads top to bottom in one column. The app remembers where you stopped. Tap ${I.list} for the contents. The line under the month shows which article you're in and how much you've read.</p>
-  <h3>Text size and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, pick Light, Sepia or Night.</p>
+  <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, choose a font (Standard, Rekha or Shrikhand), and pick Light, Sepia or Night.</p>
   <h3>Highlights and topics</h3><p>Press and hold a word, drag to select the lines you want, then tap <b>Highlight</b>. Pick or type a topic so you can find it later in <b>My highlights</b>. Tap a highlight to change its topics or remove it.</p>
   <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos.</p>
   <h3>Read aloud</h3><p>Tap ${I.speak} to have the issue read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. Tap <b>Voice</b> in the player to pick another voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
@@ -365,12 +365,16 @@ const tagSheet=(hs,after,editing)=>{
 
 /* ---------- text size, theme ---------- */
 
+const FONTS=[['std','Standard','"Noto Sans Gujarati"'],['rekha','Rekha','"Rekha"'],['shrikhand','Shrikhand','"Shrikhand"']];
+let rfont=store.get('patrika.font','std');const applyFont=()=>{FONTS.forEach(([k])=>document.documentElement.classList.toggle('f-'+k,k===rfont&&k!=='std'))};applyFont();
 const lookSheet=()=>{
-  openSheet(`<h3>Text size and theme</h3>
+  openSheet(`<h3>Text size, font and theme</h3>
   <p class="hint">Text size</p><div class="btns" style="grid-template-columns:1fr auto 1fr;align-items:center"><button data-fs="-1" aria-label="Smaller text" style="font-size:15px">A−</button><b style="padding:0 10px">${fs}</b><button data-fs="1" aria-label="Larger text" style="font-size:22px">A+</button></div>
   <p class="hint" style="margin-top:16px">Theme</p><div class="themes">${THEMES.map(([k,l])=>`<button data-theme-set="${k}" class="sw${theme===k?' on':''}" aria-pressed="${theme===k}"><i class="tile tile-${k}">ક</i>${l}</button>`).join('')}</div>
+  <p class="hint" style="margin-top:16px">Font</p><div class="fonts">${FONTS.map(([k,l,f])=>`<button data-font="${k}"${rfont===k?' class="on"':''} aria-pressed="${rfont===k}"><i style='font-family:${f}'>કલ્યાણ</i>${l}</button>`).join('')}</div>
   <div class="btns" style="grid-template-columns:1fr;margin-top:16px"><button data-x="close">Done</button></div>`);
   panel.querySelector('[data-x="close"]').addEventListener('click',closeSheet);
+  panel.querySelector('.fonts').addEventListener('click',e=>{const b=e.target.closest('[data-font]');if(!b)return;rfont=b.dataset.font;store.set('patrika.font',rfont);applyFont();lookSheet()});
 };
 /* ---------- share a quote as an image ---------- */
 const wrapLines=(ctx,text,W)=>{const out=[];for(const para of text.split('\n')){const words=para.split(/\s+/).filter(Boolean);let line=[];
@@ -378,15 +382,16 @@ const wrapLines=(ctx,text,W)=>{const out=[];for(const para of text.split('\n')){
   if(line.length)out.push({w:line,last:true});out.push(null)}out.pop();return out};
 const quoteImage=async(text,meta)=>{
   let size=text.length>500?40:text.length>220?46:54;
-  try{await document.fonts.load(`${size}px "Noto Sans Gujarati"`,text);await document.fonts.load('700 36px "Noto Serif Gujarati"','હરિ')}catch(e){}
+  const QF='"Shrikhand", "Noto Sans Gujarati", sans-serif';
+  try{await document.fonts.load(`${size}px "Shrikhand"`,text);await document.fonts.load('700 36px "Noto Serif Gujarati"','હરિ')}catch(e){}
   const W=1080,P=96,c=document.createElement('canvas');let ctx=c.getContext('2d'),lines,LH;
-  for(;;){ctx.font=`${size}px "Noto Sans Gujarati", sans-serif`;lines=wrapLines(ctx,text,W-2*P);LH=Math.round(size*1.7);if(lines.length*LH<4200||size<=30)break;size-=4}
+  for(;;){ctx.font=`${size}px ${QF}`;lines=wrapLines(ctx,text,W-2*P);LH=Math.round(size*1.7);if(lines.length*LH<4200||size<=30)break;size-=4}
   const top=230,foot=250,H=Math.max(1080,top+lines.length*LH+foot);
   c.width=W;c.height=H;ctx=c.getContext('2d');
   const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#7a1530');g.addColorStop(1,'#4a0a14');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
   ctx.strokeStyle='#d9a441';ctx.lineWidth=4;ctx.strokeRect(36,36,W-72,H-72);
   ctx.fillStyle='#e8b450';ctx.font='700 220px Georgia, serif';ctx.fillText('“',P-14,top+40);
-  ctx.fillStyle='#fff6ea';ctx.font=`${size}px "Noto Sans Gujarati", sans-serif`;
+  ctx.fillStyle='#fff6ea';ctx.font=`${size}px ${QF}`;
   const free=H-top-foot-lines.length*LH;let y=top+Math.max(0,free/2)+size;
   for(const ln of lines){if(ln){const ws=ln.w;if(ln.last||ws.length<2)ctx.fillText(ws.join(' '),P,y);else{const ww=ws.map(w=>ctx.measureText(w).width);const gap=(W-2*P-ww.reduce((a,b)=>a+b,0))/(ws.length-1);let x=P;ws.forEach((w,i)=>{ctx.fillText(w,x,y);x+=ww[i]+gap})}}y+=LH}
   ctx.fillStyle='#d9a441';ctx.fillRect(P,H-foot+20,120,4);
