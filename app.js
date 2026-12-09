@@ -211,7 +211,7 @@ const helpView=()=>{
   <h3>Highlights and topics</h3><p>Press and hold a word, drag to select the lines you want, then tap <b>Highlight</b>. Pick or type a topic so you can find it later in <b>My highlights</b>. Tap a highlight to change its topics or remove it.</p>
   <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos.</p>
   <h3>Read aloud</h3><p>Tap ${I.speak} to have the issue read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. Tap <b>Voice</b> in the player to pick another voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
-  <h3>Search and prasangs</h3><p><b>Search</b> looks through every issue. <b>Prasangs</b> lists all the stories. When you open one, a small bar at the top takes you back to the list or to your own reading place.</p>
+  <h3>Search and prasangs</h3><p><b>Search</b> looks through every issue. <b>Prasangs</b> lists all the stories. Open one to read it, then tap ← to go back to the list. Your own reading place in the issue stays where it was.</p>
   <div class="foot">HP Aachaman</div></div>`;
   document.title='Help · HP Aachaman';
 };
@@ -261,7 +261,7 @@ const route=async()=>{
       }
       if(!(cur&&cur.id===id&&app.querySelector('[data-b]')))await issueView(id,{jump:!!block});
       await (document.fonts&&document.fonts.ready||Promise.resolve());
-      if(t){jump(t,block);history.replaceState(null,'','#issue-'+id);stack[stack.length-1]='issue-'+id;curHash='issue-'+id;saveNav();if(block)showPill()}
+      if(t){jump(t,block);history.replaceState(null,'','#issue-'+id);stack[stack.length-1]='issue-'+id;curHash='issue-'+id;saveNav()}
       else if(isBack&&scrollMem[h]!=null){scrollTo(0,scrollMem[h]);onScroll()}
       else await restoreReading(id);
       return;
