@@ -1,7 +1,7 @@
 """Build issues/<YYYY-MM>.json from source text files, and rebuild issues/index.json sorted by date.
 usage: build_issue.py APPDIR META.json
 META: {"year":2026,"month":12,"vol":"...","articles":[{"src":"a01.txt","extra":"a01_tail.txt","pages":[3,4,...]}...], "srcdir": "..."}
-Source format: '# title', '## subline', '@page N', '@cont note', '> verse', '- bullet', blank lines ignored."""
+Source format: '# title', '## subline', '@page N', '@cont note', '> verse', '- bullet', '### in-article heading', blank lines ignored."""
 import json, sys, os, re
 TERM=('.','!','?','’','”','…','***',':','-')
 GM=['જાન્યુઆરી','ફેબ્રુઆરી','માર્ચ','એપ્રિલ','મે','જૂન','જુલાઈ','ઑગસ્ટ','સપ્ટેમ્બર','ઑક્ટોબર','નવેમ્બર','ડિસેમ્બર']
@@ -12,6 +12,9 @@ def parse(path):
         line=raw.rstrip('\n')
         if not line.strip(): continue
         if line.startswith('# '): title=line[2:].strip(); continue
+        if line.startswith('### '):
+            mark=('{{pg:%d}}'%pend) if pend else ''; pend=None
+            blocks.append({'k':'h','x':mark+line[4:].strip()}); continue
         if line.startswith('## '): subs.append(line[3:].strip()); continue
         if line.startswith('@page '): pend=int(line[6:].strip()); pages.append(pend); continue
         if line.startswith('@cont '): continue   # user asked: no continuation notes

@@ -63,7 +63,7 @@ const libraryView=async()=>{
 
 const blockHTML=(b,bid)=>{
   const x=esc(b.x).replace(/\{\{pg:(\d+)\}\}/g,(m,p)=>`<span class="pg" id="pg-${p}" data-pg="પાન ${gu(p)}"></span>`);
-  const cls=b.k==='v'?'v':b.k==='b'?'b':'';
+  const cls=b.k==='v'?'v':b.k==='b'?'b':b.k==='h'?'h':'';
   return `<p${cls?` class="${cls}"`:''} data-b="${bid}">${x}</p>`;
 };
 const issueView=async(id,target)=>{
