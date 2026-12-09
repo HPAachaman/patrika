@@ -373,7 +373,6 @@ const lookSheet=()=>{
   panel.querySelector('[data-x="close"]').addEventListener('click',closeSheet);
 };
 /* ---------- share a quote as an image ---------- */
-let logoImg=null;const logo=()=>logoImg||(logoImg=new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src='icon-192.png'}));
 const wrapLines=(ctx,text,W)=>{const out=[];for(const para of text.split('\n')){const words=para.split(/\s+/).filter(Boolean);let line=[];
   for(const w of words){if(line.length&&ctx.measureText([...line,w].join(' ')).width>W){out.push({w:line,last:false});line=[w]}else line.push(w)}
   if(line.length)out.push({w:line,last:true});out.push(null)}out.pop();return out};
@@ -392,14 +391,13 @@ const quoteImage=async(text,meta)=>{
   for(const ln of lines){if(ln){const ws=ln.w;if(ln.last||ws.length<2)ctx.fillText(ws.join(' '),P,y);else{const ww=ws.map(w=>ctx.measureText(w).width);const gap=(W-2*P-ww.reduce((a,b)=>a+b,0))/(ws.length-1);let x=P;ws.forEach((w,i)=>{ctx.fillText(w,x,y);x+=ww[i]+gap})}}y+=LH}
   ctx.fillStyle='#d9a441';ctx.fillRect(P,H-foot+20,120,4);
   ctx.fillStyle='#fff6ea';ctx.font='700 36px "Noto Serif Gujarati", serif';ctx.fillText(meta.title||'',P,H-foot+90);
-  ctx.fillStyle='#e9c9b8';ctx.font='30px "Noto Sans Gujarati", sans-serif';wrapLines(ctx,meta.name||'',W-2*P-160).filter(Boolean).slice(0,2).forEach((ln,i)=>ctx.fillText(ln.w.join(' '),P,H-foot+140+i*42,W-2*P-160));
-  const L=await logo();if(L)ctx.drawImage(L,W-P-130,H-foot+40,130,130);
+  ctx.fillStyle='#e9c9b8';ctx.font='30px "Noto Sans Gujarati", sans-serif';wrapLines(ctx,meta.name||'',W-2*P).filter(Boolean).slice(0,2).forEach((ln,i)=>ctx.fillText(ln.w.join(' '),P,H-foot+140+i*42,W-2*P));
   return new Promise(r=>c.toBlob(r,'image/png'));
 };
 const shareQuote=async(text,meta)=>{
   if(!text.trim())return;say('Making the image…',1500);getSelection().removeAllRanges();
   const blob=await quoteImage(text.trim(),meta||{});if(!blob){say('Could not make the image');return}
-  const file=new File([blob],'hp-aachaman-quote.png',{type:'image/png'});const url=URL.createObjectURL(blob);
+  const file=new File([blob],'quote.png',{type:'image/png'});const url=URL.createObjectURL(blob);
   openSheet(`<h3>Share quote</h3><img src="${url}" alt="Quote image"><p class="hint">Tap Share to send it on WhatsApp or save it to Photos. You can also press and hold the picture to save it.</p>
     <div class="btns"><button data-x="close">Close</button><button class="pri" data-x="share">Share</button></div>`);
   panel.querySelector('.btns').addEventListener('click',async e=>{const x=e.target.closest('[data-x]');if(!x)return;
