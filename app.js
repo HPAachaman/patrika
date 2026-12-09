@@ -212,7 +212,7 @@ const helpView=()=>{
   app.innerHTML=bar('Help')+`<div class="wrap help"><div class="ihead"><h1>How to use this app</h1></div>
   <h3>Add it to your home screen</h3><p><b>iPhone:</b> open the link in Safari, tap Share ${I.ios}, then <b>Add to Home Screen</b>.<br><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.<br>After that it opens like an app and works without internet.</p>
   <h3>Reading</h3><p>Each issue reads top to bottom in one column. The app remembers where you stopped. Tap ${I.list} for the contents. The line under the month shows which article you're in and how much you've read.</p>
-  <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, choose a font (Standard, Rekha, Gir Bold or Shrikhand), and pick Light, Sepia or Night.</p>
+  <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, choose a font (Standard or Shrikhand), and pick Light, Sepia or Night.</p>
   <h3>Highlights and topics</h3><p>Press and hold a word, drag to select the lines you want, then tap <b>Highlight</b>. Pick or type a topic so you can find it later in <b>My highlights</b>. Tap a highlight to change its topics or remove it.</p>
   <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos.</p>
   <h3>Read aloud</h3><p>Tap ${I.speak} to have the issue read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. Tap <b>Voice</b> in the player to pick another voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
@@ -367,8 +367,8 @@ const tagSheet=(hs,after,editing)=>{
 
 /* ---------- text size, theme ---------- */
 
-const FONTS=[['std','Standard','"Noto Sans Gujarati"'],['rekha','Rekha','"Rekha"'],['gir','Gir Bold','"Gir Bold"'],['shrikhand','Shrikhand','"Shrikhand"']];
-let rfont=store.get('patrika.font','std');const applyFont=()=>{FONTS.forEach(([k])=>document.documentElement.classList.toggle('f-'+k,k===rfont&&k!=='std'))};applyFont();
+const FONTS=[['std','Standard','"Noto Sans Gujarati"'],['shrikhand','Shrikhand','"Shrikhand"']];
+let rfont=store.get('patrika.font','std');if(!['std','shrikhand'].includes(rfont))rfont='std';const applyFont=()=>{FONTS.forEach(([k])=>document.documentElement.classList.toggle('f-'+k,k===rfont&&k!=='std'))};applyFont();
 const lookSheet=()=>{
   openSheet(`<h3>Text size, font and theme</h3>
   <p class="hint">Text size</p><div class="btns" style="grid-template-columns:1fr auto 1fr;align-items:center"><button data-fs="-1" aria-label="Smaller text" style="font-size:15px">A−</button><b style="padding:0 10px">${fs}</b><button data-fs="1" aria-label="Larger text" style="font-size:22px">A+</button></div>
