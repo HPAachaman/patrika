@@ -123,7 +123,9 @@ mark.hl{background:var(--hl);color:inherit;border-radius:2px;padding:0 1px;curso
 .speaking{background:color-mix(in srgb,var(--acc) 14%,transparent);border-radius:6px;box-shadow:0 0 0 6px color-mix(in srgb,var(--acc) 14%,transparent)}
 .player{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:7;display:none;align-items:center;gap:4px;background:var(--mast);color:var(--mastInk);padding:6px;border-radius:16px;box-shadow:0 8px 30px #0005;width:min(440px,calc(100% - 20px))}
 .player.on{display:flex}.player .pl{flex:1;font-size:14px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player .pl small{display:block;font-size:11.5px;color:var(--mute);line-height:1.2}
 .player button{min-width:46px;min-height:46px;border:0;border-radius:11px;background:#ffffff1f;color:inherit;cursor:pointer;font-weight:700;font-size:15px}
+.vlist{display:grid;gap:8px;margin:8px 0}.vlist button{display:flex;justify-content:space-between;align-items:center;min-height:50px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px;text-align:left}.vlist button.on{border:2px solid var(--acc,#d2691e)}.vlist small{color:var(--mute);font-size:13px}
 .act.on~.player{bottom:calc(76px + env(safe-area-inset-bottom))}
 .nopg .pg{display:none}
 body.playing{padding-bottom:96px}
