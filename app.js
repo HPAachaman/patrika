@@ -210,7 +210,7 @@ const helpView=()=>{
   <h3>Text size and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, pick Light, Sepia or Night, and show or hide the original page numbers.</p>
   <h3>Highlights and topics</h3><p>Press and hold a word, drag to select the lines you want, then tap <b>Highlight</b>. Pick or type a topic so you can find it later in <b>My highlights</b>. Tap a highlight to change its topics or remove it.</p>
   <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos.</p>
-  <h3>Read aloud</h3><p>Tap ${I.speak} to have the issue read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice.</p>
+  <h3>Read aloud</h3><p>Tap ${I.speak} to have the issue read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. Tap <b>Voice</b> in the player to pick another voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
   <h3>Search and prasangs</h3><p><b>Search</b> looks through every issue. <b>Prasangs</b> lists all the stories. When you open one, a small bar at the top takes you back to the list or to your own reading place.</p>
   <div class="foot">HP Aachaman</div></div>`;
   document.title='Help · HP Aachaman';
@@ -413,13 +413,25 @@ document.addEventListener('visibilitychange',async()=>{if(document.visibilitySta
 /* ---------- read aloud ---------- */
 const TTS=window.speechSynthesis;let spk=null; // {els,i,c,chunks,rate,voice,deva,paused}
 const voices=()=>{try{return TTS?TTS.getVoices():[]}catch(e){return[]}};
-const pickVoice=()=>{const v=voices();return{gu:v.find(x=>/^gu/i.test(x.lang)),hi:v.find(x=>/^hi/i.test(x.lang))}};
-if(TTS)try{TTS.onvoiceschanged=()=>{}}catch(e){}
+const pickVoice=()=>{const v=voices();const nm=store.get('patrika.voice','');const mine=nm&&v.find(x=>x.name===nm);
+  return{gu:(mine&&/^gu/i.test(mine.lang)&&mine)||v.find(x=>/^gu/i.test(x.lang)),hi:(mine&&/^hi/i.test(mine.lang)&&mine)||v.find(x=>/^hi/i.test(x.lang))}};
+const voiceSheet=()=>{const v=voices().filter(x=>/^(gu|hi)/i.test(x.lang));const curN=spk&&spk.voice&&spk.voice.name;
+  openSheet(`<h3>Choose a voice</h3>${v.length?`<div class="vlist">${v.map((x,k)=>`<button data-v="${k}"${x.name===curN?' class="on"':''}><b>${esc(x.name)}</b><small>${/^gu/i.test(x.lang)?'Gujarati':'Hindi'}</small></button>`).join('')}</div>`:'<p class="hint">No Hindi or Gujarati voices found on this phone.</p>'}
+    <p class="hint"><b>More voices:</b> on iPhone, Settings › Accessibility › Spoken Content › Voices › Hindi. On Android, Settings › Text-to-speech. Download one, then reopen the app.</p>
+    <div class="btns" style="grid-template-columns:1fr"><button data-x="close">Done</button></div>`);
+  panel.querySelector('[data-x]').onclick=closeSheet;
+  panel.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const x=v[+b.dataset.v];store.set('patrika.voice',x.name);closeSheet();
+    if(spk){spk.voice=x;spk.deva=/^hi/i.test(x.lang);spk.token=Date.now();try{TTS.cancel()}catch(e){}setTimeout(()=>{if(spk&&!spk.paused)speakNext()},80);drawPlayer()}say('Voice: '+x.name)})};
+if(TTS)try{TTS.onvoiceschanged=()=>{};TTS.getVoices()}catch(e){}
+/* iPhone: ask for 'playback' audio so speech isn't muted by the silent switch where Safari supports it */
+const unlockAudio=()=>{try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}try{TTS.resume()}catch(e){}};
+let curU=null,watch=0;
+const noSound=()=>{stopSpeak();openSheet(`<h3>No sound?</h3><p class="hint">The phone didn't start speaking. On iPhone, turn off <b>Silent mode</b> (the switch on the side, or Settings › Sounds) and turn the volume up, then tap the speaker again.</p><div class="btns" style="grid-template-columns:1fr"><button data-x="close">OK</button></div>`);panel.querySelector('[data-x]').onclick=closeSheet};
 const toDeva=t=>t.replace(/[\u0A80-\u0AFF]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x180));
 const chunksOf=t=>{const out=[];for(const s of t.split(/(?<=[.!?।…’”])\s+/)){let x=s.trim();while(x.length>220){let k=x.lastIndexOf(' ',220);if(k<60)k=220;out.push(x.slice(0,k));x=x.slice(k).trim()}if(x)out.push(x)}return out};
 const player=$('player');
 const drawPlayer=()=>{document.body.classList.toggle('playing',!!spk);if(!spk){player.classList.remove('on');player.innerHTML='';return}
-  player.innerHTML=`<button data-sp="toggle" aria-label="${spk.paused?'Play':'Pause'}">${spk.paused?'▶':'❚❚'}</button><span class="pl">${spk.paused?'Paused':'Reading aloud'}${spk.deva?' · Hindi voice':''}</span><button data-sp="rate" aria-label="Speed">${spk.rate}×</button><button data-sp="stop" aria-label="Stop">■</button>`;
+  player.innerHTML=`<button data-sp="toggle" aria-label="${spk.paused?'Play':'Pause'}">${spk.paused?'▶':'❚❚'}</button><span class="pl">${spk.paused?'Paused':'Reading'}<small>No sound? Silent mode off</small></span><button data-sp="voice" aria-label="Voice">Voice</button><button data-sp="rate" aria-label="Speed">${spk.rate}×</button><button data-sp="stop" aria-label="Stop">■</button>`;
   player.classList.add('on')};
 const mark=()=>{app.querySelectorAll('.speaking').forEach(e=>e.classList.remove('speaking'));const el=spk&&spk.els[spk.i];if(!el)return;el.classList.add('speaking');
   const r=el.getBoundingClientRect();if(r.top<70||r.top>innerHeight*0.6)el.scrollIntoView({block:'start',behavior:'smooth'})};
@@ -429,23 +441,27 @@ const speakNext=()=>{
   if(spk.i>=spk.els.length){stopSpeak();say('Finished reading this issue');return}
   const u=new SpeechSynthesisUtterance(spk.deva?toDeva(spk.chunks[spk.c]):spk.chunks[spk.c]);
   u.lang=spk.deva?'hi-IN':'gu-IN';if(spk.voice)u.voice=spk.voice;u.rate=spk.rate;
-  const my=spk.token;
+  const my=spk.token;curU=u;
+  u.onstart=()=>{clearTimeout(watch);spk&&(spk.ok=true)};
   u.onend=()=>{if(!spk||spk.token!==my||spk.paused)return;spk.c++;speakNext()};
-  u.onerror=e=>{if(!spk||spk.token!==my||spk.paused)return;if(e.error==='interrupted'||e.error==='canceled')return;spk.c++;speakNext()};
-  TTS.speak(u);
+  u.onerror=e=>{if(!spk||spk.token!==my||spk.paused)return;if(e.error==='interrupted'||e.error==='canceled')return;if(!spk.ok)return noSound();spk.c++;speakNext()};
+  try{TTS.resume()}catch(e){}TTS.speak(u);
+  if(!spk.ok){clearTimeout(watch);watch=setTimeout(()=>{if(spk&&!spk.ok&&!spk.paused&&spk.token===my)noSound()},4000)}
 };
-const stopSpeak=()=>{if(spk){spk.token=-1;spk=null;try{TTS.cancel()}catch(e){}app.querySelectorAll('.speaking').forEach(e=>e.classList.remove('speaking'))}drawPlayer()};
-const startSpeak=(deva,voice)=>{
+const stopSpeak=()=>{clearTimeout(watch);if(spk){spk.token=-1;spk=null;try{TTS.cancel()}catch(e){}app.querySelectorAll('.speaking').forEach(e=>e.classList.remove('speaking'))}drawPlayer()};
+const startSpeak=(deva,voice)=>{unlockAudio();
   if(!cur)return;const els=[...app.querySelectorAll('[data-b]')];
   let i=els.findIndex(el=>el.getBoundingClientRect().bottom>80);if(i<0)i=0;
-  try{TTS.cancel()}catch(e){}
+  if(TTS.speaking||TTS.pending){try{TTS.cancel()}catch(e){}}
   spk={els,i,c:0,chunks:chunksOf(els[i].textContent),rate:store.get('patrika.rate',1),voice,deva,paused:false,token:Date.now()};
-  mark();drawPlayer();speakNext();
+  mark();drawPlayer();
+  if(TTS.speaking||TTS.pending)setTimeout(speakNext,80);else speakNext();
 };
 const speakClick=async()=>{
   if(!TTS){openSheet(`<h3>Read aloud</h3><p class="hint">This browser can't read text aloud. Try Chrome on Android or Safari on iPhone.</p><div class="btns" style="grid-template-columns:1fr"><button data-x="close">OK</button></div>`);panel.querySelector('[data-x]').onclick=closeSheet;return}
   if(spk){spk.paused=!spk.paused;if(spk.paused){spk.token=-1;try{TTS.cancel()}catch(e){}}else{spk.token=Date.now();speakNext()}drawPlayer();return}
-  if(!voices().length)await new Promise(r=>setTimeout(r,500));
+  unlockAudio();
+  if(!voices().length){await new Promise(r=>setTimeout(r,500))}
   const v=pickVoice();
   if(v.gu)return startSpeak(false,v.gu);
   const pref=store.get('patrika.ttsmode','');
@@ -460,6 +476,7 @@ const speakClick=async()=>{
 };
 player.addEventListener('click',e=>{const b=e.target.closest('[data-sp]');if(!b||!spk)return;const a=b.dataset.sp;
   if(a==='stop')return stopSpeak();
+  if(a==='voice')return voiceSheet();
   if(a==='toggle')return speakClick();
   if(a==='rate'){const rs=[0.8,1,1.2,1.4];spk.rate=rs[(rs.indexOf(spk.rate)+1)%rs.length];store.set('patrika.rate',spk.rate);spk.token=Date.now();try{TTS.cancel()}catch(err){}setTimeout(()=>{if(spk&&!spk.paused)speakNext()},60);drawPlayer()}});
 addEventListener('pagehide',stopSpeak);
