@@ -125,7 +125,6 @@ const blockHTML=(b,bid)=>{
 const tocHTML=(is,ex,here)=>is.articles.map(a=>{const ps=(ex.prasangs||[]).filter(p=>p.issue===is.id&&p.b.split('-')[0]===a.id);
   return `<li${a.id===here?' class="here"':''}><a class="tt" data-goto="${esc(a.id)}" href="#issue-${esc(is.id)}--${esc(a.id)}">${esc(a.title)}${a.id===here?'<span class="youare">You are here</span>':''}</a>
     ${a.subs&&a.subs.length?`<div class="ts">${a.subs.map(esc).join('<br>')}</div>`:''}
-    ${ps.length?`<div class="stories"><span>Prasangs</span>${ps.map(p=>`<a data-goto="${esc(p.b)}" href="#issue-${esc(is.id)}--${esc(p.b)}">${esc(p.title)}</a>`).join('')}</div>`:''}
     <div class="chips"><span>Pages</span>${(a.pages||[]).map(p=>`<a data-goto="pg-${p}" href="#issue-${esc(is.id)}--pg-${p}">${p}</a>`).join('')}</div></li>`}).join('');
 const issueView=async(id,opt={})=>{
   const is=await loadIssue(id);const ex=await loadExtras();cur=is;if(!opt.jump){store.set(K.last,id)}markSeen(id);
