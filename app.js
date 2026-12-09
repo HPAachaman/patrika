@@ -47,7 +47,7 @@ const libraryView=async()=>{
   <div class="wrap">${lastIssue?`<a class="resume" href="#issue-${esc(lastIssue.id)}"><span style="flex:1"><small>Continue reading where you left off</small><b>${esc(lastIssue.name)}</b></span><span aria-hidden="true">→</span></a>`:''}
   <a class="row" href="#highlights" style="margin-top:14px"><span style="font-size:26px;width:46px;text-align:center" aria-hidden="true">✎</span><span><b>My highlights</b><small>${HL.length?HL.length+(HL.length===1?' highlight':' highlights')+' · search by topic':'Select text while reading to highlight it'}</small></span></a>
   ${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically, sorted by year and month.</div></div>`;
-  document.title='હરિપ્રબોધમ્';scrollTo(0,0);
+  document.title='HP Aachaman';scrollTo(0,0);
 };
 
 const blockHTML=(b,bid)=>{
@@ -65,7 +65,7 @@ const issueView=async(id,target)=>{
   const extra=`<button class="ib" data-do="index" aria-label="Contents">☰</button><button class="ib" data-fs="-1" aria-label="Smaller text">A−</button><button class="ib" data-fs="1" aria-label="Larger text">A+</button>`;
   app.innerHTML=bar(is.name,'library',extra)+`<div class="wrap"><div class="ihead"><h1>${esc(is.name)}</h1>${is.vol?`<p>${esc(is.vol)}</p>`:''}</div>
     <h3 style="margin:18px 0 0;color:var(--mute);font-size:15px">Contents</h3><ol class="toc" id="toc">${toc}</ol>${arts}<div class="end">— End of issue —</div></div>`;
-  document.title=is.name+' · હરિપ્રબોધમ્';
+  document.title=is.name+' · HP Aachaman';
   paintHL();
   const fr=document.fonts&&document.fonts.ready||Promise.resolve();
   if(!target)fr.then(()=>requestAnimationFrame(()=>{
