@@ -28,6 +28,7 @@
 --mast:light-dark(#8a1538,#3d0f1d);--mastInk:#fff6ef;--acc:light-dark(#d4691b,#f0923f);--deep:light-dark(#8a1538,#f0a7b8);
 --card:light-dark(#faf3f2,#211a1b);--line:light-dark(#eadbd9,#3a2e30);--hl:light-dark(#ffe58a,#6b5512);--fs:17px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=sepia]{color-scheme:light;--bg:#f4ead8;--ink:#3b2a1e;--mute:#7a6553;--card:#ede0c8;--line:#dccbae;--hl:#f2cf6b;--mast:#7a2e1f;--deep:#7a2e1f}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans Gujarati","Shruti",system-ui,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
@@ -92,6 +93,18 @@ mark.hl{background:var(--hl);color:inherit;border-radius:2px;padding:0 1px;curso
 .btns .pri{background:var(--mast);color:var(--mastInk);border-color:transparent}
 .toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:12;display:none;font-size:15px;max-width:calc(100% - 32px)}
 .foot{color:var(--mute);font-size:13px;padding:34px 0 40px;text-align:center}
+.new{display:inline-block;font:600 12px/1 "Noto Sans Gujarati",sans-serif;background:var(--acc);color:#fff;border-radius:99px;padding:5px 9px 4px;margin-inline-start:8px;vertical-align:4px}
+.newbar{background:var(--acc)}
+.mini{display:block;height:4px;border-radius:2px;background:var(--line);margin-top:8px;overflow:hidden}.mini i{display:block;height:100%;background:var(--acc)}
+.pc{color:var(--mute);font-size:13px;white-space:nowrap;flex:none}
+.pct{font-size:13px;color:var(--mute);min-width:38px;text-align:end;font-variant-numeric:tabular-nums;flex:none}
+.prog{height:4px}
+.themes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.sw{min-height:72px;border-radius:12px;border:2px solid var(--line);cursor:pointer;display:grid;place-items:center;gap:2px;font-size:13px;padding:6px}
+.sw span{font:700 22px/1 "Noto Serif Gujarati",serif}
+.sw.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.sw-auto{background:linear-gradient(135deg,#fff 50%,#1d1517 50%);color:#fff;text-shadow:0 0 3px #000,0 0 6px #000}.sw-auto span{color:#fff}
+.sw-light{background:#fff;color:#1b1516}.sw-sepia{background:#f4ead8;color:#3b2a1e}.sw-dark{background:#141011;color:#ece4e2}
 </style>
 </head>
 <body>
