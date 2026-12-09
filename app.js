@@ -35,7 +35,7 @@ const wrapRange=(el,s,e,hid)=>{
 const paintHL=()=>{if(!cur)return;for(const h of HL){if(h.issue!==cur.id)continue;const el=app.querySelector(`[data-b="${CSS.escape(h.b)}"]`);if(el)wrapRange(el,h.s,h.e,h.id)}};
 
 /* ---------- views ---------- */
-const bar=(title,back,extra='')=>`<div class="bar"><div class="wrap">${back?`<a class="ib" href="#${esc(back)}" aria-label="પાછા" style="display:grid;place-items:center;text-decoration:none">←</a>`:''}<div class="t">${esc(title)}</div>${extra}</div><div class="prog" id="prog"></div></div>`;
+const bar=(title,back,extra='')=>`<div class="bar"><div class="wrap">${back?`<a class="ib" href="#${esc(back)}" aria-label="Back" style="display:grid;place-items:center;text-decoration:none">←</a>`:''}<div class="t">${esc(title)}</div>${extra}</div><div class="prog" id="prog"></div></div>`;
 
 const libraryView=async()=>{
   cur=null;const l=await loadLib();const last=store.get(K.last,null);
@@ -43,10 +43,10 @@ const libraryView=async()=>{
   const years=[...new Set(l.map(x=>x.year))].sort((a,b)=>b-a);
   const body=years.map(y=>`<div class="yr">${gu(y)}</div><div class="issues">${l.filter(x=>x.year===y).sort((a,b)=>b.month-a.month).map(x=>
     `<a class="row" href="#issue-${esc(x.id)}"><span class="cover" aria-hidden="true"></span><span><b>${esc(x.name)}</b><small>${esc((x.titles||[]).join(' · '))}</small></span></a>`).join('')}</div>`).join('');
-  app.innerHTML=`<div class="mast"><div class="wrap"><h1>હરિપ્રબોધમ્</h1><p>મોબાઇલ આવૃત્તિ · એક કૉલમ, મોટા અક્ષર</p><i></i></div></div>
-  <div class="wrap">${lastIssue?`<a class="resume" href="#issue-${esc(lastIssue.id)}"><span style="flex:1"><small>જ્યાં છોડ્યું ત્યાંથી આગળ વાંચો</small><b>${esc(lastIssue.name)}</b></span><span aria-hidden="true">→</span></a>`:''}
-  <a class="row" href="#highlights" style="margin-top:14px"><span style="font-size:26px;width:46px;text-align:center" aria-hidden="true">✎</span><span><b>મારાં હાઇલાઇટ</b><small>${HL.length?gu(HL.length)+' હાઇલાઇટ · વિષય પ્રમાણે શોધો':'લખાણ પસંદ કરી હાઇલાઇટ કરો'}</small></span></a>
-  ${body||'<p class="empty">હજી કોઈ અંક નથી.</p>'}<div class="foot">નવો અંક આવે ત્યારે અહીં આપોઆપ વર્ષ અને મહિના પ્રમાણે ગોઠવાઈ જશે.</div></div>`;
+  app.innerHTML=`<div class="mast"><div class="wrap"><h1>હરિપ્રબોધમ્</h1><p>Mobile edition · single column, large text</p><i></i></div></div>
+  <div class="wrap">${lastIssue?`<a class="resume" href="#issue-${esc(lastIssue.id)}"><span style="flex:1"><small>Continue reading where you left off</small><b>${esc(lastIssue.name)}</b></span><span aria-hidden="true">→</span></a>`:''}
+  <a class="row" href="#highlights" style="margin-top:14px"><span style="font-size:26px;width:46px;text-align:center" aria-hidden="true">✎</span><span><b>My highlights</b><small>${HL.length?HL.length+(HL.length===1?' highlight':' highlights')+' · search by topic':'Select text while reading to highlight it'}</small></span></a>
+  ${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically, sorted by year and month.</div></div>`;
   document.title='હરિપ્રબોધમ્';scrollTo(0,0);
 };
 
@@ -59,12 +59,12 @@ const issueView=async(id,target)=>{
   const is=await loadIssue(id);cur=is;store.set(K.last,id);
   const toc=is.articles.map(a=>`<li><a class="tt" href="#issue-${esc(id)}--${esc(a.id)}">${esc(a.title)}</a>
     ${a.subs&&a.subs.length?`<div class="ts">${a.subs.map(esc).join('<br>')}</div>`:''}
-    <div class="chips"><span>પાન</span>${(a.pages||[]).map(p=>`<a href="#issue-${esc(id)}--pg-${p}">${gu(p)}</a>`).join('')}</div></li>`).join('');
+    <div class="chips"><span>Pages</span>${(a.pages||[]).map(p=>`<a href="#issue-${esc(id)}--pg-${p}">${p}</a>`).join('')}</div></li>`).join('');
   const arts=is.articles.map(a=>`<section class="art" id="${esc(a.id)}"><h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}
     <div class="txt">${a.blocks.map((b,i)=>blockHTML(b,a.id+'-'+i)).join('')}</div></section>`).join('');
-  const extra=`<button class="ib" data-do="index" aria-label="અનુક્રમણિકા">☰</button><button class="ib" data-fs="-1" aria-label="અક્ષર નાના">અ−</button><button class="ib" data-fs="1" aria-label="અક્ષર મોટા">અ+</button>`;
+  const extra=`<button class="ib" data-do="index" aria-label="Contents">☰</button><button class="ib" data-fs="-1" aria-label="Smaller text">A−</button><button class="ib" data-fs="1" aria-label="Larger text">A+</button>`;
   app.innerHTML=bar(is.name,'library',extra)+`<div class="wrap"><div class="ihead"><h1>${esc(is.name)}</h1>${is.vol?`<p>${esc(is.vol)}</p>`:''}</div>
-    <h3 style="margin:18px 0 0;color:var(--mute);font-size:15px">અનુક્રમણિકા</h3><ol class="toc" id="toc">${toc}</ol>${arts}<div class="end">— અંક પૂરો —</div></div>`;
+    <h3 style="margin:18px 0 0;color:var(--mute);font-size:15px">Contents</h3><ol class="toc" id="toc">${toc}</ol>${arts}<div class="end">— End of issue —</div></div>`;
   document.title=is.name+' · હરિપ્રબોધમ્';
   paintHL();
   const fr=document.fonts&&document.fonts.ready||Promise.resolve();
@@ -77,8 +77,8 @@ const issueView=async(id,target)=>{
 const hlView=()=>{
   cur=null;let q='',tag='';
   const tags=allTags();
-  app.innerHTML=bar('મારાં હાઇલાઇટ','library')+`<div class="wrap"><div class="ihead"><h1>મારાં હાઇલાઇટ</h1><p>વિષય પસંદ કરો અથવા શબ્દ લખીને શોધો.</p></div>
-    <input id="q" type="search" placeholder="શોધો…" style="width:100%;font-size:17px;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin:14px 0 10px">
+  app.innerHTML=bar('My highlights','library')+`<div class="wrap"><div class="ihead"><h1>My highlights</h1><p>Pick a topic or type a word to search.</p></div>
+    <input id="q" type="search" placeholder="Search…" style="width:100%;font-size:17px;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin:14px 0 10px">
     <div class="chips" id="tf" style="margin:0 0 14px">${tags.map(t=>`<a href="#highlights" data-tag="${esc(t)}" style="padding:0 12px">${esc(t)}</a>`).join('')}</div><div id="hlist"></div></div>`;
   const draw=()=>{
     const ql=q.trim().toLowerCase();
@@ -88,8 +88,8 @@ const hlView=()=>{
       <div style="font-size:var(--fs);line-height:1.7;text-align:justify">${esc(h.t)}</div>
       <small style="margin-top:8px">${esc(h.name||h.issue)}${h.title?' · '+esc(h.title):''}</small>
       <div class="chips" style="margin:8px 0 0">${(h.tags||[]).map(t=>`<span style="background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--ink)">${esc(t)}</span>`).join('')}
-      <a href="#issue-${esc(h.issue)}--${esc(h.b)}" style="padding:0 12px;margin-inline-start:auto">ખોલો →</a>
-      <a href="#highlights" data-edit="${esc(h.id)}" style="padding:0 12px">વિષય</a></div></div>`).join(''):`<p class="empty">${HL.length?'આ શોધમાં કંઈ મળ્યું નહીં.':'હજી કોઈ હાઇલાઇટ નથી. વાંચતી વખતે લખાણ પસંદ કરી “હાઇલાઇટ” દબાવો.'}</p>`;
+      <a href="#issue-${esc(h.issue)}--${esc(h.b)}" style="padding:0 12px;margin-inline-start:auto">Open →</a>
+      <a href="#highlights" data-edit="${esc(h.id)}" style="padding:0 12px">Topics</a></div></div>`).join(''):`<p class="empty">${HL.length?'Nothing found for this search.':'No highlights yet. While reading, select some text and tap “Highlight”.'}</p>`;
   };
   $('q').addEventListener('input',e=>{q=e.target.value;draw()});
   app.addEventListener('click',function f(e){
@@ -97,7 +97,7 @@ const hlView=()=>{
     const t=e.target.closest('[data-tag]');if(t){e.preventDefault();tag=tag===t.dataset.tag?'':t.dataset.tag;draw();return}
     const ed=e.target.closest('[data-edit]');if(ed){e.preventDefault();const h=HL.find(x=>x.id===ed.dataset.edit);if(h)tagSheet([h],()=>hlView(),true)}
   });
-  draw();document.title='મારાં હાઇલાઇટ';scrollTo(0,0);
+  draw();document.title='My highlights';scrollTo(0,0);
 };
 
 /* ---------- routing ---------- */
@@ -119,7 +119,7 @@ const route=async()=>{
     const last=store.get(K.last,null);
     if(!h&&last){history.replaceState(null,'','#issue-'+last);return await issueView(last)}
     return await libraryView();
-  }catch(e){console.error(e);app.innerHTML=bar('હરિપ્રબોધમ્','library')+`<div class="wrap"><p class="empty">આ પાનું ખૂલી શક્યું નથી. ઇન્ટરનેટ તપાસી ફરી પ્રયત્ન કરો.</p></div>`}
+  }catch(e){console.error(e);app.innerHTML=bar('હરિપ્રબોધમ્','library')+`<div class="wrap"><p class="empty">This page could not open. Check your internet and try again.</p></div>`}
 };
 
 /* ---------- reading position ---------- */
@@ -154,14 +154,14 @@ const showAct=html=>{act.innerHTML=html;act.classList.add('on')};
 let selT;
 document.addEventListener('selectionchange',()=>{clearTimeout(selT);selT=setTimeout(()=>{
   const segs=readSel();
-  if(segs){selSegs=segs;tapHL=null;showAct(`<button data-a="hl">✎ હાઇલાઇટ કરો</button>`)}
+  if(segs){selSegs=segs;tapHL=null;showAct(`<button data-a="hl">✎ Highlight</button>`)}
   else if(!tapHL)act.classList.remove('on');
 },250)});
 act.addEventListener('pointerdown',e=>e.preventDefault()); // keep the selection alive
 act.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
   if(tapHL){const h=HL.find(x=>x.id===tapHL);hideAct();if(!h)return;
-    if(a==='rm'){HL=HL.filter(x=>x.id!==h.id);saveHL();unpaint(h.id);say('હાઇલાઇટ કાઢી નાખ્યું')}
+    if(a==='rm'){HL=HL.filter(x=>x.id!==h.id);saveHL();unpaint(h.id);say('Highlight removed')}
     if(a==='tag')tagSheet([h],null,true);
     return}
   const segs=selSegs;if(!segs)return;hideAct();getSelection().removeAllRanges();
@@ -174,7 +174,7 @@ const unpaint=id=>app.querySelectorAll(`mark.hl[data-h="${CSS.escape(id)}"]`).fo
 app.addEventListener('click',e=>{
   const m=e.target.closest('mark.hl');if(!m||!getSelection().isCollapsed)return;
   tapHL=m.dataset.h;const h=HL.find(x=>x.id===tapHL);
-  showAct(`<button data-a="tag">વિષય${h&&h.tags.length?' ('+gu(h.tags.length)+')':''}</button><button data-a="rm">કાઢો</button>`);
+  showAct(`<button data-a="tag">Topics${h&&h.tags.length?' ('+h.tags.length+')':''}</button><button data-a="rm">Remove</button>`);
 });
 document.addEventListener('click',e=>{if(tapHL&&!e.target.closest('mark.hl,#act'))hideAct()});
 
@@ -185,16 +185,16 @@ sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet()});
 const tagSheet=(hs,after,editing)=>{
   let chosen=new Set(hs[0].tags||[]);const pool=allTags();
   const chips=()=>[...new Set([...pool,...chosen])].map(t=>`<button data-t="${esc(t)}" style="min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);cursor:pointer;${chosen.has(t)?'background:var(--mast);color:var(--mastInk);border-color:transparent':'background:var(--card)'}">${esc(t)}</button>`).join('');
-  openSheet(`<h3>વિષય (ટૅગ)</h3><p class="hint">આ હાઇલાઇટ કયા વિષય વિશે છે? પછી “મારાં હાઇલાઇટ” માં વિષય પ્રમાણે શોધી શકાશે.</p>
+  openSheet(`<h3>Topics (tags)</h3><p class="hint">What is this highlight about? You can then find it by topic in “My highlights”.</p>
     <div id="tc" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">${chips()}</div>
-    <form id="tfm" style="display:flex;gap:8px"><input id="tn" placeholder="નવો વિષય, જેમ કે સુહૃદભાવ" style="flex:1;font-size:16px;min-height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)"><button class="ib" style="height:46px" type="submit">ઉમેરો</button></form>
-    <div class="btns"><button data-x="skip">${editing?'રદ કરો':'પછી'}</button><button class="pri" data-x="ok">સાચવો</button></div>`);
+    <form id="tfm" style="display:flex;gap:8px"><input id="tn" placeholder="New topic, e.g. સુહૃદભાવ" style="flex:1;font-size:16px;min-height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)"><button class="ib" style="height:46px" type="submit">Add</button></form>
+    <div class="btns"><button data-x="skip">${editing?'Cancel':'Later'}</button><button class="pri" data-x="ok">Save</button></div>`);
   const tc=$('tc');
   tc.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;chosen.has(t)?chosen.delete(t):chosen.add(t);tc.innerHTML=chips()});
   $('tfm').addEventListener('submit',e=>{e.preventDefault();const v=$('tn').value.trim().replace(/\s+/g,' ');if(!v)return;chosen.add(v);const known=store.get(K.tags,[]);if(!known.includes(v)){known.push(v);store.set(K.tags,known)}pool.includes(v)||pool.push(v);$('tn').value='';tc.innerHTML=chips()});
   panel.querySelector('.btns').addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(!x)return;
     const pend=$('tn').value.trim();if(x.dataset.x==='ok'&&pend)chosen.add(pend);
-    if(x.dataset.x==='ok'){for(const h of hs){const o=HL.find(y=>y.id===h.id);if(o)o.tags=[...chosen]}saveHL();say(chosen.size?'વિષય સાચવ્યા':'હાઇલાઇટ સાચવ્યું')}
+    if(x.dataset.x==='ok'){for(const h of hs){const o=HL.find(y=>y.id===h.id);if(o)o.tags=[...chosen]}saveHL();say(chosen.size?'Topics saved':'Highlight saved')}
     closeSheet();if(after)after()});
 };
 
@@ -202,7 +202,7 @@ const tagSheet=(hs,after,editing)=>{
 document.addEventListener('click',e=>{
   const f=e.target.closest('[data-fs]');if(f){const p=store.get(K.pos,{});setFs(fs+ +f.dataset.fs);if(cur&&p[cur.id]){const el=app.querySelector(`[data-b="${CSS.escape(p[cur.id].b)}"]`);el&&el.scrollIntoView({block:'start'})}return}
   const d=e.target.closest('[data-do="index"]');if(d&&cur){
-    openSheet(`<h3>અનુક્રમણિકા</h3><ol class="toc">${$('toc').innerHTML}</ol><div class="btns" style="grid-template-columns:1fr"><button data-x="close">બંધ કરો</button></div>`);
+    openSheet(`<h3>Contents</h3><ol class="toc">${$('toc').innerHTML}</ol><div class="btns" style="grid-template-columns:1fr"><button data-x="close">Close</button></div>`);
     panel.addEventListener('click',ev=>{if(ev.target.closest('a,[data-x]'))closeSheet()},{once:false});}
 });
 addEventListener('hashchange',route);
