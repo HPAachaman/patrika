@@ -25,6 +25,12 @@ const loadLib=async(force)=>{if(force||!lib){lib=await getJSON('issues/index.jso
   let seen=store.get(K.seen,null);
   if(!seen){seen=lib.slice(1).map(x=>x.id);store.set(K.seen,seen)} // first visit: only the newest issue counts as new
 }return lib};
+let extras=null;
+const loadExtras=async()=>{if(!extras){try{extras=await getJSON('issues/extras.json')}catch(e){extras={thoughts:[],prasangs:[]}}}return extras};
+const plain=x=>String(x||'').replace(/\{\{pg:\d+\}\}/g,'');
+const swamiOf=a=>{const l=(a.subs||[]).find(x=>/આશિષ/.test(x));return l?l.replace(/^\s*આશિષ\s*:\s*/,''):(a.subs||[]).slice(-1)[0]||''};
+const articleOf=(is,b)=>is.articles.find(a=>a.id===String(b).split('-')[0]);
+const todayIndex=n=>{const d=new Date();return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5)%n};
 const isNew=id=>{const s=store.get(K.seen,[]);return !s.includes(id)};
 const markSeen=id=>{const s=store.get(K.seen,[]);if(!s.includes(id)){s.push(id);store.set(K.seen,s)}};
 const pct=id=>{const p=store.get(K.pos,{})[id];return p&&p.pc||0};
@@ -48,15 +54,23 @@ const paintHL=()=>{if(!cur)return;for(const h of HL){if(h.issue!==cur.id)continu
 /* ---------- views ---------- */
 const bar=(title,back,extra='')=>`<div class="bar"><div class="wrap">${back?`<a class="ib" href="#${esc(back)}" aria-label="Back" style="display:grid;place-items:center;text-decoration:none">←</a>`:''}<div class="t">${esc(title)}</div>${extra}</div><div class="prog" id="prog"></div></div>`;
 
+let todNow=null;
 const libraryView=async()=>{
   cur=null;const l=await loadLib(true);const fresh=l.filter(x=>isNew(x.id));const last=store.get(K.last,null);
   const lastIssue=last&&l.find(x=>x.id===last);
   const years=[...new Set(l.map(x=>x.year))].sort((a,b)=>b-a);
   const body=years.map(y=>`<div class="yr">${gu(y)}</div><div class="issues">${l.filter(x=>x.year===y).sort((a,b)=>b.month-a.month).map(x=>
     `<a class="row" href="#issue-${esc(x.id)}"><span class="cover" aria-hidden="true"></span><span style="flex:1"><b>${esc(x.name)}${isNew(x.id)?'<span class="new">New</span>':''}</b><small>${esc((x.titles||[]).join(' · '))}</small>${pct(x.id)?`<span class="mini" aria-label="${pct(x.id)}% read"><i style="width:${pct(x.id)}%"></i></span>`:''}</span>${pct(x.id)?`<small class="pc">${pct(x.id)>=99?'Read':pct(x.id)+'%'}</small>`:''}</a>`).join('')}</div>`).join('');
+  const ex=await loadExtras();let tod='';
+  const pool=ex.thoughts.filter(t=>l.some(x=>x.id===t.issue));
+  if(pool.length){const t=pool[todayIndex(pool.length)];try{const is=await loadIssue(t.issue);const a=articleOf(is,t.b);
+    tod=`<div class="tod"><small>Thought of the day</small><a href="#issue-${esc(t.issue)}--${esc(t.b)}" class="todq">${esc(t.t)}</a>
+      <div class="todm"><span>${esc(swamiOf(a))}<br>${esc(a.title)} · ${esc(is.name)}</span><button class="ib" data-tod="1" aria-label="Share as image">Share</button></div></div>`;
+    todNow={t:t.t,title:a.title,name:is.name}}catch(e){}}
   app.innerHTML=`<div class="mast"><div class="wrap"><h1>હરિપ્રબોધમ્</h1><p>Mobile edition · single column, large text</p><i></i></div></div>
-  <div class="wrap">${fresh.length?`<a class="resume newbar" href="#issue-${esc(fresh[0].id)}"><span style="flex:1"><small>New issue is here</small><b>${esc(fresh[0].name)}</b></span><span aria-hidden="true">→</span></a>`:''}${lastIssue&&!fresh.some(x=>x.id===lastIssue.id)?`<a class="resume" href="#issue-${esc(lastIssue.id)}"><span style="flex:1"><small>Continue reading where you left off · ${pct(lastIssue.id)}% read</small><b>${esc(lastIssue.name)}</b></span><span aria-hidden="true">→</span></a>`:''}
+  <div class="wrap">${tod}${fresh.length?`<a class="resume newbar" href="#issue-${esc(fresh[0].id)}"><span style="flex:1"><small>New issue is here</small><b>${esc(fresh[0].name)}</b></span><span aria-hidden="true">→</span></a>`:''}${lastIssue&&!fresh.some(x=>x.id===lastIssue.id)?`<a class="resume" href="#issue-${esc(lastIssue.id)}"><span style="flex:1"><small>Continue reading where you left off · ${pct(lastIssue.id)}% read</small><b>${esc(lastIssue.name)}</b></span><span aria-hidden="true">→</span></a>`:''}
   <a class="row" href="#highlights" style="margin-top:14px"><span style="font-size:26px;width:46px;text-align:center" aria-hidden="true">✎</span><span><b>My highlights</b><small>${HL.length?HL.length+(HL.length===1?' highlight':' highlights')+' · search by topic':'Select text while reading to highlight it'}</small></span></a>
+  <div class="two"><a class="row" href="#search"><span class="ico" aria-hidden="true">⌕</span><span><b>Search</b><small>Every issue</small></span></a><a class="row" href="#prasang"><span class="ico" aria-hidden="true">❦</span><span><b>Prasang index</b><small>${ex.prasangs.length} stories</small></span></a></div>
   ${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically, sorted by year and month.</div></div>`;
   document.title='HP Aachaman';scrollTo(0,0);
 };
@@ -71,7 +85,7 @@ const issueView=async(id,target)=>{
   const toc=is.articles.map(a=>`<li><a class="tt" href="#issue-${esc(id)}--${esc(a.id)}">${esc(a.title)}</a>
     ${a.subs&&a.subs.length?`<div class="ts">${a.subs.map(esc).join('<br>')}</div>`:''}
     <div class="chips"><span>Pages</span>${(a.pages||[]).map(p=>`<a href="#issue-${esc(id)}--pg-${p}">${p}</a>`).join('')}</div></li>`).join('');
-  const arts=is.articles.map(a=>`<section class="art" id="${esc(a.id)}"><h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}
+  const arts=is.articles.map(a=>`<section class="art" id="${esc(a.id)}"><h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}<button class="lnk" data-link="${esc(a.id)}">↗ Share link to this article</button>
     <div class="txt">${a.blocks.map((b,i)=>blockHTML(b,a.id+'-'+i)).join('')}</div></section>`).join('');
   const extra=`<button class="ib" data-do="index" aria-label="Contents">☰</button><span class="pct" id="pct" aria-live="off"></span><button class="ib" data-do="look" aria-label="Text size and theme">Aa</button>`;
   app.innerHTML=bar(is.name,'library',extra)+`<div class="wrap"><div class="ihead"><h1>${esc(is.name)}</h1>${is.vol?`<p>${esc(is.vol)}</p>`:''}</div>
@@ -85,6 +99,37 @@ const issueView=async(id,target)=>{
   }));
 };
 
+const searchView=()=>{
+  cur=null;
+  app.innerHTML=bar('Search','library')+`<div class="wrap"><div class="ihead"><h1>Search</h1><p>Find a word or phrase in every issue.</p></div>
+    <input id="sq" type="search" placeholder="Type a Gujarati word…" autocomplete="off" style="width:100%;font-size:18px;min-height:50px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin:14px 0 6px">
+    <p class="hint" id="sinfo" style="color:var(--mute);font-size:14px;margin:4px 0 12px"></p><div id="sres"></div></div>`;
+  let all=null,t;
+  const load=async()=>{if(all)return all;const l=await loadLib();all=[];for(const x of l){try{const is=await loadIssue(x.id);for(const a of is.articles)a.blocks.forEach((b,i)=>all.push({is,a,b:a.id+'-'+i,x:plain(b.x)}))}catch(e){}}return all};
+  const run=async()=>{const q=$('sq').value.trim();const info=$('sinfo'),res=$('sres');
+    if(q.length<2){info.textContent='Type at least 2 letters.';res.innerHTML='';return}
+    info.textContent='Searching…';const rows=await load();if($('sq').value.trim()!==q)return;
+    const ql=q.toLowerCase();const hits=[];let total=0;
+    for(const r of rows){const xl=r.x.toLowerCase();let i=xl.indexOf(ql);if(i<0)continue;let c=0;while(i>=0){c++;i=xl.indexOf(ql,i+ql.length)}total+=c;hits.push(r)}
+    info.textContent=hits.length?`Found ${total} times in ${hits.length} paragraphs`:'Nothing found. Try a shorter word.';
+    res.innerHTML=hits.slice(0,200).map(r=>{const i=r.x.toLowerCase().indexOf(ql);let st=Math.max(0,i-70),en=Math.min(r.x.length,i+q.length+110);if(st>0){const k=r.x.lastIndexOf(' ',st);st=k<0?0:k+1}if(en<r.x.length){const k=r.x.indexOf(' ',en);en=k<0?r.x.length:k}
+      const snip=(st?'…':'')+esc(r.x.slice(st,i))+'<mark class="hl">'+esc(r.x.slice(i,i+q.length))+'</mark>'+esc(r.x.slice(i+q.length,en))+(en<r.x.length?'…':'');
+      return `<a class="row hit" href="#issue-${esc(r.is.id)}--${esc(r.b)}"><span><small>${esc(r.is.name)} · ${esc(r.a.title)}</small><span class="snip">${snip}</span></span></a>`}).join('')+(hits.length>200?'<p class="empty">Showing the first 200. Add another word to narrow it down.</p>':'');
+  };
+  $('sq').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(run,250)});
+  const prev=store.get('patrika.lastq','');if(prev){$('sq').value=prev;run()}
+  $('sq').addEventListener('change',()=>store.set('patrika.lastq',$('sq').value.trim()));
+  document.title='Search · HP Aachaman';scrollTo(0,0);setTimeout(()=>{try{$('sq').focus()}catch(e){}},50);
+};
+const prasangView=async()=>{
+  cur=null;const ex=await loadExtras();const l=await loadLib();
+  const groups=l.map(x=>({x,items:ex.prasangs.filter(p=>p.issue===x.id)})).filter(g=>g.items.length);
+  const parts=[];for(const g of groups){let is=null;try{is=await loadIssue(g.x.id)}catch(e){}
+    parts.push(`<div class="yr" style="font-size:20px">${esc(g.x.name)}</div><ol class="plist">${g.items.map(p=>{const a=is&&articleOf(is,p.b);
+      return `<li><a href="#issue-${esc(p.issue)}--${esc(p.b)}"><b>${esc(p.title)}</b><small>${esc(a?a.title:'')}</small></a></li>`}).join('')}</ol>`)}
+  app.innerHTML=bar('Prasang index','library')+`<div class="wrap"><div class="ihead"><h1>Prasang index</h1><p>Every પ્રસંગ (story) in the issues. Tap one to read it.</p></div>${parts.join('')||'<p class="empty">No stories listed yet.</p>'}<div class="foot"></div></div>`;
+  document.title='Prasang index · HP Aachaman';scrollTo(0,0);
+};
 const hlView=()=>{
   cur=null;let q='',tag='';
   const tags=allTags();
@@ -120,6 +165,8 @@ const route=async()=>{
   const h=location.hash.slice(1);
   try{
     if(h==='highlights')return hlView();
+    if(h==='search')return searchView();
+    if(h==='prasang')return await prasangView();
     const m=h.match(/^issue-(\d{4}-\d{2})(?:--(.+))?$/);
     if(m){
       if(!(cur&&cur.id===m[1]&&app.querySelector('[data-b]')))await issueView(m[1],!!m[2]);
@@ -264,6 +311,11 @@ document.addEventListener('visibilitychange',async()=>{if(document.visibilitySta
 /* ---------- misc clicks ---------- */
 document.addEventListener('click',e=>{
   const f=e.target.closest('[data-fs]');if(f){const p=store.get(K.pos,{});setFs(fs+ +f.dataset.fs);if(sheet.classList.contains('on')&&panel.querySelector('.themes'))lookSheet();if(cur&&p[cur.id]){const el=app.querySelector(`[data-b="${CSS.escape(p[cur.id].b)}"]`);el&&el.scrollIntoView({block:'start'})}return}
+  const td=e.target.closest('[data-tod]');if(td&&todNow){shareQuote(todNow.t,{title:todNow.title,name:todNow.name});return}
+  const ln=e.target.closest('[data-link]');if(ln&&cur){const a=cur.articles.find(x=>x.id===ln.dataset.link);const url=location.origin+location.pathname+'#issue-'+cur.id+'--'+ln.dataset.link;
+    const title=(a?a.title:'')+' · '+cur.name;
+    (async()=>{try{if(navigator.share){await navigator.share({title,text:title,url});return}}catch(err){if(err&&err.name==='AbortError')return}
+      try{await navigator.clipboard.writeText(url);say('Link copied. Paste it in WhatsApp.')}catch(err){say(url,8000)}})();return}
   const lk=e.target.closest('[data-do="look"]');if(lk){lookSheet();return}
   const th=e.target.closest('[data-theme-set]');if(th){setTheme(th.dataset.themeSet);lookSheet();return}
   const d=e.target.closest('[data-do="index"]');if(d&&cur){
