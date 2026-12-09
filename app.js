@@ -30,6 +30,7 @@ const loadExtras=async()=>{if(!extras){try{extras=await getJSON('issues/extras.j
 const plain=x=>String(x||'').replace(/\{\{pg:\d+\}\}/g,'');
 const swamiOf=a=>{const l=(a.subs||[]).find(x=>/આશિષ/.test(x));return l?l.replace(/^\s*આશિષ\s*:\s*/,''):(a.subs||[]).slice(-1)[0]||''};
 const articleOf=(is,b)=>is.articles.find(a=>a.id===String(b).split('-')[0]);
+const spokenOf=(a,is)=>{const l=a&&(a.subs||[]).find(x=>/^\s*તા\./.test(x));return l?l.trim():(is?is.name:'')};
 const todayIndex=n=>{const d=new Date();return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5)%n};
 const isNew=id=>{const s=store.get(K.seen,[]);return !s.includes(id)};
 const markSeen=id=>{const s=store.get(K.seen,[]);if(!s.includes(id)){s.push(id);store.set(K.seen,s)}};
@@ -65,8 +66,8 @@ const libraryView=async()=>{
   const pool=ex.thoughts.filter(t=>l.some(x=>x.id===t.issue));
   if(pool.length){const t=pool[todayIndex(pool.length)];try{const is=await loadIssue(t.issue);const a=articleOf(is,t.b);
     tod=`<div class="tod"><small>Thought of the day</small><a href="#issue-${esc(t.issue)}--${esc(t.b)}" class="todq">${esc(t.t)}</a>
-      <div class="todm"><span>${esc(swamiOf(a))}<br>${esc(a.title)} · ${esc(is.name)}</span><button class="ib" data-tod="1" aria-label="Share as image">Share</button></div></div>`;
-    todNow={t:t.t,title:a.title,name:is.name}}catch(e){}}
+      <div class="todm"><span>${esc(swamiOf(a))}<br>${esc(a.title)} · ${esc(spokenOf(a,is))}</span><button class="ib" data-tod="1" aria-label="Share as image">Share</button></div></div>`;
+    todNow={t:t.t,title:a.title,name:spokenOf(a,is)}}catch(e){}}
   app.innerHTML=`<div class="mast"><div class="wrap"><h1>હરિપ્રબોધમ્ આચમન</h1><p>Patrika Reading Must</p><i></i></div></div>
   <div class="wrap">${tod}${fresh.length?`<a class="resume newbar" href="#issue-${esc(fresh[0].id)}"><span style="flex:1"><small>New issue is here</small><b>${esc(fresh[0].name)}</b></span><span aria-hidden="true">→</span></a>`:''}${lastIssue&&!fresh.some(x=>x.id===lastIssue.id)?`<a class="resume" href="#issue-${esc(lastIssue.id)}"><span style="flex:1"><small>Continue reading where you left off · ${pct(lastIssue.id)}% read</small><b>${esc(lastIssue.name)}</b></span><span aria-hidden="true">→</span></a>`:''}
   <a class="row" href="#highlights" style="margin-top:14px"><span style="font-size:26px;width:46px;text-align:center" aria-hidden="true">✎</span><span><b>My highlights</b><small>${HL.length?HL.length+(HL.length===1?' highlight':' highlights')+' · search by topic':'Select text while reading to highlight it'}</small></span></a>
@@ -221,11 +222,11 @@ act.addEventListener('click',e=>{
   if(tapHL){const h=HL.find(x=>x.id===tapHL);hideAct();if(!h)return;
     if(a==='rm'){HL=HL.filter(x=>x.id!==h.id);saveHL();unpaint(h.id);say('Highlight removed')}
     if(a==='tag')tagSheet([h],null,true);
-    if(a==='share')shareQuote(h.t,{title:h.title,name:h.name});
+    if(a==='share')shareQuote(h.t,{title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur):h.name});
     return}
   const segs=selSegs;if(!segs)return;hideAct();getSelection().removeAllRanges();
   if(a==='hl')tagSheet(addHL(segs));
-  if(a==='share')shareQuote(segs.map(g=>g.t.trim()).filter(Boolean).join('\n'),{title:artOf(segs[0].b)?.title,name:cur.name});
+  if(a==='share')shareQuote(segs.map(g=>g.t.trim()).filter(Boolean).join('\n'),{title:artOf(segs[0].b)?.title,name:spokenOf(artOf(segs[0].b),cur)});
 });
 const artOf=b=>cur&&cur.articles.find(a=>a.id===b.split('-')[0]);
 const addHL=segs=>{const ts=Date.now();const made=segs.map((g,i)=>({id:ts.toString(36)+i,issue:cur.id,name:cur.name,title:artOf(g.b)?.title||'',b:g.b,s:g.s,e:g.e,t:g.t.trim(),tags:[],ts}));
@@ -287,7 +288,7 @@ const quoteImage=async(text,meta)=>{
   for(const ln of lines){if(ln){const ws=ln.w;if(ln.last||ws.length<2)ctx.fillText(ws.join(' '),P,y);else{const ww=ws.map(w=>ctx.measureText(w).width);const gap=(W-2*P-ww.reduce((a,b)=>a+b,0))/(ws.length-1);let x=P;ws.forEach((w,i)=>{ctx.fillText(w,x,y);x+=ww[i]+gap})}}y+=LH}
   ctx.fillStyle='#d9a441';ctx.fillRect(P,H-foot+20,120,4);
   ctx.fillStyle='#fff6ea';ctx.font='700 36px "Noto Serif Gujarati", serif';ctx.fillText(meta.title||'',P,H-foot+90);
-  ctx.fillStyle='#e9c9b8';ctx.font='30px "Noto Sans Gujarati", sans-serif';ctx.fillText(meta.name||'',P,H-foot+140);
+  ctx.fillStyle='#e9c9b8';ctx.font='30px "Noto Sans Gujarati", sans-serif';wrapLines(ctx,meta.name||'',W-2*P-160).filter(Boolean).slice(0,2).forEach((ln,i)=>ctx.fillText(ln.w.join(' '),P,H-foot+140+i*42,W-2*P-160));
   const L=await logo();if(L)ctx.drawImage(L,W-P-130,H-foot+40,130,130);
   return new Promise(r=>c.toBlob(r,'image/png'));
 };
