@@ -88,7 +88,7 @@ const issueView=async(id,target)=>{
     <div class="chips"><span>Pages</span>${(a.pages||[]).map(p=>`<a href="#issue-${esc(id)}--pg-${p}">${p}</a>`).join('')}</div></li>`).join('');
   const arts=is.articles.map(a=>`<section class="art" id="${esc(a.id)}"><h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}<button class="lnk" data-link="${esc(a.id)}">↗ Share link to this article</button>
     <div class="txt">${a.blocks.map((b,i)=>blockHTML(b,a.id+'-'+i)).join('')}</div></section>`).join('');
-  const extra=`<button class="ib" data-do="index" aria-label="Contents">☰</button><span class="pct" id="pct" aria-live="off"></span><button class="ib" data-do="look" aria-label="Text size and theme">Aa</button>`;
+  const extra=`<button class="ib" data-do="index" aria-label="Contents">☰</button><button class="ib" data-do="speak" aria-label="Read aloud">🔊</button><span class="pct" id="pct" aria-live="off"></span><button class="ib" data-do="look" aria-label="Text size and theme">Aa</button>`;
   app.innerHTML=bar(is.name,'library',extra)+`<div class="wrap"><div class="ihead"><h1>${esc(is.name)}</h1>${is.vol?`<p>${esc(is.vol)}</p>`:''}</div>
     <h3 style="margin:18px 0 0;color:var(--mute);font-size:15px">Contents</h3><ol class="toc" id="toc">${toc}</ol>${arts}<div class="end">— End of issue —</div></div>`;
   document.title=is.name+' · HP Aachaman';
@@ -162,7 +162,7 @@ const jump=t=>{const el=/^a\d+-\d+$/.test(t)?app.querySelector(`[data-b="${CSS.e
   if(/^a\d+-\d+$/.test(t)){el.scrollIntoView({block:'center'});el.animate&&el.animate([{background:'var(--hl)'},{background:'transparent'}],{duration:1600})}
   else{el.scrollIntoView({block:'start'});if(t.startsWith('pg-'))scrollBy(0,-110)}onScroll()};
 const route=async()=>{
-  hideAct();closeSheet();
+  hideAct();closeSheet();stopSpeak();
   const h=location.hash.slice(1);
   try{
     if(h==='highlights')return hlView();
@@ -309,6 +309,60 @@ const shareQuote=async(text,meta)=>{
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible')return;
   try{const before=(lib||[]).map(x=>x.id).join();const l=await loadLib(true);if(before&&l.map(x=>x.id).join()!==before){const n=l.find(x=>isNew(x.id));if(n){say('New issue: '+n.name+' (see Library)',5000)}if(!cur)libraryView()}}catch(e){}});
 
+/* ---------- read aloud ---------- */
+const TTS=window.speechSynthesis;let spk=null; // {els,i,c,chunks,rate,voice,deva,paused}
+const voices=()=>{try{return TTS?TTS.getVoices():[]}catch(e){return[]}};
+const pickVoice=()=>{const v=voices();return{gu:v.find(x=>/^gu/i.test(x.lang)),hi:v.find(x=>/^hi/i.test(x.lang))}};
+if(TTS)try{TTS.onvoiceschanged=()=>{}}catch(e){}
+const toDeva=t=>t.replace(/[\u0A80-\u0AFF]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x180));
+const chunksOf=t=>{const out=[];for(const s of t.split(/(?<=[.!?।…’”])\s+/)){let x=s.trim();while(x.length>220){let k=x.lastIndexOf(' ',220);if(k<60)k=220;out.push(x.slice(0,k));x=x.slice(k).trim()}if(x)out.push(x)}return out};
+const player=$('player');
+const drawPlayer=()=>{if(!spk){player.classList.remove('on');player.innerHTML='';return}
+  player.innerHTML=`<button data-sp="toggle" aria-label="${spk.paused?'Play':'Pause'}">${spk.paused?'▶':'❚❚'}</button><span class="pl">${spk.paused?'Paused':'Reading aloud'}${spk.deva?' · Hindi voice':''}</span><button data-sp="rate" aria-label="Speed">${spk.rate}×</button><button data-sp="stop" aria-label="Stop">■</button>`;
+  player.classList.add('on')};
+const mark=()=>{app.querySelectorAll('.speaking').forEach(e=>e.classList.remove('speaking'));const el=spk&&spk.els[spk.i];if(!el)return;el.classList.add('speaking');
+  const r=el.getBoundingClientRect();if(r.top<70||r.top>innerHeight*0.6)el.scrollIntoView({block:'start',behavior:'smooth'})};
+const speakNext=()=>{
+  if(!spk||spk.paused)return;
+  while(spk.i<spk.els.length&&spk.c>=spk.chunks.length){spk.i++;spk.c=0;spk.chunks=spk.els[spk.i]?chunksOf(spk.els[spk.i].textContent):[];if(spk.chunks.length)mark()}
+  if(spk.i>=spk.els.length){stopSpeak();say('Finished reading this issue');return}
+  const u=new SpeechSynthesisUtterance(spk.deva?toDeva(spk.chunks[spk.c]):spk.chunks[spk.c]);
+  u.lang=spk.deva?'hi-IN':'gu-IN';if(spk.voice)u.voice=spk.voice;u.rate=spk.rate;
+  const my=spk.token;
+  u.onend=()=>{if(!spk||spk.token!==my||spk.paused)return;spk.c++;speakNext()};
+  u.onerror=e=>{if(!spk||spk.token!==my||spk.paused)return;if(e.error==='interrupted'||e.error==='canceled')return;spk.c++;speakNext()};
+  TTS.speak(u);
+};
+const stopSpeak=()=>{if(spk){spk.token=-1;spk=null;try{TTS.cancel()}catch(e){}app.querySelectorAll('.speaking').forEach(e=>e.classList.remove('speaking'))}drawPlayer()};
+const startSpeak=(deva,voice)=>{
+  if(!cur)return;const els=[...app.querySelectorAll('[data-b]')];
+  let i=els.findIndex(el=>el.getBoundingClientRect().bottom>80);if(i<0)i=0;
+  try{TTS.cancel()}catch(e){}
+  spk={els,i,c:0,chunks:chunksOf(els[i].textContent),rate:store.get('patrika.rate',1),voice,deva,paused:false,token:Date.now()};
+  mark();drawPlayer();speakNext();
+};
+const speakClick=async()=>{
+  if(!TTS){openSheet(`<h3>Read aloud</h3><p class="hint">This browser can't read text aloud. Try Chrome on Android or Safari on iPhone.</p><div class="btns" style="grid-template-columns:1fr"><button data-x="close">OK</button></div>`);panel.querySelector('[data-x]').onclick=closeSheet;return}
+  if(spk){spk.paused=!spk.paused;if(spk.paused){spk.token=-1;try{TTS.cancel()}catch(e){}}else{spk.token=Date.now();speakNext()}drawPlayer();return}
+  if(!voices().length)await new Promise(r=>setTimeout(r,500));
+  const v=pickVoice();
+  if(v.gu)return startSpeak(false,v.gu);
+  const pref=store.get('patrika.ttsmode','');
+  if(pref==='hi'&&v.hi)return startSpeak(true,v.hi);
+  openSheet(`<h3>No Gujarati voice on this phone</h3>
+    <p class="hint"><b>Android:</b> open Settings › Accessibility (or System) › Text-to-speech, choose Speech Services by Google, and install the Gujarati voice. Then try again.</p>
+    <p class="hint"><b>iPhone:</b> Apple doesn't offer a Gujarati voice yet. You can still listen with the Hindi voice: Gujarati is read in Hindi letters, so it sounds close but the accent can differ.</p>
+    <div class="btns">${v.hi?`<button class="pri" data-x="hi">Use Hindi voice</button>`:''}<button data-x="gu">Try anyway</button><button data-x="close" style="grid-column:1/-1">Cancel</button></div>`);
+  panel.querySelector('.btns').addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(!x)return;closeSheet();
+    if(x.dataset.x==='hi'){store.set('patrika.ttsmode','hi');startSpeak(true,pickVoice().hi)}
+    if(x.dataset.x==='gu')startSpeak(false,null)});
+};
+player.addEventListener('click',e=>{const b=e.target.closest('[data-sp]');if(!b||!spk)return;const a=b.dataset.sp;
+  if(a==='stop')return stopSpeak();
+  if(a==='toggle')return speakClick();
+  if(a==='rate'){const rs=[0.8,1,1.2,1.4];spk.rate=rs[(rs.indexOf(spk.rate)+1)%rs.length];store.set('patrika.rate',spk.rate);spk.token=Date.now();try{TTS.cancel()}catch(err){}setTimeout(()=>{if(spk&&!spk.paused)speakNext()},60);drawPlayer()}});
+addEventListener('pagehide',stopSpeak);
+
 /* ---------- misc clicks ---------- */
 document.addEventListener('click',e=>{
   const f=e.target.closest('[data-fs]');if(f){const p=store.get(K.pos,{});setFs(fs+ +f.dataset.fs);if(sheet.classList.contains('on')&&panel.querySelector('.themes'))lookSheet();if(cur&&p[cur.id]){const el=app.querySelector(`[data-b="${CSS.escape(p[cur.id].b)}"]`);el&&el.scrollIntoView({block:'start'})}return}
@@ -317,6 +371,7 @@ document.addEventListener('click',e=>{
     const title=(a?a.title:'')+' · '+cur.name;
     (async()=>{try{if(navigator.share){await navigator.share({title,text:title,url});return}}catch(err){if(err&&err.name==='AbortError')return}
       try{await navigator.clipboard.writeText(url);say('Link copied. Paste it in WhatsApp.')}catch(err){say(url,8000)}})();return}
+  if(e.target.closest('[data-do="speak"]')){speakClick();return}
   const lk=e.target.closest('[data-do="look"]');if(lk){lookSheet();return}
   const th=e.target.closest('[data-theme-set]');if(th){setTheme(th.dataset.themeSet);lookSheet();return}
   const d=e.target.closest('[data-do="index"]');if(d&&cur){
