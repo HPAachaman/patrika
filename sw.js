@@ -1,5 +1,5 @@
 // Offline reading: app shell cached on install; issues and fonts cached as they are read.
-const V='patrika-v19';
+const V='patrika-v20';
 const SHELL=['./','index.html','app.js','manifest.webmanifest','icon-192.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -8,7 +8,7 @@ self.addEventListener('fetch',e=>{
   const u=new URL(r.url);
   const fresh=u.origin===location.origin&&(u.pathname.endsWith('.json')||u.pathname.endsWith('.js')||u.pathname.endsWith('/')||u.pathname.endsWith('.html'));
   if(fresh){ // network first, so new issues show up; cache as fallback
-    e.respondWith(fetch(r).then(res=>{const cp=res.clone();caches.open(V).then(c=>c.put(r,cp));return res}).catch(()=>caches.match(r,{ignoreSearch:true})));
+    e.respondWith(fetch(r,{cache:'no-cache'}).then(res=>{const cp=res.clone();caches.open(V).then(c=>c.put(r,cp));return res}).catch(()=>caches.match(r,{ignoreSearch:true})));
   }else{ // fonts, icons: cache first
     e.respondWith(caches.match(r).then(m=>m||fetch(r).then(res=>{const cp=res.clone();caches.open(V).then(c=>c.put(r,cp));return res})));
   }
