@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patrika mobile edition</title>
+<meta name="claude:search" content="A phone-friendly reader for a monthly Gujarati magazine. Readers pick an issue from a library sorted by year and month, jump to an article from the index, and read in one narrow justified column with large text. Selected text can be highlighted or turned into a picture to save. Reopens where the reader left off. Looks like a small devotional magazine with a maroon masthead.">
+<meta name="theme-color" content="#8a1538">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="પ્રબોધમ્">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;600;700&family=Noto+Serif+Gujarati:wght@700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm and reverent, made for long, comfortable reading on a phone.
+   IDEA: the monthly patrika reset as a pocket booklet: one column, big justified type.
+   PICTURE: the reading column itself; the library shows issues as small maroon booklets by year.
+   COLOUR and TYPE: maroon #8a1538 from the PDF, saffron accent, white page; Noto Serif Gujarati titles, Noto Sans Gujarati body.
+   LAYOUT: 680px column, slim sticky bar (back, index, A-/A+), action bar at the bottom for selections. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#141011);--ink:light-dark(#1b1516,#ece4e2);--mute:light-dark(#6f5f61,#ad9e9f);
+--mast:light-dark(#8a1538,#3d0f1d);--mastInk:#fff6ef;--acc:light-dark(#d4691b,#f0923f);--deep:light-dark(#8a1538,#f0a7b8);
+--card:light-dark(#faf3f2,#211a1b);--line:light-dark(#eadbd9,#3a2e30);--hl:light-dark(#ffe58a,#6b5512);--fs:17px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans Gujarati","Shruti",system-ui,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+button{font:inherit;color:inherit}
+a{color:inherit}
+.wrap{max-width:680px;margin:0 auto;padding:0 18px}
+.mast{background:var(--mast);color:var(--mastInk);padding:34px 0 28px}
+.mast h1{font:800 clamp(34px,9vw,46px)/1.15 "Noto Serif Gujarati",serif;margin:0}
+.mast p{margin:6px 0 0;opacity:.85}
+.mast i{display:block;width:60px;height:4px;background:var(--acc);border-radius:2px;margin-top:16px}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.bar .wrap{display:flex;align-items:center;gap:6px;height:56px}
+.bar .t{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;padding-inline:4px}
+.ib{min-width:44px;height:44px;border:1px solid var(--line);background:var(--card);border-radius:10px;cursor:pointer;font-size:16px;padding:0 9px;flex:none}
+.ib:focus-visible,a:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.prog{height:3px;background:var(--acc);width:0}
+.resume{display:flex;gap:14px;align-items:center;margin:22px 0 0;padding:16px;border-radius:14px;background:var(--mast);color:var(--mastInk);text-decoration:none}
+.resume small{display:block;opacity:.8;font-size:14px}.resume b{font-size:18px}
+.yr{font:700 24px/1.3 "Noto Serif Gujarati",serif;color:var(--deep);margin:30px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--line)}
+.issues{display:grid;gap:12px}
+.row{display:flex;gap:16px;align-items:center;padding:14px;border-radius:14px;background:var(--card);border:1px solid var(--line);text-decoration:none}
+.cover{flex:none;width:46px;height:62px;border-radius:3px;background:var(--mast);position:relative;box-shadow:3px 3px 0 var(--line)}
+.cover::after{content:"";position:absolute;left:8px;right:8px;top:13px;height:3px;background:var(--acc);box-shadow:0 9px 0 #fff5,0 16px 0 #fff5,0 23px 0 #fff5}
+.row b{display:block;font:700 20px/1.3 "Noto Serif Gujarati",serif}
+.row small{color:var(--mute);font-size:14px;display:block}
+.empty{color:var(--mute);margin:30px 0}
+.ihead{padding:26px 0 6px}
+.ihead h1{font:800 30px/1.2 "Noto Serif Gujarati",serif;margin:0;color:var(--deep)}
+.ihead p{margin:4px 0 0;color:var(--mute)}
+.toc{list-style:none;margin:14px 0 8px;padding:0;counter-reset:t}
+.toc li{counter-increment:t;padding:14px 0;border-top:1px solid var(--line)}
+.toc a.tt{display:flex;gap:12px;text-decoration:none;font:700 20px/1.35 "Noto Serif Gujarati",serif;min-height:44px;align-items:center}
+.toc a.tt::before{content:counter(t);color:var(--acc);font-family:"Noto Sans Gujarati";width:1.2em;flex:none}
+.toc .ts{color:var(--mute);font-size:14px;margin:2px 0 8px calc(1.2em + 12px)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-inline-start:calc(1.2em + 12px)}
+.chips span{font-size:13px;color:var(--mute);align-self:center;margin-inline-end:2px}
+.chips a{min-width:40px;height:36px;display:inline-grid;place-items:center;border:1px solid var(--line);border-radius:8px;text-decoration:none;font-size:15px;background:var(--card)}
+.art{padding:30px 0 10px;border-top:6px solid var(--mast);margin-top:24px}
+.art h2{font:800 calc(var(--fs)*1.6)/1.25 "Noto Serif Gujarati",serif;color:var(--deep);margin:0 0 6px}
+.art .sub{color:var(--deep);font-size:calc(var(--fs)*.85);line-height:1.5;opacity:.9}
+.art .sub:last-of-type{margin-bottom:18px}
+.txt{font-size:var(--fs);line-height:1.8}
+.txt p{margin:0 0 .75em;text-align:justify;text-justify:inter-word;hyphens:none}
+.txt .b{padding-inline-start:1.1em;position:relative;text-align:start}
+.txt .b::before{content:"•";position:absolute;inset-inline-start:.2em;color:var(--acc)}
+.txt .v{margin:.6em 0 1em;padding-inline-start:.8em;border-inline-start:3px solid var(--acc);white-space:pre-line;text-align:start}
+.pg::before{content:attr(data-pg);font-size:12px;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:0 5px;margin:0 3px;white-space:nowrap;vertical-align:2px;-webkit-user-select:none;user-select:none}
+mark.hl{background:var(--hl);color:inherit;border-radius:2px;padding:0 1px;cursor:pointer}
+.end{color:var(--mute);text-align:center;margin:20px 0 60px;font-size:14px}
+.act{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:8;display:none;gap:6px;background:var(--ink);padding:6px;border-radius:16px;box-shadow:0 8px 30px #0005;width:max-content;max-width:calc(100% - 20px)}
+.act.on{display:flex}
+.act button{border:0;background:transparent;color:var(--bg);min-height:46px;padding:0 14px;border-radius:11px;cursor:pointer;font-weight:600;font-size:15px;white-space:nowrap}
+.act button:active{background:#fff2}
+.sheet{position:fixed;inset:0;z-index:10;background:#0007;display:none;align-items:flex-end;justify-content:center}
+.sheet.on{display:flex}
+.panel{background:var(--bg);width:100%;max-width:680px;max-height:86vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+.panel h3{margin:0 0 6px;font:700 20px/1.3 "Noto Serif Gujarati",serif}
+.panel img{display:block;width:100%;border:1px solid var(--line);border-radius:8px;margin:10px 0;-webkit-touch-callout:default}
+.panel .hint{color:var(--mute);font-size:14px;margin:6px 0}
+.btns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px}
+.btns button{min-height:50px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+.btns .pri{background:var(--mast);color:var(--mastInk);border-color:transparent}
+.toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:12;display:none;font-size:15px;max-width:calc(100% - 32px)}
+.foot{color:var(--mute);font-size:13px;padding:34px 0 40px;text-align:center}
+</style>
+</head>
+<body>
+<div id="app"><div class="mast"><div class="wrap"><h1>હરિપ્રબોધમ્</h1><p>મોબાઇલ આવૃત્તિ · ખૂલી રહ્યું છે…</p></div></div></div>
+<div class="act" id="act" role="toolbar" aria-label="પસંદ કરેલું લખાણ"></div>
+<div class="sheet" id="sheet"><div class="panel" id="panel" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
