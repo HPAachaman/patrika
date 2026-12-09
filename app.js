@@ -33,6 +33,8 @@ const todayIndex=n=>{const d=new Date();return Math.floor(Date.UTC(d.getFullYear
 const isNew=id=>{const s=store.get(K.seen,[]);return !s.includes(id)};
 const markSeen=id=>{const s=store.get(K.seen,[]);if(!s.includes(id)){s.push(id);store.set(K.seen,s)}};
 const pct=id=>{const p=store.get(K.pos,{})[id];return p&&p.pc||0};
+/* library shows 100% for an issue read to the end once, even while re-reading */
+const libPct=id=>{const p=store.get(K.pos,{})[id];return p?(p.done||p.pc>=97?100:p.pc||0):0};
 const loadIssue=async id=>cache[id]||(cache[id]=await getJSON('issues/'+encodeURIComponent(id)+'.json'));
 let cur=null; // current issue object when reading
 
@@ -103,7 +105,7 @@ const libraryView=async()=>{
   const lastIssue=last&&l.find(x=>x.id===last);
   const years=[...new Set(l.map(x=>x.year))].sort((a,b)=>b-a);
   const body=years.map(y=>`<div class="yr">${y}</div><div class="issues">${l.filter(x=>x.year===y).sort((a,b)=>b.month-a.month).map(x=>
-    `<a class="row" href="#issue-${esc(x.id)}"><span class="cover" aria-hidden="true"></span><span style="flex:1"><b class="en">${esc(issueName(x))}${isNew(x.id)?'<span class="new">New</span>':''}</b><small>${esc((x.titles||[]).join(' · '))}</small>${pct(x.id)?`<span class="mini" aria-label="${pct(x.id)}% read"><i style="width:${pct(x.id)}%"></i></span>`:''}</span>${pct(x.id)?`<small class="pc">${pct(x.id)>=99?'Read':pct(x.id)+'%'}</small>`:''}</a>`).join('')}</div>`).join('');
+    `<a class="row" href="#issue-${esc(x.id)}"><span class="cover" aria-hidden="true"></span><span style="flex:1"><b class="en">${esc(issueName(x))}${isNew(x.id)?'<span class="new">New</span>':''}</b><small>${esc((x.titles||[]).join(' · '))}</small>${libPct(x.id)?`<span class="mini" aria-label="${libPct(x.id)}% read"><i style="width:${libPct(x.id)}%"></i></span>`:''}</span>${libPct(x.id)?`<small class="pc">${libPct(x.id)>=99?'Read':libPct(x.id)+'%'}</small>`:''}</a>`).join('')}</div>`).join('');
   const ex=await loadExtras();let tod='';
   const pool=ex.thoughts.filter(t=>l.some(x=>x.id===t.issue));
   if(pool.length){const t=pool[todayIndex(pool.length)];try{const is=await loadIssue(t.issue);const a=articleOf(is,t.b);
@@ -291,7 +293,7 @@ const onScroll=()=>{
   clearTimeout(posT);posT=setTimeout(()=>{
     const bl=app.querySelectorAll('[data-b]');let pick=null;
     for(const el of bl){const r=el.getBoundingClientRect();if(r.bottom>64){pick={b:el.dataset.b,d:Math.round(64-r.top)};break}}
-    if(!pick)return;const all=store.get(K.pos,{});pick.pc=pc;all[cur.id]=pick;store.set(K.pos,all);
+    if(!pick)return;const all=store.get(K.pos,{});pick.pc=pc;if(pc>=97||(all[cur.id]&&all[cur.id].done))pick.done=true;all[cur.id]=pick;store.set(K.pos,all);
   },300);
 };
 addEventListener('scroll',onScroll,{passive:true});
