@@ -76,6 +76,7 @@ const latin=s=>String(s||'').replace(/[૦-૯]/g,d=>'૦૧૨૩૪૫૬૭�
 const volText=v=>latin(v).replace('વર્ષ','Year').replace('અંક','Issue');
 const SW_EN=[[/હરિપ્રસાદ/,'P. P. Hariprasad Swami Maharaj'],[/પ્રબોધ/,'P. P. Prabodh Swami Maharaj'],[/આનંદસાગર/,'Sadhu Anandsagardas']];
 /* English attribution for quotes: only for the two Swamijis */
+const guBy=a=>{const s=swamiOf(a);return /હરિપ્રસાદ/.test(s)?'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ':/પ્રબોધ/.test(s)?'પ. પૂ. પ્રબોધ સ્વામી મહારાજ':''};
 const enBy=a=>{const s=swamiOf(a);for(const[r,n]of SW_EN.slice(0,2))if(r.test(s))return n;return''};
 const shortSwami=a=>{const s=swamiOf(a);for(const[r,n]of SW_EN)if(r.test(s))return n;const w=s.split(/\s+/).find(x=>/સ્વામીજી/.test(x));return w||s};
 const GMON={'જાન્યુઆરી':1,'ફેબ્રુઆરી':2,'માર્ચ':3,'એપ્રિલ':4,'મે':5,'જૂન':6,'જુલાઈ':7,'ઓગસ્ટ':8,'સપ્ટેમ્બર':9,'ઓક્ટોબર':10,'નવેમ્બર':11,'ડિસેમ્બર':12};
@@ -126,7 +127,7 @@ const libraryView=async()=>{
   if(pool.length){const t=pool[todayIndex(pool.length)];try{const is=await loadIssue(t.issue);const a=articleOf(is,t.b);
     tod=`<div class="tod"><small>Thought of the day</small><a href="#issue-${esc(t.issue)}--${esc(t.b)}" class="todq">${esc(t.t)}</a>
       <div class="todm"><span>${esc(shortSwami(a))}<br>${esc(shortDate(a,is))}</span><button class="ib" data-tod="1" aria-label="Share as image">${I.share}<span>Share</span></button></div></div>`;
-    todNow={t:t.t,title:a.title,name:spokenOf(a,is),by:enBy(a)}}catch(e){}}
+    todNow={t:t.t,title:a.title,name:spokenOf(a,is),by:guBy(a)}}catch(e){}}
   let main='';
   if(fresh.length){const f=fresh[0];const other=lastIssue&&lastIssue.id!==f.id&&pct(lastIssue.id)?lastIssue:null;
     main=`<div class="resume newbar"><a href="#issue-${esc(f.id)}" class="rmain"><span style="flex:1"><small>New issue is here</small><b>${esc(issueName(f))}</b></span><span aria-hidden="true">→</span></a>${other?`<a class="rsub" href="#issue-${esc(other.id)}">Or continue ${esc(issueName(other))} · ${pct(other.id)}% read →</a>`:''}</div>`}
@@ -385,11 +386,11 @@ act.addEventListener('click',e=>{
     const grp=hlGroup(h);
     if(a==='rm'){const ids=new Set(grp.map(x=>x.id));const dl=store.get('patrika.hldel',{});ids.forEach(i=>dl[i]=Date.now());store.set('patrika.hldel',dl);HL=HL.filter(x=>!ids.has(x.id));saveHL();ids.forEach(unpaint);say('Highlight removed')}
     if(a==='tag')tagSheet(grp,null,true);
-    if(a==='share')shareQuote(grp.map(x=>x.t).join('\n'),{by:(cur&&cur.id===h.issue)?enBy(artOf(h.b)):'',title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur):issueName(h.issue)});
+    if(a==='share')shareQuote(grp.map(x=>x.t).join('\n'),{by:(cur&&cur.id===h.issue)?guBy(artOf(h.b)):'',title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur):issueName(h.issue)});
     return}
   const segs=selSegs;if(!segs)return;hideAct();getSelection().removeAllRanges();
   if(a==='hl')tagSheet(addHL(segs));
-  if(a==='share')shareQuote(segs.map(g=>g.t.trim()).filter(Boolean).join('\n'),{by:enBy(artOf(segs[0].b)),title:artOf(segs[0].b)?.title,name:spokenOf(artOf(segs[0].b),cur)});
+  if(a==='share')shareQuote(segs.map(g=>g.t.trim()).filter(Boolean).join('\n'),{by:guBy(artOf(segs[0].b)),title:artOf(segs[0].b)?.title,name:spokenOf(artOf(segs[0].b),cur)});
 });
 const artOf=b=>cur&&cur.articles.find(a=>a.id===b.split('-')[0]);
 const addHL=segs=>{const ts=Date.now();const made=segs.map((g,i)=>({id:ts.toString(36)+i,issue:cur.id,name:issueName(cur),title:artOf(g.b)?.title||'',b:g.b,s:g.s,e:g.e,t:g.t.trim(),tags:[],ts}));
@@ -447,7 +448,7 @@ const quoteImage=async(text,meta)=>{
   /* design C: lighter maroon, faint mandala, gold lotus ornaments, centred text */
   const QF='"Noto Sans Gujarati", sans-serif',GOLD='#e2bf7a';
   let size=text.length>500?38:text.length>220?44:54;
-  try{await document.fonts.load(`600 ${size}px "Noto Sans Gujarati"`,text);await document.fonts.load('600 44px "Cormorant Garamond"','P. P.');await document.fonts.load('26px "Noto Sans Gujarati"','તા.')}catch(e){}
+  try{await document.fonts.load(`600 ${size}px "Noto Sans Gujarati"`,text);await document.fonts.load('700 38px "Noto Serif Gujarati"','પ. પૂ. હરિપ્રસાદ પ્રબોધ સ્વામી મહારાજ');await document.fonts.load('26px "Noto Sans Gujarati"','તા.')}catch(e){}
   const W=1080,P=130,c=document.createElement('canvas');let ctx=c.getContext('2d'),lines,LH;
   for(;;){ctx.font=`600 ${size}px ${QF}`;lines=wrapLines(ctx,text,W-2*P);LH=Math.round(size*1.65);if(lines.length*LH<4200||size<=28)break;size-=4}
   const top=290,foot=360,H=Math.max(1080,top+lines.length*LH+foot);
@@ -467,7 +468,7 @@ const quoteImage=async(text,meta)=>{
   ctx.fillStyle='#fff8ee';ctx.font=`600 ${size}px ${QF}`;ctx.textAlign='center';
   let y=top+Math.max(0,(H-top-foot-lines.length*LH)/2)+size;for(const ln of lines){if(ln)ctx.fillText(ln.w.join(' '),W/2,y);y+=LH}
   const fy=H-foot+60;lotus(W/2,fy,1);
-  if(meta.by){ctx.fillStyle=GOLD;ctx.font='600 44px "Cormorant Garamond", Georgia, serif';ctx.fillText(meta.by,W/2,fy+95,W-2*P)}
+  if(meta.by){ctx.fillStyle=GOLD;ctx.font='700 38px "Noto Serif Gujarati", "Noto Sans Gujarati", serif';ctx.fillText(meta.by,W/2,fy+95,W-2*P)}
   const sub=[meta.title,meta.name].filter(Boolean).join(' · ');
   ctx.fillStyle='#f3dcd2';ctx.font='26px "Noto Sans Gujarati", sans-serif';
   wrapLines(ctx,sub,W-240).filter(Boolean).slice(0,2).forEach((ln,i)=>ctx.fillText(ln.w.join(' '),W/2,fy+(meta.by?150:90)+i*40,W-240));
