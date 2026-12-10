@@ -269,7 +269,7 @@ const helpView=()=>{
   app.innerHTML=bar('Help')+`<div class="wrap help"><div class="ihead"><h1>How to use this app</h1></div>
   <h3>Add it to your home screen</h3><p><b>iPhone:</b> open the link in Safari, tap Share ${I.ios}, then <b>Add to Home Screen</b>.<br><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.<br>After that it opens like an app and works without internet.</p>
   <h3>Reading</h3><p>Each issue reads top to bottom in one column. The app remembers where you stopped. Tap ${I.list} for the contents. The line under the month shows which article you're in and how much you've read.</p>
-  <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, choose a font (Standard or Shrikhand), and pick Light, Sepia or Night.</p>
+  <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, choose a font (Standard, Shrikhand, and on iPhone, iPad or Mac also Kohinoor and Gujarati MT), and pick Light, Sepia or Night.</p>
   <h3>Highlights and topics</h3><p>Press and hold a word, drag to select the lines you want, then tap <b>Highlight</b>. Pick or type a topic so you can find it later in <b>My highlights</b>. Tap a highlight to change its topics or remove it.</p>
   <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos.</p>
   <h3>Read aloud</h3><p>Tap ${I.speak} to have the issue read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. Tap <b>Voice</b> in the player to pick another voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
@@ -425,13 +425,16 @@ const tagSheet=(hs,after,editing)=>{
 
 /* ---------- text size, theme ---------- */
 
-const FONTS=[['std','Standard','"Noto Sans Gujarati"'],['shrikhand','Shrikhand','"Shrikhand"']];
-let rfont=store.get('patrika.font','std');if(!['std','shrikhand'].includes(rfont))rfont='std';const applyFont=()=>{FONTS.forEach(([k])=>document.documentElement.classList.toggle('f-'+k,k===rfont&&k!=='std'))};applyFont();
+/* device fonts (Apple): offered only where the device has them */
+const hasFont=n=>{try{const c=document.createElement('canvas').getContext('2d'),t='કલ્યાણ આપણા પ્રભુ';c.font='40px monospace';const a=c.measureText(t).width;c.font=`40px "${n}", monospace`;return Math.abs(c.measureText(t).width-a)>0.5}catch(e){return false}};
+const FONTS=[['std','Standard','"Noto Sans Gujarati"'],['kohinoor','Kohinoor','"Kohinoor Gujarati"','Kohinoor Gujarati'],['gmt','Gujarati MT','"Gujarati MT"','Gujarati MT'],['shrikhand','Shrikhand','"Shrikhand"']];
+const fontsHere=()=>FONTS.filter(f=>!f[3]||hasFont(f[3]));
+let rfont=store.get('patrika.font','std');if(!fontsHere().some(f=>f[0]===rfont))rfont='std';const applyFont=()=>{FONTS.forEach(([k])=>document.documentElement.classList.toggle('f-'+k,k===rfont&&k!=='std'))};applyFont();
 const lookSheet=()=>{
   openSheet(`<h3>Text size, font and theme</h3>
   <p class="hint">Text size</p><div class="btns" style="grid-template-columns:1fr auto 1fr;align-items:center"><button data-fs="-1" aria-label="Smaller text" style="font-size:15px">A−</button><b style="padding:0 10px">${fs}</b><button data-fs="1" aria-label="Larger text" style="font-size:22px">A+</button></div>
   <p class="hint" style="margin-top:16px">Theme</p><div class="themes">${THEMES.map(([k,l])=>`<button data-theme-set="${k}" class="sw${theme===k?' on':''}" aria-pressed="${theme===k}"><i class="tile tile-${k}">ક</i>${l}</button>`).join('')}</div>
-  <p class="hint" style="margin-top:16px">Font</p><div class="fonts">${FONTS.map(([k,l,f])=>`<button data-font="${k}"${rfont===k?' class="on"':''} aria-pressed="${rfont===k}"><i style='font-family:${f}'>કલ્યાણ</i>${l}</button>`).join('')}</div>
+  <p class="hint" style="margin-top:16px">Font</p><div class="fonts">${fontsHere().map(([k,l,f])=>`<button data-font="${k}"${rfont===k?' class="on"':''} aria-pressed="${rfont===k}"><i style='font-family:${f}'>કલ્યાણ</i>${l}</button>`).join('')}</div>
   <div class="btns" style="grid-template-columns:1fr;margin-top:16px"><button data-x="close">Done</button></div>`);
   panel.querySelector('[data-x="close"]').addEventListener('click',closeSheet);
   panel.querySelector('.fonts').addEventListener('click',e=>{const b=e.target.closest('[data-font]');if(!b)return;rfont=b.dataset.font;store.set('patrika.font',rfont);applyFont();lookSheet()});
