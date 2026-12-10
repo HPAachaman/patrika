@@ -45,6 +45,18 @@ const saveHL=()=>store.set(K.hl,HL);
 const hlGroup=h=>HL.filter(x=>x.issue===h.issue&&x.ts===h.ts).sort((a,b)=>a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s);
 const hlGroups=()=>{const m=new Map();for(const h of HL){const k=h.issue+'|'+h.ts;if(!m.has(k))m.set(k,[]);m.get(k).push(h)}
   return [...m.values()].map(g=>{g.sort((a,b)=>a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s);const f=g[0];return{...f,t:g.map(x=>x.t).join('\n'),tags:[...new Set(g.flatMap(x=>x.tags||[]))],parts:g}})};
+/* ---------- my data: snapshot + merge (used by backup/restore and sync) ---------- */
+const snapshot=()=>({app:'patrika',v:1,at:Date.now(),hl:HL,hldel:store.get('patrika.hldel',{}),tags:store.get(K.tags,[]),pos:store.get(K.pos,{}),seen:store.get(K.seen,[]),last:store.get(K.last,null)});
+const mergeData=(a,b)=>{const del={...(a.hldel||{})};for(const[k,v]of Object.entries(b.hldel||{}))del[k]=Math.max(del[k]||0,v);
+  const m=new Map();for(const h of [...(a.hl||[]),...(b.hl||[])]){const o=m.get(h.id);if(!o||(h.u||h.ts)>(o.u||o.ts))m.set(h.id,h)}
+  const hl=[...m.values()].filter(h=>!(del[h.id]&&del[h.id]>=(h.u||h.ts)));
+  const pos={...(a.pos||{})};for(const[k,p]of Object.entries(b.pos||{})){const o=pos[k];if(!o||(p.t||0)>(o.t||0))pos[k]={...p,done:!!(p.done||o&&o.done)};else if(p.done)pos[k]={...o,done:true}}
+  return{hl,hldel:del,tags:[...new Set([...(a.tags||[]),...(b.tags||[])])],pos,seen:[...new Set([...(a.seen||[]),...(b.seen||[])])],last:a.last||b.last}};
+const applyData=d=>{HL=d.hl;store.set(K.hl,HL);store.set('patrika.hldel',d.hldel);store.set(K.tags,d.tags);store.set(K.pos,d.pos);store.set(K.seen,d.seen);if(d.last)store.set(K.last,d.last)};
+const saveBackup=async()=>{const blob=new Blob([JSON.stringify(snapshot())],{type:'application/json'});const name='patrika-backup-'+new Date().toISOString().slice(0,10)+'.json';const file=new File([blob],name,{type:'application/json'});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);say('Backup saved to Downloads')};
+const restoreBackup=f=>{const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.app!=='patrika'||!Array.isArray(d.hl))throw 0;const before=HL.length;applyData(mergeData(snapshot(),d));say(`Restored · ${HL.length-before} highlights added`);route()}catch(e){say("That file isn't a backup from this app")}};r.readAsText(f)};
 const allTags=()=>{const c={};for(const h of HL)for(const t of h.tags||[])c[t]=(c[t]||0)+1;for(const t of store.get(K.tags,[]))c[t]=c[t]||0;return Object.keys(c).sort((a,b)=>c[b]-c[a]||a.localeCompare(b,'gu'))};
 
 /* text offset helpers: offsets count only real text (page chips are CSS-only) */
@@ -61,7 +73,9 @@ const MONTHS=['January','February','March','April','May','June','July','August',
 const issueName=x=>{const m=typeof x==='string'?x.match(/^(\d{4})-(\d{2})$/):null;const y=m?+m[1]:x.year,mo=m?+m[2]:x.month;return MONTHS[mo-1]+' '+y};
 const latin=s=>String(s||'').replace(/[૦-૯]/g,d=>'૦૧૨૩૪૫૬૭૮૯'.indexOf(d));
 const volText=v=>latin(v).replace('વર્ષ','Year').replace('અંક','Issue');
-const SW_EN=[[/હરિપ્રસાદ/,'Hariprasad Swamiji'],[/પ્રબોધજીવન/,'Prabodhjivan Swamiji'],[/આનંદસાગર/,'Sadhu Anandsagardas']];
+const SW_EN=[[/હરિપ્રસાદ/,'P. P. Hariprasad Swami Maharaj'],[/પ્રબોધ/,'P. P. Prabodh Swami Maharaj'],[/આનંદસાગર/,'Sadhu Anandsagardas']];
+/* English attribution for quotes: only for the two Swamijis */
+const enBy=a=>{const s=swamiOf(a);for(const[r,n]of SW_EN.slice(0,2))if(r.test(s))return n;return''};
 const shortSwami=a=>{const s=swamiOf(a);for(const[r,n]of SW_EN)if(r.test(s))return n;const w=s.split(/\s+/).find(x=>/સ્વામીજી/.test(x));return w||s};
 const GMON={'જાન્યુઆરી':1,'ફેબ્રુઆરી':2,'માર્ચ':3,'એપ્રિલ':4,'મે':5,'જૂન':6,'જુલાઈ':7,'ઓગસ્ટ':8,'સપ્ટેમ્બર':9,'ઓક્ટોબર':10,'નવેમ્બર':11,'ડિસેમ્બર':12};
 const TIMES={'સવારે':'morning','બપોરે':'afternoon','સાંજે':'evening','રાત્રે':'night'};
@@ -111,7 +125,7 @@ const libraryView=async()=>{
   if(pool.length){const t=pool[todayIndex(pool.length)];try{const is=await loadIssue(t.issue);const a=articleOf(is,t.b);
     tod=`<div class="tod"><small>Thought of the day</small><a href="#issue-${esc(t.issue)}--${esc(t.b)}" class="todq">${esc(t.t)}</a>
       <div class="todm"><span>${esc(shortSwami(a))}<br>${esc(shortDate(a,is))}</span><button class="ib" data-tod="1" aria-label="Share as image">${I.share}<span>Share</span></button></div></div>`;
-    todNow={t:t.t,title:a.title,name:spokenOf(a,is)}}catch(e){}}
+    todNow={t:t.t,title:a.title,name:spokenOf(a,is),by:enBy(a)}}catch(e){}}
   let main='';
   if(fresh.length){const f=fresh[0];const other=lastIssue&&lastIssue.id!==f.id&&pct(lastIssue.id)?lastIssue:null;
     main=`<div class="resume newbar"><a href="#issue-${esc(f.id)}" class="rmain"><span style="flex:1"><small>New issue is here</small><b>${esc(issueName(f))}</b></span><span aria-hidden="true">→</span></a>${other?`<a class="rsub" href="#issue-${esc(other.id)}">Or continue ${esc(issueName(other))} · ${pct(other.id)}% read →</a>`:''}</div>`}
@@ -187,7 +201,10 @@ const hlView=async()=>{
   app.innerHTML=bar('My highlights')+`<div class="wrap"><div class="ihead"><h1>My highlights</h1><p>Pick a topic or type a word to search.</p></div>
     <input id="q" type="search" placeholder="Search your highlights…" class="field">
     <div class="seg" role="group" aria-label="Sort"><button data-sort="new">Newest first</button><button data-sort="issue">By issue</button></div>
-    <div class="chips tagf" id="tf">${tags.map(t=>`<a href="#highlights" data-tag="${esc(t)}">${esc(t)}</a>`).join('')}</div><div id="hlist"></div></div>`;
+    <div class="chips tagf" id="tf">${tags.map(t=>`<a href="#highlights" data-tag="${esc(t)}">${esc(t)}</a>`).join('')}</div><div id="hlist"></div>
+    <div class="backup"><h3>Keep a copy</h3><p>Your highlights, topics and reading progress are saved on this phone only. Save a backup file to keep them safe or move them to another phone or computer.</p>
+    <div class="btns"><button data-bk="save">Save a backup</button><label class="bkin">Restore from backup<input type="file" accept="application/json,.json" hidden></label></div></div></div>`;
+  app.querySelector('[data-bk=save]').onclick=saveBackup;app.querySelector('.bkin input').onchange=e=>{const f=e.target.files[0];if(f)restoreBackup(f)};
   const order=(a,b)=>sort==='issue'?(b.issue.localeCompare(a.issue)||a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s):b.ts-a.ts;
   const draw=()=>{
     const ql=q.trim().toLowerCase();
@@ -293,7 +310,7 @@ const onScroll=()=>{
   clearTimeout(posT);posT=setTimeout(()=>{
     const bl=app.querySelectorAll('[data-b]');let pick=null;
     for(const el of bl){const r=el.getBoundingClientRect();if(r.bottom>64){pick={b:el.dataset.b,d:Math.round(64-r.top)};break}}
-    if(!pick)return;const all=store.get(K.pos,{});pick.pc=pc;if(pc>=97||(all[cur.id]&&all[cur.id].done))pick.done=true;all[cur.id]=pick;store.set(K.pos,all);
+    if(!pick)return;const all=store.get(K.pos,{});pick.pc=pc;pick.t=Date.now();if(pc>=97||(all[cur.id]&&all[cur.id].done))pick.done=true;all[cur.id]=pick;store.set(K.pos,all);
   },300);
 };
 addEventListener('scroll',onScroll,{passive:true});
@@ -325,13 +342,13 @@ act.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
   if(tapHL){const h=HL.find(x=>x.id===tapHL);hideAct();if(!h)return;
     const grp=hlGroup(h);
-    if(a==='rm'){const ids=new Set(grp.map(x=>x.id));HL=HL.filter(x=>!ids.has(x.id));saveHL();ids.forEach(unpaint);say('Highlight removed')}
+    if(a==='rm'){const ids=new Set(grp.map(x=>x.id));const dl=store.get('patrika.hldel',{});ids.forEach(i=>dl[i]=Date.now());store.set('patrika.hldel',dl);HL=HL.filter(x=>!ids.has(x.id));saveHL();ids.forEach(unpaint);say('Highlight removed')}
     if(a==='tag')tagSheet(grp,null,true);
-    if(a==='share')shareQuote(grp.map(x=>x.t).join('\n'),{title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur):issueName(h.issue)});
+    if(a==='share')shareQuote(grp.map(x=>x.t).join('\n'),{by:(cur&&cur.id===h.issue)?enBy(artOf(h.b)):'',title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur):issueName(h.issue)});
     return}
   const segs=selSegs;if(!segs)return;hideAct();getSelection().removeAllRanges();
   if(a==='hl')tagSheet(addHL(segs));
-  if(a==='share')shareQuote(segs.map(g=>g.t.trim()).filter(Boolean).join('\n'),{title:artOf(segs[0].b)?.title,name:spokenOf(artOf(segs[0].b),cur)});
+  if(a==='share')shareQuote(segs.map(g=>g.t.trim()).filter(Boolean).join('\n'),{by:enBy(artOf(segs[0].b)),title:artOf(segs[0].b)?.title,name:spokenOf(artOf(segs[0].b),cur)});
 });
 const artOf=b=>cur&&cur.articles.find(a=>a.id===b.split('-')[0]);
 const addHL=segs=>{const ts=Date.now();const made=segs.map((g,i)=>({id:ts.toString(36)+i,issue:cur.id,name:issueName(cur),title:artOf(g.b)?.title||'',b:g.b,s:g.s,e:g.e,t:g.t.trim(),tags:[],ts}));
@@ -361,7 +378,7 @@ const tagSheet=(hs,after,editing)=>{
   $('tfm').addEventListener('submit',e=>{e.preventDefault();const v=$('tn').value.trim().replace(/\s+/g,' ');if(!v)return;chosen.add(v);const known=store.get(K.tags,[]);if(!known.includes(v)){known.push(v);store.set(K.tags,known)}pool.includes(v)||pool.push(v);$('tn').value='';tc.innerHTML=chips()});
   panel.querySelector('.btns').addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(!x)return;
     const pend=$('tn').value.trim();if(x.dataset.x==='ok'&&pend)chosen.add(pend);
-    if(x.dataset.x==='ok'){for(const h of hs){const o=HL.find(y=>y.id===h.id);if(o)o.tags=[...chosen]}saveHL();say(chosen.size?'Topics saved':'Highlight saved')}
+    if(x.dataset.x==='ok'){for(const h of hs){const o=HL.find(y=>y.id===h.id);if(o){o.tags=[...chosen];o.u=Date.now()}}saveHL();say(chosen.size?'Topics saved':'Highlight saved')}
     closeSheet();if(after)after()});
 };
 
@@ -385,7 +402,7 @@ const wrapLines=(ctx,text,W)=>{const out=[];for(const para of text.split('\n')){
 const quoteImage=async(text,meta)=>{
   let size=text.length>500?40:text.length>220?46:54;
   const QF='"Shrikhand", "Noto Sans Gujarati", sans-serif';
-  try{await document.fonts.load(`${size}px "Shrikhand"`,text);await document.fonts.load('700 36px "Noto Serif Gujarati"','હરિ')}catch(e){}
+  try{await document.fonts.load(`${size}px "Shrikhand"`,text);await document.fonts.load('700 36px "Noto Serif Gujarati"','હરિ');await document.fonts.load('700 38px "Noto Serif"','P. P.')}catch(e){}
   const W=1080,P=96,c=document.createElement('canvas');let ctx=c.getContext('2d'),lines,LH;
   for(;;){ctx.font=`${size}px ${QF}`;lines=wrapLines(ctx,text,W-2*P);LH=Math.round(size*1.7);if(lines.length*LH<4200||size<=30)break;size-=4}
   const top=230,foot=250,H=Math.max(1080,top+lines.length*LH+foot);
@@ -397,7 +414,9 @@ const quoteImage=async(text,meta)=>{
   const free=H-top-foot-lines.length*LH;let y=top+Math.max(0,free/2)+size;
   for(const ln of lines){if(ln){const ws=ln.w;if(ln.last||ws.length<2)ctx.fillText(ws.join(' '),P,y);else{const ww=ws.map(w=>ctx.measureText(w).width);const gap=(W-2*P-ww.reduce((a,b)=>a+b,0))/(ws.length-1);let x=P;ws.forEach((w,i)=>{ctx.fillText(w,x,y);x+=ww[i]+gap})}}y+=LH}
   ctx.fillStyle='#d9a441';ctx.fillRect(P,H-foot+20,120,4);
-  ctx.fillStyle='#fff6ea';ctx.font='700 36px "Noto Serif Gujarati", serif';ctx.fillText(meta.title||'',P,H-foot+90);
+  ctx.fillStyle='#fff6ea';ctx.font='700 36px "Noto Serif Gujarati", serif';
+  if(meta.by){ctx.font='700 38px "Noto Serif", Georgia, serif';ctx.fillText('— '+meta.by,P,H-foot+90,W-2*P);meta={...meta,name:[meta.title,meta.name].filter(Boolean).join(' · ')}}
+  else ctx.fillText(meta.title||'',P,H-foot+90);
   ctx.fillStyle='#e9c9b8';ctx.font='30px "Noto Sans Gujarati", sans-serif';wrapLines(ctx,meta.name||'',W-2*P).filter(Boolean).slice(0,2).forEach((ln,i)=>ctx.fillText(ln.w.join(' '),P,H-foot+140+i*42,W-2*P));
   return new Promise(r=>c.toBlob(r,'image/png'));
 };
@@ -494,7 +513,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-back]')){e.preventDefault();goBack();return}
   const g=e.target.closest('[data-goto]');if(g&&cur){e.preventDefault();closeSheet();if(jumpCtx)endJump();jump(g.dataset.goto,false);return}
   const f=e.target.closest('[data-fs]');if(f){const p=store.get(K.pos,{});setFs(fs+ +f.dataset.fs);if(sheet.classList.contains('on')&&panel.querySelector('.themes'))lookSheet();if(cur&&p[cur.id]&&!jumpCtx){const el=app.querySelector(`[data-b="${CSS.escape(p[cur.id].b)}"]`);el&&el.scrollIntoView({block:'start'})}return}
-  const td=e.target.closest('[data-tod]');if(td&&todNow){shareQuote(todNow.t,{title:todNow.title,name:todNow.name});return}
+  const td=e.target.closest('[data-tod]');if(td&&todNow){shareQuote(todNow.t,{by:todNow.by,title:todNow.title,name:todNow.name});return}
   if(e.target.closest('[data-noinstall]')){store.set('patrika.noinstall',true);const c=app.querySelector('.install');c&&c.remove();return}
   if(e.target.closest('#instbtn')&&installEvt){installEvt.prompt();installEvt.userChoice.finally(()=>{installEvt=null;const c=app.querySelector('.install');c&&c.remove()});return}
   const ln=e.target.closest('[data-link]');if(ln&&cur){const a=cur.articles.find(x=>x.id===ln.dataset.link);const url=location.origin+location.pathname+'#issue-'+cur.id+'--'+ln.dataset.link;
