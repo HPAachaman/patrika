@@ -444,26 +444,36 @@ const wrapLines=(ctx,text,W)=>{const out=[];for(const para of text.split('\n')){
   for(const w of words){if(line.length&&ctx.measureText([...line,w].join(' ')).width>W){out.push({w:line,last:false});line=[w]}else line.push(w)}
   if(line.length)out.push({w:line,last:true});out.push(null)}out.pop();return out};
 const quoteImage=async(text,meta)=>{
-  let size=text.length>500?40:text.length>220?46:54;
-  const QF='"Shrikhand", "Noto Sans Gujarati", sans-serif';
-  try{await document.fonts.load(`${size}px "Shrikhand"`,text);await document.fonts.load('700 36px "Noto Serif Gujarati"','હરિ');await document.fonts.load('700 38px "Noto Serif"','P. P.')}catch(e){}
-  const W=1080,P=96,c=document.createElement('canvas');let ctx=c.getContext('2d'),lines,LH;
-  for(;;){ctx.font=`${size}px ${QF}`;lines=wrapLines(ctx,text,W-2*P);LH=Math.round(size*1.7);if(lines.length*LH<4200||size<=30)break;size-=4}
-  const top=230,foot=250,H=Math.max(1080,top+lines.length*LH+foot);
+  /* design C: lighter maroon, faint mandala, gold lotus ornaments, centred text */
+  const QF='"Noto Sans Gujarati", sans-serif',GOLD='#e2bf7a';
+  let size=text.length>500?38:text.length>220?44:54;
+  try{await document.fonts.load(`600 ${size}px "Noto Sans Gujarati"`,text);await document.fonts.load('600 44px "Cormorant Garamond"','P. P.');await document.fonts.load('26px "Noto Sans Gujarati"','તા.')}catch(e){}
+  const W=1080,P=130,c=document.createElement('canvas');let ctx=c.getContext('2d'),lines,LH;
+  for(;;){ctx.font=`600 ${size}px ${QF}`;lines=wrapLines(ctx,text,W-2*P);LH=Math.round(size*1.65);if(lines.length*LH<4200||size<=28)break;size-=4}
+  const top=290,foot=360,H=Math.max(1080,top+lines.length*LH+foot);
   c.width=W;c.height=H;ctx=c.getContext('2d');
-  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#7a1530');g.addColorStop(1,'#4a0a14');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  ctx.strokeStyle='#d9a441';ctx.lineWidth=4;ctx.strokeRect(36,36,W-72,H-72);
-  ctx.fillStyle='#e8b450';ctx.font='700 220px Georgia, serif';ctx.fillText('“',P-14,top+40);
-  ctx.fillStyle='#fff6ea';ctx.font=`${size}px ${QF}`;
-  const free=H-top-foot-lines.length*LH;let y=top+Math.max(0,free/2)+size;
-  for(const ln of lines){if(ln){const ws=ln.w;if(ln.last||ws.length<2)ctx.fillText(ws.join(' '),P,y);else{const ww=ws.map(w=>ctx.measureText(w).width);const gap=(W-2*P-ww.reduce((a,b)=>a+b,0))/(ws.length-1);let x=P;ws.forEach((w,i)=>{ctx.fillText(w,x,y);x+=ww[i]+gap})}}y+=LH}
-  ctx.fillStyle='#d9a441';ctx.fillRect(P,H-foot+20,120,4);
-  ctx.fillStyle='#fff6ea';ctx.font='700 36px "Noto Serif Gujarati", serif';
-  if(meta.by){ctx.font='700 38px "Noto Serif", Georgia, serif';ctx.fillText('— '+meta.by,P,H-foot+90,W-2*P);meta={...meta,name:[meta.title,meta.name].filter(Boolean).join(' · ')}}
-  else ctx.fillText(meta.title||'',P,H-foot+90);
-  ctx.fillStyle='#e9c9b8';ctx.font='30px "Noto Sans Gujarati", sans-serif';wrapLines(ctx,meta.name||'',W-2*P).filter(Boolean).slice(0,2).forEach((ln,i)=>ctx.fillText(ln.w.join(' '),P,H-foot+140+i*42,W-2*P));
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#a33d57');g.addColorStop(1,'#83283f');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  ctx.save();ctx.strokeStyle='rgba(255,255,255,.035)';ctx.lineWidth=1;for(let x=-H;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+H,H);ctx.stroke()}ctx.restore();
+  const mandala=(cx,cy,r)=>{ctx.save();ctx.strokeStyle=GOLD;ctx.globalAlpha=.10;ctx.lineWidth=2.5;
+    for(const[rr,n]of[[r,16],[r*.72,12],[r*.46,8]]){for(let k=0;k<n;k++){const a=2*Math.PI*k/n;ctx.beginPath();ctx.ellipse(cx+rr*.55*Math.cos(a),cy+rr*.55*Math.sin(a),rr*.45,rr*.16,a,0,2*Math.PI);ctx.stroke()}ctx.beginPath();ctx.arc(cx,cy,rr*1.02,0,2*Math.PI);ctx.stroke()}ctx.restore()};
+  mandala(W/2,top+lines.length*LH/2,Math.min(520,H*.48));
+  ctx.save();ctx.strokeStyle=GOLD;ctx.globalAlpha=.55;ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect?ctx.roundRect(36,36,W-72,H-72,28):ctx.rect(36,36,W-72,H-72);ctx.stroke();ctx.restore();
+  const lotus=(cx,cy,s)=>{ctx.save();ctx.translate(cx,cy);ctx.scale(s,s);ctx.strokeStyle=GOLD;ctx.fillStyle=GOLD;ctx.lineWidth=2.2;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(-120,0);ctx.lineTo(-34,0);ctx.moveTo(34,0);ctx.lineTo(120,0);ctx.stroke();
+    for(const x of[-128,128]){ctx.beginPath();ctx.arc(x,0,3,0,2*Math.PI);ctx.fill()}
+    const p=new Path2D('M0 -20C8 -10 8 6 0 14C-8 6 -8 -10 0 -20Z');ctx.globalAlpha=.25;ctx.fill(p);ctx.globalAlpha=1;ctx.stroke(p);
+    ctx.stroke(new Path2D('M0 14C-10 8 -22 -2 -26 -12C-14 -10 -6 -2 0 6'));ctx.stroke(new Path2D('M0 14C10 8 22 -2 26 -12C14 -10 6 -2 0 6'));ctx.restore()};
+  lotus(W/2,170,1.3);
+  ctx.fillStyle='#fff8ee';ctx.font=`600 ${size}px ${QF}`;ctx.textAlign='center';
+  let y=top+Math.max(0,(H-top-foot-lines.length*LH)/2)+size;for(const ln of lines){if(ln)ctx.fillText(ln.w.join(' '),W/2,y);y+=LH}
+  const fy=H-foot+60;lotus(W/2,fy,1);
+  if(meta.by){ctx.fillStyle=GOLD;ctx.font='600 44px "Cormorant Garamond", Georgia, serif';ctx.fillText(meta.by,W/2,fy+95,W-2*P)}
+  const sub=[meta.title,meta.name].filter(Boolean).join(' · ');
+  ctx.fillStyle='#f3dcd2';ctx.font='26px "Noto Sans Gujarati", sans-serif';
+  wrapLines(ctx,sub,W-240).filter(Boolean).slice(0,2).forEach((ln,i)=>ctx.fillText(ln.w.join(' '),W/2,fy+(meta.by?150:90)+i*40,W-240));
   return new Promise(r=>c.toBlob(r,'image/png'));
 };
+
 const shareQuote=async(text,meta)=>{
   if(!text.trim())return;say('Making the image…',1500);getSelection().removeAllRanges();
   const blob=await quoteImage(text.trim(),meta||{});if(!blob){say('Could not make the image');return}
