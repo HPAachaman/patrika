@@ -3,7 +3,8 @@
 const $=id=>document.getElementById(id);
 const app=$('app'),act=$('act'),sheet=$('sheet'),panel=$('panel'),toast=$('toast');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}if(window.PSync&&SYNCED.includes(k))window.PSync.touch()}};
+const SYNCED=['patrika.hl','patrika.tags','patrika.pos','patrika.seen','patrika.last','patrika.hldel'];
 const K={seen:'patrika.seen',theme:'patrika.theme',fs:'patrika.fs',pos:'patrika.pos',last:'patrika.last',hl:'patrika.hl',tags:'patrika.tags'};
 const say=(t,ms=2600)=>{toast.textContent=t;toast.style.display='block';clearTimeout(say.t);say.t=setTimeout(()=>toast.style.display='none',ms)};
 
@@ -133,7 +134,7 @@ const libraryView=async()=>{
   app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>Patrika Reading Must</p><i></i></div></div>
   <div class="wrap">${offlineNote()}${installCard()}${tod}${main}
   <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${hlGroups().length||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>All issues</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
-  ${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.<br><a href="#help">Help · how to use this app</a></div></div>`;
+  ${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.<br><a href="#sync">Sync across devices</a> · <a href="#help">Help</a></div></div>`;
   document.title='HP Aachaman';
 };
 
@@ -203,6 +204,7 @@ const hlView=async()=>{
     <div class="seg" role="group" aria-label="Sort"><button data-sort="new">Newest first</button><button data-sort="issue">By issue</button></div>
     <div class="chips tagf" id="tf">${tags.map(t=>`<a href="#highlights" data-tag="${esc(t)}">${esc(t)}</a>`).join('')}</div><div id="hlist"></div>
     <div class="backup"><h3>Keep a copy</h3><p>Your highlights, topics and reading progress are saved on this phone only. Save a backup file to keep them safe or move them to another phone or computer.</p>
+    <a class="syncbtn" href="#sync">Sync across devices (optional sign-in) →</a>
     <div class="btns"><button data-bk="save">Save a backup</button><label class="bkin">Restore from backup<input type="file" accept="application/json,.json" hidden></label></div></div></div>`;
   app.querySelector('[data-bk=save]').onclick=saveBackup;app.querySelector('.bkin input').onchange=e=>{const f=e.target.files[0];if(f)restoreBackup(f)};
   const order=(a,b)=>sort==='issue'?(b.issue.localeCompare(a.issue)||a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s):b.ts-a.ts;
@@ -223,6 +225,44 @@ const hlView=async()=>{
   $('tf').addEventListener('click',e=>{const t=e.target.closest('[data-tag]');if(t){e.preventDefault();tag=tag===t.dataset.tag?'':t.dataset.tag;draw()}});
   $('hlist').addEventListener('click',e=>{const ed=e.target.closest('[data-edit]');if(ed){e.preventDefault();const h=HL.find(x=>x.id===ed.dataset.edit);if(h)tagSheet(hlGroup(h),()=>draw(),true)}});
   draw();document.title='My highlights · HP Aachaman';
+};
+/* ---------- optional sign-in sync (Firebase, loaded only when used) ---------- */
+let syncP=null;
+const loadSync=()=>syncP||(syncP=new Promise((res,rej)=>{if(window.PSync)return res(window.PSync);addEventListener('psync-ready',()=>{window.PSync.init({snapshot,mergeData,applyData,onRemote:()=>{if(!cur)route()}});window.PSync.on(()=>{if(location.hash==='#sync')drawSync()});res(window.PSync)},{once:true});
+  const sc=document.createElement('script');sc.src='sync.js';sc.onerror=()=>{syncP=null;rej(new Error('offline'))};document.head.appendChild(sc)}));
+const whenAgo=t=>{if(!t)return'not yet';const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':new Date(t).toLocaleString()};
+const drawSync=()=>{const box=$('syncbox');if(!box||!window.PSync)return;const st=PSync.state();
+  if(st.user){box.innerHTML=`<p class="ok">Signed in as <b>${esc(st.user.email||st.user.name||'')}</b></p>
+    <p class="hint">${st.busy?'Syncing…':st.dirty&&!navigator.onLine?'Offline · changes will sync when you are back online':'Last synced: '+whenAgo(st.lastAt)}${st.error?'<br>Problem: '+esc(st.error):''}</p>
+    <div class="btns"><button data-sy="now">Sync now</button><button data-sy="out">Sign out</button></div>
+    <p class="hint" style="margin-top:22px">Delete everything stored in your account (highlights, topics and progress). What's on this phone stays.</p>
+    <div class="btns" style="grid-template-columns:1fr"><button data-sy="del" class="danger">Delete my data</button></div>`;return}
+  const wantEmail=localStorage.getItem('patrika.signinEmail');
+  box.innerHTML=`<div class="btns" style="grid-template-columns:1fr"><button data-sy="google" class="pri">Sign in with Google</button></div>
+    <p class="hint" style="text-align:center;margin:14px 0 8px">or get a sign-in link by email</p>
+    <form id="sye" style="display:flex;gap:8px"><input type="email" id="syemail" required placeholder="your@email.com" value="${esc(wantEmail||'')}" class="field" style="margin:0;flex:1"><button class="pri" style="min-width:80px">Send</button></form>
+    ${wantEmail?`<p class="hint" style="margin-top:14px">We sent a link to <b>${esc(wantEmail)}</b>. Open it on this device. ${standalone()?'If it opens in Safari or Chrome instead of this app, copy the link from the email (press and hold › Copy) and paste it here:':'If the link opened somewhere else, paste it here:'}</p>
+    <form id="syl" style="display:flex;gap:8px"><input id="sylink" placeholder="Paste the link" class="field" style="margin:0;flex:1"><button class="pri" style="min-width:80px">Sign in</button></form>`:''}`};
+const syncView=async()=>{
+  cur=null;app.innerHTML=bar('Sync across devices')+`<div class="wrap"><div class="ihead"><h1>Sync across devices</h1><p>Optional. Sign in only if you read on more than one phone, tablet or computer, and your highlights, topics and reading progress will follow you.</p></div>
+    <p class="hint">Only your highlights, topics and reading progress are stored with your sign-in. Nothing is shared with anyone. You can keep using the app without signing in.</p>
+    <div id="syncbox"><p class="hint">Loading…</p></div></div>`;
+  document.title='Sync · HP Aachaman';
+  try{await loadSync()}catch(e){$('syncbox').innerHTML='<p class="empty">Connect to the internet to set up sync.</p>';return}
+  if(PSync.isLink(location.href)&&!PSync.state().user){try{await PSync.finishLink(location.href);history.replaceState(null,'',location.pathname+'#sync');say('Signed in')}catch(e){}}
+  drawSync();
+  $('syncbox').onclick=async e=>{const b=e.target.closest('[data-sy]');if(!b)return;const a=b.dataset.sy;
+    try{if(a==='google'){await PSync.google();say('Signed in · your highlights are being merged')}
+      if(a==='now')await PSync.syncNow();
+      if(a==='out'){await PSync.signOut();say('Signed out · everything stays on this device')}
+      if(a==='del'){openSheet(`<h3>Delete my data?</h3><p class="hint">This removes your highlights, topics and progress from your account and signs you out. Everything on this device stays. This can't be undone.</p><div class="btns"><button data-x="close">Cancel</button><button class="pri danger" data-x="yes">Delete</button></div>`);
+        panel.querySelector('.btns').onclick=async ev=>{const x=ev.target.closest('[data-x]');if(!x)return;closeSheet();if(x.dataset.x==='yes'){await PSync.deleteAll();say('Your account data was deleted')}};return}
+    }catch(err){const c=String(err&&err.code||err);say(/popup-closed|cancelled/.test(c)?'Sign-in cancelled':/popup-blocked|operation-not-supported|web-storage/.test(c)?"Google sign-in can't open here. Use the email link instead.":'Sign-in failed: '+c,5000)}
+    drawSync()};
+  $('syncbox').addEventListener('submit',async e=>{e.preventDefault();
+    try{if(e.target.id==='sye'){const em=$('syemail').value.trim();await PSync.sendLink(em);say('Link sent · check your email');drawSync()}
+      if(e.target.id==='syl'){await PSync.finishLink($('sylink').value.trim());say('Signed in · your highlights are being merged');drawSync()}}
+    catch(err){say('Could not sign in: '+String(err&&err.code||err),5000)}});
 };
 const helpView=()=>{
   cur=null;
@@ -273,6 +313,7 @@ const route=async()=>{
     if(h==='search'){await searchView();return restore()}
     if(h==='prasang'){await prasangView();return restore()}
     if(h==='help'){helpView();return restore()}
+    if(h==='sync'){await syncView();return restore()}
     const m=h.match(/^issue-(\d{4}-\d{2})(?:--(.+))?$/);
     if(m){
       const id=m[1],t=m[2];const block=t&&/^a\d+-\d+$/.test(t);
@@ -533,5 +574,7 @@ addEventListener('hashchange',route);
 route();
 
 /* ---------- offline ---------- */
+if(store.get('patrika.sync',0)==1&&navigator.onLine!==false)loadSync().catch(()=>{});
+if(/[?&]oobCode=/.test(location.href)&&location.hash.indexOf('#sync')<0)location.hash='#sync';
 if('serviceWorker' in navigator){try{const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW&&!reloaded&&!spk){reloaded=true;location.reload()}});navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{})})}).catch(()=>{})}catch(e){}}
 }
