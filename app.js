@@ -32,6 +32,16 @@ const swamiOf=a=>{const l=(a.subs||[]).find(x=>/આશિષ/.test(x));return l?
 const articleOf=(is,b)=>is.articles.find(a=>a.id===String(b).split('-')[0]);
 const todayIndex=n=>{const d=new Date();return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5)%n};
 const isNew=id=>{const s=store.get(K.seen,[]);return !s.includes(id)};
+/* ---------- anonymous usage counts (no reader identity): daily totals in Firestore stats/YYYY-MM-DD ---------- */
+const ADMIN_H='fcde43cce3aee50e70067e20eabd0810bd48564d2037ce45f965b5111d97c205';
+const isAdmin=()=>localStorage.getItem('patrika.admin')==='1';
+const sk=x=>String(x).replace(/[^A-Za-z0-9]/g,'_').slice(0,80);
+const hit=(...keys)=>{try{if(isAdmin()||!navigator.onLine||location.hostname!=='hpaachaman.github.io')return;
+  const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const doc=`projects/hp-aachaman/databases/(default)/documents/stats/${day}`;
+  fetch('https://firestore.googleapis.com/v1/projects/hp-aachaman/databases/(default)/documents:commit?key=AIzaSyD9dT6crjG2ag5M90BVTbemQ-IakDJlZqA',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({writes:[{transform:{document:doc,fieldTransforms:keys.map(k=>({fieldPath:sk(k),increment:{integerValue:'1'}}))}}]})}).catch(()=>{})}catch(e){}};
+const hitOnce=(tag,...keys)=>{try{const s=JSON.parse(sessionStorage.getItem('patrika.hits')||'[]');if(s.includes(tag))return;s.push(tag);sessionStorage.setItem('patrika.hits',JSON.stringify(s))}catch(e){}hit(...keys)};
 const markSeen=id=>{const s=store.get(K.seen,[]);if(!s.includes(id)){s.push(id);store.set(K.seen,s)}};
 const pct=id=>{const p=store.get(K.pos,{})[id];return p&&p.pc||0};
 /* library shows 100% for an issue read to the end once, even while re-reading */
@@ -135,7 +145,7 @@ const libraryView=async()=>{
   app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>Patrika Reading Must</p><i></i></div></div>
   <div class="wrap">${offlineNote()}${installCard()}${tod}${main}
   <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${hlGroups().length||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>All issues</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
-  ${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.<br><a href="#sync">Sync across devices</a> · <a href="#help">Help</a></div></div>`;
+  ${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.<br><a href="#sync">Sync across devices</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>':''}</div></div>`;
   document.title='HP Aachaman';
 };
 
@@ -148,6 +158,7 @@ const tocHTML=(is,ex,here)=>is.articles.map(a=>{const ps=(ex.prasangs||[]).filte
   return `<li${a.id===here?' class="here"':''}><a class="tt" data-goto="${esc(a.id)}" href="#issue-${esc(is.id)}--${esc(a.id)}">${esc(a.title)}${a.id===here?'<span class="youare">You are here</span>':''}</a>
     ${a.subs&&a.subs.length?`<div class="ts">${a.subs.map(esc).join('<br>')}</div>`:''}</li>`}).join('');
 const issueView=async(id,opt={})=>{
+  hitOnce('i'+id,'iss_'+id);
   const is=await loadIssue(id);const ex=await loadExtras();cur=is;if(!opt.jump){store.set(K.last,id)}markSeen(id);
   const l=await loadLib();const ix=l.findIndex(x=>x.id===id);const newer=l[ix-1],older=l[ix+1];
   const arts=is.articles.map((a,k)=>{const nx=is.articles[k+1];return `<section class="art" id="${esc(a.id)}"><h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}<button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this article</button>
@@ -229,7 +240,7 @@ const hlView=async()=>{
 };
 /* ---------- optional sign-in sync (Firebase, loaded only when used) ---------- */
 let syncP=null;
-const loadSync=()=>syncP||(syncP=new Promise((res,rej)=>{if(window.PSync)return res(window.PSync);addEventListener('psync-ready',()=>{window.PSync.init({snapshot,mergeData,applyData,onRemote:()=>{if(!cur)route()}});window.PSync.on(()=>{if(location.hash==='#sync')drawSync()});res(window.PSync)},{once:true});
+const loadSync=()=>syncP||(syncP=new Promise((res,rej)=>{if(window.PSync)return res(window.PSync);addEventListener('psync-ready',()=>{window.PSync.init({snapshot,mergeData,applyData,onRemote:()=>{if(!cur)route()}});window.PSync.on(async st=>{try{const e=st.user&&st.user.email;let a=false;if(e&&crypto.subtle){const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(e.toLowerCase())))].map(b=>b.toString(16).padStart(2,'0')).join('');a=h===ADMIN_H}localStorage.setItem('patrika.admin',a?'1':'0')}catch(err){}if(location.hash==='#sync')drawSync()});res(window.PSync)},{once:true});
   const sc=document.createElement('script');sc.src='sync.js';sc.onerror=()=>{syncP=null;rej(new Error('offline'))};document.head.appendChild(sc)}));
 const whenAgo=t=>{if(!t)return'not yet';const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':new Date(t).toLocaleString()};
 const drawSync=()=>{const box=$('syncbox');if(!box||!window.PSync)return;const st=PSync.state();
@@ -265,6 +276,19 @@ const syncView=async()=>{
       if(e.target.id==='syl'){await PSync.finishLink($('sylink').value.trim());say('Signed in · your highlights are being merged');drawSync()}}
     catch(err){say('Could not sign in: '+String(err&&err.code||err),5000)}});
 };
+const TZN={'Asia/Kolkata':'India','Asia/Calcutta':'India','America/Toronto':'Canada (East)','America/Vancouver':'Canada (West)','America/Edmonton':'Canada (Central)','America/New_York':'USA (East)','America/Chicago':'USA (Central)','America/Denver':'USA (Mountain)','America/Los_Angeles':'USA (West)','Europe/London':'UK','Australia/Sydney':'Australia (Sydney)','Australia/Melbourne':'Australia (Melbourne)','Asia/Dubai':'UAE','Africa/Nairobi':'Kenya','Africa/Kampala':'Uganda','Africa/Dar_es_Salaam':'Tanzania','Pacific/Auckland':'New Zealand','Asia/Singapore':'Singapore'};
+const statsView=async()=>{cur=null;app.innerHTML=bar('Stats')+`<div class="wrap"><div class="ihead"><h1>Stats</h1><p>Anonymous totals. No names or personal details are recorded.</p></div><div id="st"><p class="hint">Loading…</p></div></div>`;document.title='Stats · HP Aachaman';
+  if(!isAdmin()){$('st').innerHTML='<p class="empty">This page is only for the app owner.</p>';return}
+  let rows;try{await loadSync();rows=await PSync.stats()}catch(e){$('st').innerHTML='<p class="empty">Could not load stats: '+esc(String(e&&e.code||e))+'</p>';return}
+  rows.sort((a,b)=>a.id<b.id?1:-1);const today=new Date();const ago=n=>{const d=new Date(today-n*864e5);return d.toISOString().slice(0,10)};
+  const sum=(rs,k)=>rs.reduce((t,r)=>t+(r[k]||0),0);const agg=(rs,pre)=>{const o={};for(const r of rs)for(const[k,v]of Object.entries(r))if(k.startsWith(pre))o[k.slice(pre.length)]=(o[k.slice(pre.length)]||0)+v;return Object.entries(o).sort((a,b)=>b[1]-a[1])};
+  const r7=rows.filter(r=>r.id>ago(7)),r30=rows.filter(r=>r.id>ago(30));
+  const tbl=(title,list,fmt)=>list.length?`<h3>${title}</h3><table class="stt">${list.map(([k,v])=>`<tr><td>${esc(fmt?fmt(k):k)}</td><td>${v}</td></tr>`).join('')}</table>`:'';
+  const iname=k=>{const m=k.match(/^(\d{4})_(\d{2})$/);return m?MONTHS[+m[2]-1]+' '+m[1]:k};
+  $('st').innerHTML=`<div class="stbox"><div><b>${sum(r7,'opens')}</b><small>app opens<br>last 7 days</small></div><div><b>${sum(r30,'opens')}</b><small>app opens<br>last 30 days</small></div><div><b>${sum(rows,'new_devices')}</b><small>phones/computers<br>since start</small></div></div>
+    ${tbl('Issues opened (all time)',agg(rows,'iss_'),iname)}${tbl('Issues read to the end',agg(rows,'fin_'),iname)}
+    ${tbl('Where readers are (by time zone)',agg(rows,'tz_'),k=>{const z=k.replace('_','/');return TZN[z]||z.replace(/_/g,' ')})}${tbl('Devices',agg(rows,'pl_'))}
+    ${tbl('App opens per day',rows.slice(0,14).map(r=>[r.id,r.opens||0]))}`};
 const helpView=()=>{
   cur=null;
   app.innerHTML=bar('Help')+`<div class="wrap help"><div class="ihead"><h1>How to use this app</h1></div>
@@ -315,6 +339,7 @@ const route=async()=>{
     if(h==='prasang'){await prasangView();return restore()}
     if(h==='help'){helpView();return restore()}
     if(h==='sync'){await syncView();return restore()}
+    if(h==='stats'){await statsView();return restore()}
     const m=h.match(/^issue-(\d{4}-\d{2})(?:--(.+))?$/);
     if(m){
       const id=m[1],t=m[2];const block=t&&/^a\d+-\d+$/.test(t);
@@ -352,7 +377,7 @@ const onScroll=()=>{
   clearTimeout(posT);posT=setTimeout(()=>{
     const bl=app.querySelectorAll('[data-b]');let pick=null;
     for(const el of bl){const r=el.getBoundingClientRect();if(r.bottom>64){pick={b:el.dataset.b,d:Math.round(64-r.top)};break}}
-    if(!pick)return;const all=store.get(K.pos,{});pick.pc=pc;pick.t=Date.now();if(pc>=97||(all[cur.id]&&all[cur.id].done))pick.done=true;all[cur.id]=pick;store.set(K.pos,all);
+    if(!pick)return;const all=store.get(K.pos,{});pick.pc=pc;pick.t=Date.now();if(pc>=97&&!(all[cur.id]&&all[cur.id].done))hit('fin_'+cur.id);if(pc>=97||(all[cur.id]&&all[cur.id].done))pick.done=true;all[cur.id]=pick;store.set(K.pos,all);
   },300);
 };
 addEventListener('scroll',onScroll,{passive:true});
@@ -589,6 +614,8 @@ route();
 
 /* ---------- offline ---------- */
 if(store.get('patrika.sync',0)==1&&navigator.onLine!==false)loadSync().catch(()=>{});
+{const tz=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'unknown'}catch(e){return'unknown'}})();const pl=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)?'iPhone_iPad':/android/i.test(navigator.userAgent)?'Android':'Computer';
+ const nw=!localStorage.getItem('patrika.dev');if(nw)localStorage.setItem('patrika.dev','1');const ks=['opens','tz_'+tz,'pl_'+pl];if(nw)ks.push('new_devices');hitOnce('open',...ks)}
 if(/[?&]oobCode=/.test(location.href)&&location.hash.indexOf('#sync')<0)location.hash='#sync';
 if('serviceWorker' in navigator){try{const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW&&!reloaded&&!spk){reloaded=true;location.reload()}});navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{})})}).catch(()=>{})}catch(e){}}
 }
