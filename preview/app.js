@@ -73,7 +73,9 @@ const saveBackup=async()=>{const blob=new Blob([JSON.stringify(snapshot())],{typ
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e&&e.name==='AbortError')return}
   const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);say('Backup saved to Downloads')};
 const restoreBackup=f=>{const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.app!=='patrika'||!Array.isArray(d.hl))throw 0;const before=HL.length;applyData(mergeData(snapshot(),d));say(`Restored · ${HL.length-before} highlights added`);route()}catch(e){say("That file isn't a backup from this app")}};r.readAsText(f)};
-const allTags=()=>{const c={};for(const h of HL)for(const t of h.tags||[])c[t]=(c[t]||0)+1;for(const t of store.get(K.tags,[]))c[t]=c[t]||0;return Object.keys(c).sort((a,b)=>c[b]-c[a]||a.localeCompare(b,'gu'))};
+let LIKES=store.get('pv.likes',[]);const saveLikes=()=>store.set('pv.likes',LIKES);
+const likeOf=(issue,n)=>LIKES.find(x=>x.issue===issue&&x.n===n);
+const allTags=()=>{const c={};for(const h of [...HL,...LIKES])for(const t of h.tags||[])c[t]=(c[t]||0)+1;for(const t of store.get(K.tags,[]))c[t]=c[t]||0;return Object.keys(c).sort((a,b)=>c[b]-c[a]||a.localeCompare(b,'gu'))};
 
 /* text offset helpers: offsets count only real text (page chips are CSS-only) */
 const offsetIn=(el,node,off)=>{const r=document.createRange();r.selectNodeContents(el);try{r.setEnd(node,off)}catch(e){return 0}return r.toString().length};
@@ -157,7 +159,7 @@ const libraryView=async(mode)=>{
   const svc=svlp?`<a class="row svcont" href="#issue-${esc(svlp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(svlp.id)}% read</small><b class="en">${esc(svlp.name)}</b></span><span aria-hidden="true">→</span></a>`:'';
   app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><i></i></div></div>
   <div class="wrap">${offlineNote()}${tod}${secs}${main}${svc}${installCard()}
-  <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${hlGroups().length||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>All issues</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
+  <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${(hlGroups().length+LIKES.length)||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>All issues</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
   <div class="foot"><a href="#sync">Sync across devices</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>':''}</div></div>`;
   document.title='HP Aachaman';
 };
@@ -177,7 +179,7 @@ const blockHTML=(b,bid)=>{
   return `<p${cls?` class="${cls}"`:''} data-b="${bid}">${x}</p>`;
 };
 const vatGrid=is=>{const ns=is.articles[0].blocks.filter(b=>b.n).map(b=>b.n);return `<div class="vgrid">${ns.map(n=>`<a href="#issue-${esc(is.id)}--v${n}" data-goto="v${n}">${n}</a>`).join('')}</div>`};
-const svHead=is=>`<p class="svsub gu">${esc(is.theme)}</p><p class="hint">${is.articles[0].blocks.filter(b=>b.n).length} vato · tap ${I.list} to go to a vat by number</p>`;
+const svHead=is=>`<p class="svsub gu">${esc(is.theme)}</p><p class="hint">${is.articles[0].blocks.filter(b=>b.n).length} vato · one vat at a time: use ← → or swipe. Tap the vat number to jump.</p>`;
 const tocHTML=(is,ex,here)=>is.articles.map(a=>{const ps=(ex.prasangs||[]).filter(p=>p.issue===is.id&&p.b.split('-')[0]===a.id);
   return `<li${a.id===here?' class="here"':''}><a class="tt" data-goto="${esc(a.id)}" href="#issue-${esc(is.id)}--${esc(a.id)}">${esc(a.title)}${a.id===here?'<span class="youare">You are here</span>':''}</a>
     ${a.subs&&a.subs.length?`<div class="ts">${a.subs.map(esc).join('<br>')}</div>`:''}</li>`}).join('');
@@ -186,7 +188,7 @@ const issueView=async(id,opt={})=>{
   const is=await loadIssue(id);const ex=await loadExtras();cur=is;if(!opt.jump){store.set(K.last,id)}markSeen(id);
   if(isSV(id))store.set('pv.svlast',id);
   const sv=isSV(id);let l=sv?(await loadSV()).prakarans:await loadLib();if(sv)l=[...l].reverse();const ix=l.findIndex(x=>x.id===id);const newer=ix>0?l[ix-1]:null,older=ix>=0?l[ix+1]:null;
-  const arts=is.articles.map((a,k)=>{const nx=is.articles[k+1];return `<section class="art" id="${esc(a.id)}"><h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}${isSV(is)?'':`<button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this article</button>`}
+  const arts=sv?svArts(is):is.articles.map((a,k)=>{const nx=is.articles[k+1];return `<section class="art" id="${esc(a.id)}"><h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}${isSV(is)?'':`<button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this article</button>`}
     <div class="txt">${a.blocks.map((b,i)=>blockHTML(b,a.id+'-'+i)).join('')}</div>
     ${nx&&!isSV(is)?`<button class="nextart" data-goto="${esc(nx.id)}"><small>Next article</small><b>${esc(nx.title)}</b><span aria-hidden="true">→</span></button>`:''}</section>`}).join('');
   const extra=`<button class="ib" data-do="index" aria-label="Contents">${I.list}</button><button class="ib" data-do="speak" aria-label="Read aloud">${I.speak}</button><button class="ib" data-do="look" aria-label="Text size and theme">Aa</button>`;
@@ -197,7 +199,42 @@ const issueView=async(id,opt={})=>{
   document.title=issueName(is)+' · HP Aachaman';
   paintHL();
 };
+const svArts=is=>{const a=is.articles[0],gs=[];let pre=[];
+  a.blocks.forEach((b,i)=>{const h=blockHTML(b,a.id+'-'+i);if(b.n){gs.push({n:b.n,html:pre.join('')+h});pre=[]}else if(b.k==='h'||pre.length||!gs.length)pre.push(h);else gs[gs.length-1].html+=h});
+  if(pre.length&&gs.length)gs[gs.length-1].html+=pre.join('');
+  const N=gs.length;svN=gs.map(g=>g.n);
+  return `<section class="art sva" id="a1"><h2>${esc(a.title)}</h2><div class="txt">${gs.map(g=>`<section class="vatc" data-v="${g.n}" hidden><div class="vtools"><b class="vno">Vat ${g.n} <small>of ${N}</small></b>${likeBtns(is.id,g.n)}</div>${g.html}</section>`).join('')}</div></section>
+  <div class="vnav" id="vnav"><button class="ib" data-vstep="-1" aria-label="Previous vat">←</button><button class="vmid" data-do="index" id="vmid">Vat</button><button class="ib" data-vstep="1" aria-label="Next vat">→</button></div>`};
+let svN=[],svAt=0;
+const likeBtns=(iss,n)=>{const L=likeOf(iss,n);return `<button class="vb${L?' on':''}" data-like="${n}" aria-pressed="${!!L}">${L?'♥ Liked':'♡ Like'}</button><button class="vb" data-vtag="${n}">Tags${L&&L.tags.length?' ('+L.tags.length+')':''}</button>`};
+const showVat=(n,top=true)=>{if(!cur||!isSV(cur))return;const k=svN.indexOf(n);if(k<0)return;svAt=k;
+  app.querySelectorAll('section.vatc').forEach(s=>{s.hidden=+s.dataset.v!==n});
+  const m=$('vmid');if(m)m.innerHTML=`Vat ${n} <small>of ${svN.length}</small>`;
+  app.querySelectorAll('[data-vstep]').forEach(b=>{const d=+b.dataset.vstep;const end=d<0?k===0:k===svN.length-1;b.classList.toggle('edge',end)});
+  app.querySelectorAll('.end,.issnav').forEach(e=>e.style.display=k!==svN.length-1?'none':'');
+  if(top){const sec=app.querySelector(`section.vatc[data-v="${n}"]`);if(sec){const y=sec.getBoundingClientRect().top+scrollY-62;scrollTo(0,k===0?0:Math.max(0,y))}}onScroll()};
+const vatForBlock=b=>{const el=app.querySelector(`[data-b="${CSS.escape(b)}"]`);const s=el&&el.closest('section.vatc');return s?+s.dataset.v:null};
+const stepVat=d=>{if(!cur||!isSV(cur))return;const k=svAt+d;
+  if(k<0){const p=svNum(cur)-1;if(p>=1){location.hash='issue-sv-'+String(p).padStart(2,'0')}else say('This is the first vat');return}
+  if(k>=svN.length){const p=svNum(cur)+1;if(svIdx&&svIdx.prakarans.some(x=>x.n===p)){location.hash='issue-sv-'+String(p).padStart(2,'0')}else say('This is the last vat');return}
+  showVat(svN[k])};
+const toggleLike=n=>{const iss=cur.id;const L=likeOf(iss,n);
+  if(L){LIKES=LIKES.filter(x=>x!==L);say('Removed from liked vato')}
+  else{const sec=app.querySelector(`section.vatc[data-v="${n}"]`);const p=sec&&sec.querySelector('p.vat');const t=sec?[...sec.querySelectorAll('[data-b]')].map(e=>e.textContent).join('\n'):'';
+    LIKES.push({id:'lk'+Date.now().toString(36),issue:iss,n,b:p?p.dataset.b:'a1-0',t:t.slice(0,600),tags:[],ts:Date.now()});say('♥ Liked · find it in My highlights')}
+  saveLikes();redrawLike(n)};
+const redrawLike=n=>{const sec=app.querySelector(`section.vatc[data-v="${n}"] .vtools`);if(sec)sec.innerHTML=`<b class="vno">Vat ${n} <small>of ${svN.length}</small></b>${likeBtns(cur.id,n)}`};
+const tagVat=n=>{let L=likeOf(cur.id,n);if(!L){toggleLike(n);L=likeOf(cur.id,n)}tagSheet([L],()=>redrawLike(n),true)};
+app.addEventListener('click',e=>{const lb=e.target.closest('[data-like]');if(lb&&cur){toggleLike(+lb.dataset.like);return}
+  const tb=e.target.closest('[data-vtag]');if(tb&&cur){tagVat(+tb.dataset.vtag);return}
+  const st=e.target.closest('[data-vstep]');if(st){stepVat(+st.dataset.vstep)}});
+addEventListener('keydown',e=>{if(!cur||!isSV(cur)||sheet.classList.contains('on')||/INPUT|TEXTAREA/.test(document.activeElement&&document.activeElement.tagName))return;
+  if(e.key==='ArrowRight'){e.preventDefault();stepVat(1)}if(e.key==='ArrowLeft'){e.preventDefault();stepVat(-1)}});
+{let tx=null,ty=0;app.addEventListener('touchstart',e=>{if(e.touches.length!==1){tx=null;return}tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+ app.addEventListener('touchend',e=>{if(tx==null||!cur||!isSV(cur))return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;tx=null;
+  if(Math.abs(dx)>70&&Math.abs(dy)<45&&getSelection().isCollapsed&&!e.target.closest('.vgrid'))stepVat(dx<0?1:-1)},{passive:true})}
 const restoreReading=id=>{
+  if(isSV(id)){const p=store.get(K.pos,{})[id];const n=(p&&vatForBlock(p.b))||svN[0];showVat(n);return Promise.resolve()}
   const fr=document.fonts&&document.fonts.ready||Promise.resolve();
   return fr.then(()=>new Promise(res=>requestAnimationFrame(()=>{const p=store.get(K.pos,{})[id];const el=p&&app.querySelector(`[data-b="${CSS.escape(p.b)}"]`);if(el){el.scrollIntoView({block:'start'});scrollBy(0,p.d||0)}else scrollTo(0,0);onScroll();res()})));
 };
@@ -238,10 +275,10 @@ const prasangView=async()=>{
 const hlView=async()=>{
   cur=null;let q='',tag='',sort=store.get('pv.hlsort','new');
   const tags=allTags();const meta={};
-  for(const id of [...new Set(HL.map(h=>h.issue))]){try{const is=await loadIssue(id);meta[id]=is}catch(e){}}
-  app.innerHTML=bar('My highlights')+`<div class="wrap"><div class="ihead"><h1>My highlights</h1><p>Pick a topic or type a word to search.</p></div>
+  let likedOnly=false;for(const id of [...new Set([...HL,...LIKES].map(h=>h.issue))]){try{const is=await loadIssue(id);meta[id]=is}catch(e){}}
+  app.innerHTML=bar('My highlights')+`<div class="wrap"><div class="ihead"><h1>My highlights</h1><p>Your highlights and liked vato. Pick a topic or type a word to search.</p></div>
     <input id="q" type="search" placeholder="Search your highlights…" class="field">
-    <div class="seg" role="group" aria-label="Sort"><button data-sort="new">Newest first</button><button data-sort="issue">By issue</button></div>
+    <div class="seg" role="group" aria-label="Sort"><button data-sort="new">Newest first</button><button data-sort="issue">By issue</button></div> <div class="seg"><button data-liked="1" aria-pressed="false">♥ Liked vato only</button></div>
     <div class="chips tagf" id="tf">${tags.map(t=>`<a href="#highlights" data-tag="${esc(t)}">${esc(t)}</a>`).join('')}</div><div id="hlist"></div>
     <div class="backup"><h3>Keep a copy</h3><p>Your highlights, topics and reading progress are saved on this phone only. Save a backup file to keep them safe or move them to another phone or computer.</p>
     <a class="syncbtn" href="#sync">Sync across devices (optional sign-in) →</a>
@@ -250,20 +287,27 @@ const hlView=async()=>{
   const order=(a,b)=>sort==='issue'?(b.issue.localeCompare(a.issue)||a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s):b.ts-a.ts;
   const draw=()=>{
     const ql=q.trim().toLowerCase();
-    const list=hlGroups().filter(h=>(!tag||(h.tags||[]).includes(tag))&&(!ql||h.t.toLowerCase().includes(ql)||(h.tags||[]).some(t=>t.toLowerCase().includes(ql)))).sort(order);
+    const list=[...(likedOnly?[]:hlGroups()),...LIKES.map(x=>({...x,like:true}))].filter(h=>(!tag||(h.tags||[]).includes(tag))&&(!ql||h.t.toLowerCase().includes(ql)||(h.tags||[]).some(t=>t.toLowerCase().includes(ql)))).sort(order);
     app.querySelectorAll('[data-sort]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sort===sort));
     $('tf').querySelectorAll('[data-tag]').forEach(a=>a.classList.toggle('on',a.dataset.tag===tag));
-    $('hlist').innerHTML=list.length?list.map(h=>{const is=meta[h.issue];const a=is&&articleOf(is,h.b);return `<div class="row hcard">
+    const lb=app.querySelector('[data-liked]');lb&&lb.setAttribute('aria-pressed',likedOnly);
+    $('hlist').innerHTML=list.length?list.map(h=>{const is=meta[h.issue];const a=is&&articleOf(is,h.b);if(h.like)return `<div class="row hcard lcard">
+      <div class="htext">${esc(h.t.length>420?h.t.slice(0,420)+'…':h.t).split('\n').join('<br>')}</div>
+      <small>♥ Liked vat · Swamini Vato · ${esc(issueName(h.issue))} · Vat ${h.n}</small>
+      <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
+      <a href="#issue-${esc(h.issue)}--v${h.n}" class="hbtn" style="margin-inline-start:auto">Open →</a>
+      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></div></div>`;return `<div class="row hcard">
       <div class="htext">${h.t.split('\n').map(esc).join('<br>')}</div>
       <small>${isSV(h.issue)?'Swamini Vato · '+esc(issueName(h.issue))+(vatOf(is,h.b)?' · Vat '+vatOf(is,h.b):''):`${esc(issueName(h.issue))}${a?' · '+esc(a.title):''}${a?'<br>'+esc(shortDate(a,is)):''}`}</small>
       <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
       <a href="#issue-${esc(h.issue)}--${esc(h.b)}" class="hbtn" style="margin-inline-start:auto">Open →</a>
-      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></div></div>`}).join(''):`<p class="empty">${HL.length?'Nothing found for this search.':'No highlights yet. While reading, select some text and tap “Highlight”.'}</p>`;
+      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></div></div>`}).join(''):`<p class="empty">${HL.length||LIKES.length?'Nothing found for this search.':'No highlights yet. While reading, select some text and tap “Highlight”.'}</p>`;
   };
   $('q').addEventListener('input',e=>{q=e.target.value;draw()});
+  app.querySelector('[data-liked]').onclick=()=>{likedOnly=!likedOnly;draw()};
   app.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-sort]');if(!b)return;sort=b.dataset.sort;store.set('pv.hlsort',sort);draw()});
   $('tf').addEventListener('click',e=>{const t=e.target.closest('[data-tag]');if(t){e.preventDefault();tag=tag===t.dataset.tag?'':t.dataset.tag;draw()}});
-  $('hlist').addEventListener('click',e=>{const ed=e.target.closest('[data-edit]');if(ed){e.preventDefault();const h=HL.find(x=>x.id===ed.dataset.edit);if(h)tagSheet(hlGroup(h),()=>draw(),true)}});
+  $('hlist').addEventListener('click',e=>{const ed=e.target.closest('[data-edit]');if(ed){e.preventDefault();const h=HL.find(x=>x.id===ed.dataset.edit);if(h)tagSheet(hlGroup(h),()=>draw(),true);else{const L=LIKES.find(x=>x.id===ed.dataset.edit);if(L)tagSheet([L],()=>draw(),true)}}});
   draw();document.title='My highlights · HP Aachaman';
 };
 /* ---------- optional sign-in sync (Firebase, loaded only when used) ---------- */
@@ -326,7 +370,7 @@ const helpView=()=>{
   <h3>Highlights and topics</h3><p>Press and hold a word, drag to select the lines you want, then tap <b>Highlight</b>. Pick or type a topic so you can find it later in <b>My highlights</b>. Tap a highlight to change its topics or remove it.</p>
   <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos.</p>
   <h3>Read aloud</h3><p>Tap ${I.speak} to have the issue read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. Tap <b>Voice</b> in the player to pick another voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
-  <h3>Swamini Vato</h3><p>On Home, tap <b>Swamini Vato</b> to see all Prakarans. Open one to read it; the app remembers your place in each Prakaran. Tap ${I.list} to jump to a vat by its number. Highlights, Share quote and Read aloud work the same as in the patrika.</p>
+  <h3>Swamini Vato</h3><p>On Home, tap <b>Swamini Vato</b> to see all Prakarans. Open one to read it; the app remembers your place in each Prakaran. Each vat shows on its own screen: tap ← → at the bottom, swipe left or right, or use the arrow keys. Tap the vat number to jump to any vat. Tap <b>♡ Like</b> to keep a vat, and <b>Tags</b> to give it topics; liked vato appear in <b>My highlights</b>. Highlights, Share quote and Read aloud work the same as in the patrika.</p>
   <h3>Search and prasangs</h3><p><b>Search</b> looks through every issue. <b>Prasangs</b> lists all the stories. Open one to read it, then tap ← to go back to the list. Your own reading place in the issue stays where it was.</p>
   <div class="foot">HP Aachaman</div></div>`;
   document.title='Help · HP Aachaman';
@@ -349,7 +393,8 @@ pill.addEventListener('click',e=>{const b=e.target.closest('[data-pill]');if(!b|
   if(b.dataset.pill==='mine'){jumpCtx=null;hidePill();app.querySelectorAll('.landed').forEach(e=>e.classList.remove('landed'));
     if(c.prev.issue===cur.id){restoreReading(cur.id)}else{location.hash='issue-'+c.prev.issue}}});
 const findTarget=t=>/^v\d+$/.test(t)?app.querySelector('#'+t):/^a\d+-\d+$/.test(t)?app.querySelector(`[data-b="${CSS.escape(t)}"]`):$(t);
-const jump=(t,mark)=>{const el=findTarget(t);if(!el)return;
+const jump=(t,mark)=>{if(cur&&isSV(cur)){const n=/^v\d+$/.test(t)?+t.slice(1):/^a\d+-\d+$/.test(t)?vatForBlock(t):null;if(n){showVat(n);if(/^v\d+$/.test(t)){return}}}
+  const el=findTarget(t);if(!el)return;
   if(/^a\d+-\d+$/.test(t)){el.scrollIntoView({block:'start'});scrollBy(0,-Math.round(innerHeight*0.18));if(mark){app.querySelectorAll('.landed').forEach(e=>e.classList.remove('landed'));el.classList.add('landed')}}
   else{el.scrollIntoView({block:'start'});if(t.startsWith('pg-'))scrollBy(0,-110);if(/^v\d+$/.test(t))scrollBy(0,-70)}onScroll()};
 const route=async()=>{
@@ -382,7 +427,7 @@ const route=async()=>{
       if(!(cur&&cur.id===id&&app.querySelector('[data-b]')))await issueView(id,{jump:!!block});
       await (document.fonts&&document.fonts.ready||Promise.resolve());
       if(t){jump(t,block);history.replaceState(null,'','#issue-'+id);stack[stack.length-1]='issue-'+id;curHash='issue-'+id;saveNav()}
-      else if(isBack&&scrollMem[h]!=null){scrollTo(0,scrollMem[h]);onScroll()}
+      else if(isBack&&scrollMem[h]!=null&&!isSV(id)){scrollTo(0,scrollMem[h]);onScroll()}
       else await restoreReading(id);
       return;
     }
@@ -401,14 +446,15 @@ addEventListener('offline',()=>{if(!cur&&(curHash==='library'||!curHash))library
 const curVat=()=>{let v=null;for(const p of app.querySelectorAll('p.vat')){if(p.getBoundingClientRect().top<innerHeight*.4)v=p.id.slice(1);else break}return v};
 let posT;
 const onScroll=()=>{
-  const p=$('prog');let pc=0;if(p){const d=document.documentElement,max=d.scrollHeight-innerHeight;pc=max>0?Math.min(100,Math.round(scrollY/max*100)):0;p.style.width=pc+'%'}
+  const p=$('prog');let pc=0;if(p){const d=document.documentElement,max=d.scrollHeight-innerHeight;pc=cur&&isSV(cur)&&svN.length?Math.round((svAt+1)/svN.length*100):max>0?Math.min(100,Math.round(scrollY/max*100)):0;p.style.width=pc+'%'}
   if(!cur)return;
   let here=null;for(const s of app.querySelectorAll('section.art')){if(s.getBoundingClientRect().top<120)here=s.id}
-  const a=here&&cur.articles.find(x=>x.id===here);const bs=$('bs');if(bs)bs.textContent=(isSV(cur)?(curVat()?'Vat '+curVat()+' · ':''):(a?a.title+' · ':'Contents · '))+pc+'% read';
+  const a=here&&cur.articles.find(x=>x.id===here);const bs=$('bs');if(bs)bs.textContent=(isSV(cur)?(svN.length?'Vat '+svN[svAt]+' of '+svN.length+' · ':''):(a?a.title+' · ':'Contents · '))+pc+'% read';
   if(jumpCtx)return; // don't move the reader's own place while visiting a story
   clearTimeout(posT);posT=setTimeout(()=>{
     const bl=app.querySelectorAll('[data-b]');let pick=null;
     for(const el of bl){const r=el.getBoundingClientRect();if(r.bottom>64){pick={b:el.dataset.b,d:Math.round(64-r.top)};break}}
+    if(cur&&isSV(cur)){const sec=app.querySelector('section.vatc:not([hidden]) [data-b]');if(sec)pick={b:sec.dataset.b,d:0}}
     if(!pick)return;const all=store.get(K.pos,{});pick.pc=pc;pick.t=Date.now();if(pc>=97&&!(all[cur.id]&&all[cur.id].done))hit('fin_'+cur.id);if(pc>=97||(all[cur.id]&&all[cur.id].done))pick.done=true;all[cur.id]=pick;store.set(K.pos,all);
   },300);
 };
@@ -477,7 +523,7 @@ const tagSheet=(hs,after,editing)=>{
   $('tfm').addEventListener('submit',e=>{e.preventDefault();const v=$('tn').value.trim().replace(/\s+/g,' ');if(!v)return;chosen.add(v);const known=store.get(K.tags,[]);if(!known.includes(v)){known.push(v);store.set(K.tags,known)}pool.includes(v)||pool.push(v);$('tn').value='';tc.innerHTML=chips()});
   panel.querySelector('.btns').addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(!x)return;
     const pend=$('tn').value.trim();if(x.dataset.x==='ok'&&pend)chosen.add(pend);
-    if(x.dataset.x==='ok'){for(const h of hs){const o=HL.find(y=>y.id===h.id);if(o){o.tags=[...chosen];o.u=Date.now()}}saveHL();say(chosen.size?'Topics saved':'Highlight saved')}
+    if(x.dataset.x==='ok'){for(const h of hs){const o=HL.find(y=>y.id===h.id)||LIKES.find(y=>y.id===h.id);if(o){o.tags=[...chosen];o.u=Date.now()}}saveHL();saveLikes();say(chosen.size?'Topics saved':'Saved')}
     closeSheet();if(after)after()});
 };
 
@@ -572,7 +618,7 @@ const player=$('player');
 const drawPlayer=()=>{document.body.classList.toggle('playing',!!spk);if(!spk){player.classList.remove('on');player.innerHTML='';return}
   player.innerHTML=`<button data-sp="toggle" aria-label="${spk.paused?'Play':'Pause'}">${spk.paused?'▶':'❚❚'}</button><span class="pl">${spk.paused?'Paused':'Reading'}<small>No sound? Silent mode off</small></span><button data-sp="voice" aria-label="Voice">Voice</button><button data-sp="rate" aria-label="Speed">${spk.rate}×</button><button data-sp="stop" aria-label="Stop">■</button>`;
   player.classList.add('on')};
-const mark=()=>{app.querySelectorAll('.speaking').forEach(e=>e.classList.remove('speaking'));const el=spk&&spk.els[spk.i];if(!el)return;el.classList.add('speaking');
+const mark=()=>{app.querySelectorAll('.speaking').forEach(e=>e.classList.remove('speaking'));const el=spk&&spk.els[spk.i];if(!el)return;{const sc=el.closest('section.vatc');if(sc&&sc.hidden)showVat(+sc.dataset.v,true)}el.classList.add('speaking');
   const r=el.getBoundingClientRect();if(r.top<70||r.top>innerHeight*0.6)el.scrollIntoView({block:'start',behavior:'smooth'})};
 const speakNext=()=>{
   if(!spk||spk.paused)return;
@@ -590,7 +636,7 @@ const speakNext=()=>{
 const stopSpeak=()=>{clearTimeout(watch);if(spk){spk.token=-1;spk=null;try{TTS.cancel()}catch(e){}app.querySelectorAll('.speaking').forEach(e=>e.classList.remove('speaking'))}drawPlayer()};
 const startSpeak=(deva,voice)=>{unlockAudio();
   if(!cur)return;const els=[...app.querySelectorAll('[data-b]')];
-  let i=els.findIndex(el=>el.getBoundingClientRect().bottom>80);if(i<0)i=0;
+  let i=els.findIndex(el=>!el.closest('section.vatc[hidden]')&&el.getBoundingClientRect().bottom>80);if(i<0)i=0;
   if(TTS.speaking||TTS.pending){try{TTS.cancel()}catch(e){}}
   spk={els,i,c:0,chunks:chunksOf(els[i].textContent),rate:store.get('patrika.rate',1),voice,deva,paused:false,token:Date.now()};
   mark();drawPlayer();
