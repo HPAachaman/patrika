@@ -249,3 +249,70 @@ body.playing .vnav{bottom:calc(84px + env(safe-area-inset-bottom))}
 </style>""")
 open(os.path.join(P,'index.html'),'w',encoding='utf-8').write(h)
 print('round3 ok')
+# ---------- round 4: Faxes section (handwritten fax images; like + tag) ----------
+s=open(os.path.join(P,'app.js'),encoding='utf-8').read()
+s=rep(s,"const likeOf=(issue,n)=>","""let faxIdx=null;const loadFax=async()=>faxIdx||(faxIdx=await getJSON('faxes/index.json'));
+const faxLike=fid=>LIKES.find(x=>x.fax===fid);
+const catName=c=>(faxIdx&&faxIdx.cats.find(x=>x.id===c)||{name:c}).name;
+const faxLabel=f=>[catName(f.cat),f.date].filter(Boolean).join(' · ');
+const likeOf=(issue,n)=>""")
+# home tile
+s=rep(s,"""<small>${svx.prakarans.length} Prakarans</small></span><span class="arr" aria-hidden="true">→</span></a>`:''}</div>`;""","""<small>${svx.prakarans.length} Prakarans</small></span><span class="arr" aria-hidden="true">→</span></a>`:''}
+    ${fx?`<a class="sec" href="#faxes"><span class="cover fxc" aria-hidden="true"></span><span style="flex:1"><b>Faxes</b><small>From Swamishree · ${fx.faxes.length} ${fx.faxes.length===1?'fax':'faxes'}</small><small>${fx.cats.map(c=>esc(c.name)).join(' · ')}</small></span><span class="arr" aria-hidden="true">→</span></a>`:''}</div>`;""")
+s=rep(s,"const newest=l[0];let svx=null;try{svx=await loadSV()}catch(e){}","const newest=l[0];let svx=null,fx=null;try{svx=await loadSV()}catch(e){}try{fx=await loadFax()}catch(e){}")
+# views
+s=rep(s,"const svView=async()=>{","""const faxesView=async()=>{cur=null;const fx=await loadFax();let cat=ss.get('pv.faxcat','all');
+  app.innerHTML=bar('Faxes')+`<div class="wrap"><div class="ihead"><h1>Faxes</h1><p>Handwritten faxes from Swamishree, kept as written.</p></div>
+    <div class="seg fxseg" role="group" aria-label="Category"><button data-cat="all">All</button>${fx.cats.map(c=>`<button data-cat="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div><div id="fxg" class="fxgrid"></div><div class="foot"></div></div>`;
+  const draw=()=>{app.querySelectorAll('[data-cat]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cat===cat));
+    const list=fx.faxes.filter(f=>cat==='all'||f.cat===cat);
+    $('fxg').innerHTML=list.length?list.map(f=>`<a class="fxt" href="#fax-${esc(f.id)}"><img src="${esc(f.img)}" alt="${esc(f.title||'Fax')}" loading="lazy"><span><b>${esc(f.title||catName(f.cat))}</b><small>${esc(faxLabel(f))}${faxLike(f.id)?' · ♥':''}</small></span></a>`).join(''):'<p class="empty">No faxes in this category yet.</p>'};
+  app.querySelector('.fxseg').onclick=e=>{const b=e.target.closest('[data-cat]');if(!b)return;cat=b.dataset.cat;ss.set('pv.faxcat',cat);draw()};draw();document.title='Faxes · HP Aachaman'};
+const faxView=async fid=>{cur=null;const fx=await loadFax();const cat=ss.get('pv.faxcat','all');const list=fx.faxes.filter(f=>cat==='all'||f.cat===cat);let k=list.findIndex(f=>f.id===fid);
+  const f=fx.faxes.find(x=>x.id===fid);if(!f){app.innerHTML=bar('Fax')+'<div class="wrap"><p class="empty">This fax was not found.</p></div>';return}
+  if(k<0)k=0;const prev=list[k-1],next=list[k+1];
+  const L=faxLike(f.id);
+  app.innerHTML=bar(f.title||'Fax',{sub:faxLabel(f)})+`<div class="wrap fxv"><div class="vtools"><b class="vno">${esc(catName(f.cat))} <small>${list.length>1?(k+1)+' of '+list.length:''}</small></b>
+    <button class="vb${L?' on':''}" data-flike="${esc(f.id)}" aria-pressed="${!!L}">${L?'♥ Liked':'♡ Like'}</button><button class="vb" data-ftag="${esc(f.id)}">Tags${L&&L.tags.length?' ('+L.tags.length+')':''}</button></div>
+    ${f.sample?'<p class="hint">This is a sample page to show the layout. Your real faxes will replace it.</p>':''}
+    <div class="fximg" id="fximg"><img src="${esc(f.img)}" alt="${esc(f.title||'Fax')}"></div><p class="hint">Pinch or double-tap the fax to zoom.</p>
+    ${L&&L.tags.length?`<div class="hrow">${L.tags.map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}</div>`:''}
+    <div class="vnav"><button class="ib${prev?'':' edge'}" data-fstep="${prev?esc(prev.id):''}" aria-label="Previous fax">←</button><a class="vmid" href="#faxes">All faxes</a><button class="ib${next?'':' edge'}" data-fstep="${next?esc(next.id):''}" aria-label="Next fax">→</button></div></div>`;
+  document.title=(f.title||'Fax')+' · HP Aachaman';
+  const box=$('fximg');let z=1;box.ondblclick=()=>{z=z>1?1:2.2;box.classList.toggle('zoom',z>1);box.querySelector('img').style.width=(z*100)+'%'};
+  {let tx=null,ty=0;box.parentNode.addEventListener('touchstart',e=>{if(e.touches.length!==1||z>1){tx=null;return}tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+   box.parentNode.addEventListener('touchend',e=>{if(tx==null)return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;tx=null;if(Math.abs(dx)>70&&Math.abs(dy)<45&&(visualViewport?visualViewport.scale<=1.01:true)){const g=dx<0?next:prev;if(g)location.hash='fax-'+g.id}},{passive:true})}};
+const toggleFaxLike=fid=>{const L=faxLike(fid);if(L){LIKES=LIKES.filter(x=>x!==L);say('Removed from liked faxes')}else{const f=faxIdx.faxes.find(x=>x.id===fid);LIKES.push({id:'lk'+Date.now().toString(36),issue:'fax',fax:fid,b:'',n:0,t:(f&&(f.title||''))+' '+catName(f&&f.cat),tags:[],ts:Date.now()});say('♥ Liked · find it in My highlights')}saveLikes()};
+app.addEventListener('click',e=>{const a=e.target.closest('[data-flike]');if(a){toggleFaxLike(a.dataset.flike);faxView(a.dataset.flike);return}
+  const t=e.target.closest('[data-ftag]');if(t){const fid=t.dataset.ftag;if(!faxLike(fid))toggleFaxLike(fid);tagSheet([faxLike(fid)],()=>faxView(fid),true);return}
+  const st=e.target.closest('[data-fstep]');if(st){if(st.dataset.fstep)location.hash='fax-'+st.dataset.fstep;return}});
+addEventListener('keydown',e=>{if(!location.hash.startsWith('#fax-')||sheet.classList.contains('on'))return;const b=app.querySelector(`[data-fstep][aria-label^="${e.key==='ArrowRight'?'Next':e.key==='ArrowLeft'?'Previous':'x'}"]`);if(b&&b.dataset.fstep)location.hash='fax-'+b.dataset.fstep});
+const svView=async()=>{""")
+s=rep(s,"    if(h==='patrika'){await libraryView('patrika');return restore()}","    if(h==='patrika'){await libraryView('patrika');return restore()}\n    if(h==='faxes'){await faxesView();return restore()}\n    if(h.startsWith('fax-')){await faxView(h.slice(4));return scrollTo(0,0)}")
+s=rep(s,"const SRC={sv:'Swamini Vato',","const SRC={faxes:'Faxes',sv:'Swamini Vato',")
+# My highlights: liked faxes
+s=rep(s,"let likedOnly=false;for(const id of [...new Set([...HL,...LIKES].map(h=>h.issue))]){","let likedOnly=false;try{await loadFax()}catch(e){}for(const id of [...new Set([...HL,...LIKES].map(h=>h.issue))]){if(id==='fax')continue;")
+s=rep(s,"""if(h.like)return `<div class="row hcard lcard">""","""if(h.like&&h.fax){const f=faxIdx&&faxIdx.faxes.find(x=>x.id===h.fax);return `<div class="row hcard lcard">
+      ${f?`<a href="#fax-${esc(f.id)}"><img class="fxthumb" src="${esc(f.img)}" alt="Fax"></a>`:''}
+      <small>♥ Liked fax · ${f?esc([f.title,faxLabel(f)].filter(Boolean).join(' · ')):'Fax'}</small>
+      <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
+      <a href="#fax-${esc(h.fax)}" class="hbtn" style="margin-inline-start:auto">Open →</a>
+      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></div></div>`}
+      if(h.like)return `<div class="row hcard lcard">""")
+s=rep(s,"""<button data-liked="1" aria-pressed="false">♥ Liked vato only</button>""","""<button data-liked="1" aria-pressed="false">♥ Liked only</button>""")
+s=rep(s,"<p>Your highlights and liked vato. Pick","<p>Your highlights, liked vato and liked faxes. Pick")
+s=rep(s,"  <h3>Search and prasangs</h3>","""  <h3>Faxes</h3><p>Tap <b>Faxes</b> on Home, pick a category (AVM Team, Staff, Others) and open a fax. Pinch or double-tap to zoom, ← → for the next fax. <b>♡ Like</b> and <b>Tags</b> work like in Swamini Vato; liked faxes appear in <b>My highlights</b>.</p>
+  <h3>Search and prasangs</h3>""")
+open(os.path.join(P,'app.js'),'w',encoding='utf-8').write(s)
+h=open(os.path.join(P,'index.html'),encoding='utf-8').read()
+h=rep(h,"</style>",""".fxc{background:linear-gradient(160deg,#f4ead8,#d9c7a6);box-shadow:3px 3px 0 var(--line)}.fxc::after{background:#8a1538;box-shadow:0 9px 0 #8a153855,0 16px 0 #8a153855,0 23px 0 #8a153855}
+.fxseg{display:flex;flex-wrap:wrap}.fxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.fxt{display:block;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--card);text-decoration:none}
+.fxt img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;object-position:top;background:#fff}
+.fxt span{display:block;padding:8px 10px}.fxt b{display:block;font-size:14px;line-height:1.3}.fxt small{color:var(--mute);font-size:12px}
+a.vmid{display:grid;place-items:center;text-decoration:none}
+.fxv{padding-top:14px}.fximg{overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff;touch-action:pan-x pan-y pinch-zoom}
+.fximg img{display:block;width:100%;height:auto}.fxthumb{display:block;width:120px;border-radius:6px;border:1px solid var(--line);margin-bottom:6px}
+</style>""")
+open(os.path.join(P,'index.html'),'w',encoding='utf-8').write(h)
+print('round4 ok')

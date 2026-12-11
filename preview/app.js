@@ -74,6 +74,10 @@ const saveBackup=async()=>{const blob=new Blob([JSON.stringify(snapshot())],{typ
   const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);say('Backup saved to Downloads')};
 const restoreBackup=f=>{const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.app!=='patrika'||!Array.isArray(d.hl))throw 0;const before=HL.length;applyData(mergeData(snapshot(),d));say(`Restored · ${HL.length-before} highlights added`);route()}catch(e){say("That file isn't a backup from this app")}};r.readAsText(f)};
 let LIKES=store.get('pv.likes',[]);const saveLikes=()=>store.set('pv.likes',LIKES);
+let faxIdx=null;const loadFax=async()=>faxIdx||(faxIdx=await getJSON('faxes/index.json'));
+const faxLike=fid=>LIKES.find(x=>x.fax===fid);
+const catName=c=>(faxIdx&&faxIdx.cats.find(x=>x.id===c)||{name:c}).name;
+const faxLabel=f=>[catName(f.cat),f.date].filter(Boolean).join(' · ');
 const likeOf=(issue,n)=>LIKES.find(x=>x.issue===issue&&x.n===n);
 const allTags=()=>{const c={};for(const h of [...HL,...LIKES])for(const t of h.tags||[])c[t]=(c[t]||0)+1;for(const t of store.get(K.tags,[]))c[t]=c[t]||0;return Object.keys(c).sort((a,b)=>c[b]-c[a]||a.localeCompare(b,'gu'))};
 
@@ -152,9 +156,10 @@ const libraryView=async(mode)=>{
   if(mode==='patrika'){
     app.innerHTML=bar('Patrika')+`<div class="wrap"><div class="ihead"><h1>Patrika</h1><p>Monthly issues, newest first.</p></div>${offlineNote()}${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.</div></div>`;
     document.title='Patrika · HP Aachaman';return}
-  const newest=l[0];let svx=null;try{svx=await loadSV()}catch(e){}
+  const newest=l[0];let svx=null,fx=null;try{svx=await loadSV()}catch(e){}try{fx=await loadFax()}catch(e){}
   const secs=`<div class="secs"><a class="sec" href="#patrika"><span class="cover" aria-hidden="true"></span><span style="flex:1"><b>Patrika</b><small>Monthly issues${newest?' · latest '+esc(issueName(newest)):''}</small>${fresh.length?'<span class="new">New</span>':''}</span><span class="arr" aria-hidden="true">→</span></a>
-    ${svx?`<a class="sec" href="#sv"><span class="cover svc" aria-hidden="true"></span><span style="flex:1"><b>Swamini Vato</b><small class="gu">સ્વામીની વાતો</small><small>${svx.prakarans.length} Prakarans</small></span><span class="arr" aria-hidden="true">→</span></a>`:''}</div>`;
+    ${svx?`<a class="sec" href="#sv"><span class="cover svc" aria-hidden="true"></span><span style="flex:1"><b>Swamini Vato</b><small class="gu">સ્વામીની વાતો</small><small>${svx.prakarans.length} Prakarans</small></span><span class="arr" aria-hidden="true">→</span></a>`:''}
+    ${fx?`<a class="sec" href="#faxes"><span class="cover fxc" aria-hidden="true"></span><span style="flex:1"><b>Faxes</b><small>From Swamishree · ${fx.faxes.length} ${fx.faxes.length===1?'fax':'faxes'}</small><small>${fx.cats.map(c=>esc(c.name)).join(' · ')}</small></span><span class="arr" aria-hidden="true">→</span></a>`:''}</div>`;
   const svlast=store.get('pv.svlast',null),svlp=svx&&svlast&&svx.prakarans.find(p=>p.id===svlast);
   const svc=svlp?`<a class="row svcont" href="#issue-${esc(svlp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(svlp.id)}% read</small><b class="en">${esc(svlp.name)}</b></span><span aria-hidden="true">→</span></a>`:'';
   app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><i></i></div></div>
@@ -168,6 +173,32 @@ const svCard=async()=>{let ix;try{ix=await loadSV()}catch(e){return''}const ps=i
   const done=ps.filter(p=>libPct(p.id)>=99).length;
   return `<div class="yr">Swamini Vato</div><a class="row svrow" href="#sv"><span class="cover svc" aria-hidden="true"></span><span style="flex:1"><b class="gu">સ્વામીની વાતો</b><small>${ps.length} Prakarans · ${ps.reduce((t,p)=>t+p.vato,0).toLocaleString('en-IN')} vato${done?' · '+done+' read':''}</small></span><span aria-hidden="true">→</span></a>
   ${lp?`<a class="row svcont" href="#issue-${esc(lp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(lp.id)}% read</small><b class="en">${esc(lp.name)}</b></span><span aria-hidden="true">→</span></a>`:''}`};
+const faxesView=async()=>{cur=null;const fx=await loadFax();let cat=ss.get('pv.faxcat','all');
+  app.innerHTML=bar('Faxes')+`<div class="wrap"><div class="ihead"><h1>Faxes</h1><p>Handwritten faxes from Swamishree, kept as written.</p></div>
+    <div class="seg fxseg" role="group" aria-label="Category"><button data-cat="all">All</button>${fx.cats.map(c=>`<button data-cat="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div><div id="fxg" class="fxgrid"></div><div class="foot"></div></div>`;
+  const draw=()=>{app.querySelectorAll('[data-cat]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cat===cat));
+    const list=fx.faxes.filter(f=>cat==='all'||f.cat===cat);
+    $('fxg').innerHTML=list.length?list.map(f=>`<a class="fxt" href="#fax-${esc(f.id)}"><img src="${esc(f.img)}" alt="${esc(f.title||'Fax')}" loading="lazy"><span><b>${esc(f.title||catName(f.cat))}</b><small>${esc(faxLabel(f))}${faxLike(f.id)?' · ♥':''}</small></span></a>`).join(''):'<p class="empty">No faxes in this category yet.</p>'};
+  app.querySelector('.fxseg').onclick=e=>{const b=e.target.closest('[data-cat]');if(!b)return;cat=b.dataset.cat;ss.set('pv.faxcat',cat);draw()};draw();document.title='Faxes · HP Aachaman'};
+const faxView=async fid=>{cur=null;const fx=await loadFax();const cat=ss.get('pv.faxcat','all');const list=fx.faxes.filter(f=>cat==='all'||f.cat===cat);let k=list.findIndex(f=>f.id===fid);
+  const f=fx.faxes.find(x=>x.id===fid);if(!f){app.innerHTML=bar('Fax')+'<div class="wrap"><p class="empty">This fax was not found.</p></div>';return}
+  if(k<0)k=0;const prev=list[k-1],next=list[k+1];
+  const L=faxLike(f.id);
+  app.innerHTML=bar(f.title||'Fax',{sub:faxLabel(f)})+`<div class="wrap fxv"><div class="vtools"><b class="vno">${esc(catName(f.cat))} <small>${list.length>1?(k+1)+' of '+list.length:''}</small></b>
+    <button class="vb${L?' on':''}" data-flike="${esc(f.id)}" aria-pressed="${!!L}">${L?'♥ Liked':'♡ Like'}</button><button class="vb" data-ftag="${esc(f.id)}">Tags${L&&L.tags.length?' ('+L.tags.length+')':''}</button></div>
+    ${f.sample?'<p class="hint">This is a sample page to show the layout. Your real faxes will replace it.</p>':''}
+    <div class="fximg" id="fximg"><img src="${esc(f.img)}" alt="${esc(f.title||'Fax')}"></div><p class="hint">Pinch or double-tap the fax to zoom.</p>
+    ${L&&L.tags.length?`<div class="hrow">${L.tags.map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}</div>`:''}
+    <div class="vnav"><button class="ib${prev?'':' edge'}" data-fstep="${prev?esc(prev.id):''}" aria-label="Previous fax">←</button><a class="vmid" href="#faxes">All faxes</a><button class="ib${next?'':' edge'}" data-fstep="${next?esc(next.id):''}" aria-label="Next fax">→</button></div></div>`;
+  document.title=(f.title||'Fax')+' · HP Aachaman';
+  const box=$('fximg');let z=1;box.ondblclick=()=>{z=z>1?1:2.2;box.classList.toggle('zoom',z>1);box.querySelector('img').style.width=(z*100)+'%'};
+  {let tx=null,ty=0;box.parentNode.addEventListener('touchstart',e=>{if(e.touches.length!==1||z>1){tx=null;return}tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+   box.parentNode.addEventListener('touchend',e=>{if(tx==null)return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;tx=null;if(Math.abs(dx)>70&&Math.abs(dy)<45&&(visualViewport?visualViewport.scale<=1.01:true)){const g=dx<0?next:prev;if(g)location.hash='fax-'+g.id}},{passive:true})}};
+const toggleFaxLike=fid=>{const L=faxLike(fid);if(L){LIKES=LIKES.filter(x=>x!==L);say('Removed from liked faxes')}else{const f=faxIdx.faxes.find(x=>x.id===fid);LIKES.push({id:'lk'+Date.now().toString(36),issue:'fax',fax:fid,b:'',n:0,t:(f&&(f.title||''))+' '+catName(f&&f.cat),tags:[],ts:Date.now()});say('♥ Liked · find it in My highlights')}saveLikes()};
+app.addEventListener('click',e=>{const a=e.target.closest('[data-flike]');if(a){toggleFaxLike(a.dataset.flike);faxView(a.dataset.flike);return}
+  const t=e.target.closest('[data-ftag]');if(t){const fid=t.dataset.ftag;if(!faxLike(fid))toggleFaxLike(fid);tagSheet([faxLike(fid)],()=>faxView(fid),true);return}
+  const st=e.target.closest('[data-fstep]');if(st){if(st.dataset.fstep)location.hash='fax-'+st.dataset.fstep;return}});
+addEventListener('keydown',e=>{if(!location.hash.startsWith('#fax-')||sheet.classList.contains('on'))return;const b=app.querySelector(`[data-fstep][aria-label^="${e.key==='ArrowRight'?'Next':e.key==='ArrowLeft'?'Previous':'x'}"]`);if(b&&b.dataset.fstep)location.hash='fax-'+b.dataset.fstep});
 const svView=async()=>{cur=null;const ix=await loadSV();const ps=ix.prakarans;
   app.innerHTML=bar('Swamini Vato')+`<div class="wrap"><div class="ihead"><h1 class="gu">સ્વામીની વાતો</h1><p>Talks of Gunatitanand Swami · ${ps.length} Prakarans</p></div>
   <div class="issues">${ps.map(p=>`<a class="row" href="#issue-${esc(p.id)}"><span class="pnum">${p.n}</span><span style="flex:1"><b class="en">${esc(p.name)}</b><small class="gu">${esc(p.theme)}</small><small>${p.vato} vato</small>${libPct(p.id)?`<span class="mini"><i style="width:${libPct(p.id)}%"></i></span>`:''}</span>${libPct(p.id)?`<small class="pc">${libPct(p.id)>=99?'Read':libPct(p.id)+'%'}</small>`:''}</a>`).join('')}</div><div class="foot"></div></div>`;
@@ -275,10 +306,10 @@ const prasangView=async()=>{
 const hlView=async()=>{
   cur=null;let q='',tag='',sort=store.get('pv.hlsort','new');
   const tags=allTags();const meta={};
-  let likedOnly=false;for(const id of [...new Set([...HL,...LIKES].map(h=>h.issue))]){try{const is=await loadIssue(id);meta[id]=is}catch(e){}}
-  app.innerHTML=bar('My highlights')+`<div class="wrap"><div class="ihead"><h1>My highlights</h1><p>Your highlights and liked vato. Pick a topic or type a word to search.</p></div>
+  let likedOnly=false;try{await loadFax()}catch(e){}for(const id of [...new Set([...HL,...LIKES].map(h=>h.issue))]){if(id==='fax')continue;try{const is=await loadIssue(id);meta[id]=is}catch(e){}}
+  app.innerHTML=bar('My highlights')+`<div class="wrap"><div class="ihead"><h1>My highlights</h1><p>Your highlights, liked vato and liked faxes. Pick a topic or type a word to search.</p></div>
     <input id="q" type="search" placeholder="Search your highlights…" class="field">
-    <div class="seg" role="group" aria-label="Sort"><button data-sort="new">Newest first</button><button data-sort="issue">By issue</button></div> <div class="seg"><button data-liked="1" aria-pressed="false">♥ Liked vato only</button></div>
+    <div class="seg" role="group" aria-label="Sort"><button data-sort="new">Newest first</button><button data-sort="issue">By issue</button></div> <div class="seg"><button data-liked="1" aria-pressed="false">♥ Liked only</button></div>
     <div class="chips tagf" id="tf">${tags.map(t=>`<a href="#highlights" data-tag="${esc(t)}">${esc(t)}</a>`).join('')}</div><div id="hlist"></div>
     <div class="backup"><h3>Keep a copy</h3><p>Your highlights, topics and reading progress are saved on this phone only. Save a backup file to keep them safe or move them to another phone or computer.</p>
     <a class="syncbtn" href="#sync">Sync across devices (optional sign-in) →</a>
@@ -291,7 +322,13 @@ const hlView=async()=>{
     app.querySelectorAll('[data-sort]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sort===sort));
     $('tf').querySelectorAll('[data-tag]').forEach(a=>a.classList.toggle('on',a.dataset.tag===tag));
     const lb=app.querySelector('[data-liked]');lb&&lb.setAttribute('aria-pressed',likedOnly);
-    $('hlist').innerHTML=list.length?list.map(h=>{const is=meta[h.issue];const a=is&&articleOf(is,h.b);if(h.like)return `<div class="row hcard lcard">
+    $('hlist').innerHTML=list.length?list.map(h=>{const is=meta[h.issue];const a=is&&articleOf(is,h.b);if(h.like&&h.fax){const f=faxIdx&&faxIdx.faxes.find(x=>x.id===h.fax);return `<div class="row hcard lcard">
+      ${f?`<a href="#fax-${esc(f.id)}"><img class="fxthumb" src="${esc(f.img)}" alt="Fax"></a>`:''}
+      <small>♥ Liked fax · ${f?esc([f.title,faxLabel(f)].filter(Boolean).join(' · ')):'Fax'}</small>
+      <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
+      <a href="#fax-${esc(h.fax)}" class="hbtn" style="margin-inline-start:auto">Open →</a>
+      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></div></div>`}
+      if(h.like)return `<div class="row hcard lcard">
       <div class="htext">${esc(h.t.length>420?h.t.slice(0,420)+'…':h.t).split('\n').join('<br>')}</div>
       <small>♥ Liked vat · Swamini Vato · ${esc(issueName(h.issue))} · Vat ${h.n}</small>
       <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
@@ -371,6 +408,7 @@ const helpView=()=>{
   <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos.</p>
   <h3>Read aloud</h3><p>Tap ${I.speak} to have the issue read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. Tap <b>Voice</b> in the player to pick another voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
   <h3>Swamini Vato</h3><p>On Home, tap <b>Swamini Vato</b> to see all Prakarans. Open one to read it; the app remembers your place in each Prakaran. Each vat shows on its own screen: tap ← → at the bottom, swipe left or right, or use the arrow keys. Tap the vat number to jump to any vat. Tap <b>♡ Like</b> to keep a vat, and <b>Tags</b> to give it topics; liked vato appear in <b>My highlights</b>. Highlights, Share quote and Read aloud work the same as in the patrika.</p>
+  <h3>Faxes</h3><p>Tap <b>Faxes</b> on Home, pick a category (AVM Team, Staff, Others) and open a fax. Pinch or double-tap to zoom, ← → for the next fax. <b>♡ Like</b> and <b>Tags</b> work like in Swamini Vato; liked faxes appear in <b>My highlights</b>.</p>
   <h3>Search and prasangs</h3><p><b>Search</b> looks through every issue. <b>Prasangs</b> lists all the stories. Open one to read it, then tap ← to go back to the list. Your own reading place in the issue stays where it was.</p>
   <div class="foot">HP Aachaman</div></div>`;
   document.title='Help · HP Aachaman';
@@ -378,7 +416,7 @@ const helpView=()=>{
 /* ---------- navigation: back returns to where you came from ---------- */
 const ss={get(k,d){try{const v=sessionStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let stack=ss.get('pv.nav',[]),scrollMem=ss.get('pv.navy',{}),curHash=null,jumpCtx=null;
-const SRC={sv:'Swamini Vato',patrika:'Patrika',library:'Home',prasang:'Prasangs',search:'Search results',highlights:'My highlights'};
+const SRC={faxes:'Faxes',sv:'Swamini Vato',patrika:'Patrika',library:'Home',prasang:'Prasangs',search:'Search results',highlights:'My highlights'};
 const saveNav=()=>{ss.set('pv.nav',stack.slice(-40));ss.set('pv.navy',scrollMem)};
 const goBack=()=>{if(stack.length>1)history.back();else location.hash='library'};
 const pill=$('pill');
@@ -414,6 +452,8 @@ const route=async()=>{
     if(h==='help'){helpView();return restore()}
     if(h==='sv'){await svView();return restore()}
     if(h==='patrika'){await libraryView('patrika');return restore()}
+    if(h==='faxes'){await faxesView();return restore()}
+    if(h.startsWith('fax-')){await faxView(h.slice(4));return scrollTo(0,0)}
     if(h==='sync'){await syncView();return restore()}
     if(h==='stats'){await statsView();return restore()}
     const m=h.match(/^issue-(\d{4}-\d{2}|sv-\d{2})(?:--(.+))?$/);
