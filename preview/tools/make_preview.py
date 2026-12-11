@@ -152,3 +152,100 @@ h=rep(h,"</style>",""".secs{display:grid;gap:12px;margin-top:22px}
 </style>""")
 open(os.path.join(P,'index.html'),'w',encoding='utf-8').write(h)
 print('round2 ok')
+# ---------- round 3: Swamini Vato one vat per screen; like + tag a vat ----------
+s=open(os.path.join(P,'app.js'),encoding='utf-8').read()
+# likes store
+s=rep(s,"const allTags=()=>{const c={};for(const h of HL)","""let LIKES=store.get('pv.likes',[]);const saveLikes=()=>store.set('pv.likes',LIKES);
+const likeOf=(issue,n)=>LIKES.find(x=>x.issue===issue&&x.n===n);
+const allTags=()=>{const c={};for(const h of [...HL,...LIKES])""")
+# tag sheet saves likes too
+s=rep(s,"if(x.dataset.x==='ok'){for(const h of hs){const o=HL.find(y=>y.id===h.id);if(o){o.tags=[...chosen];o.u=Date.now()}}saveHL();say(chosen.size?'Topics saved':'Highlight saved')}",
+"if(x.dataset.x==='ok'){for(const h of hs){const o=HL.find(y=>y.id===h.id)||LIKES.find(y=>y.id===h.id);if(o){o.tags=[...chosen];o.u=Date.now()}}saveHL();saveLikes();say(chosen.size?'Topics saved':'Saved')}")
+# render a Prakaran as vat cards
+s=rep(s,"  const arts=is.articles.map((a,k)=>{","""  const arts=sv?svArts(is):is.articles.map((a,k)=>{""")
+s=rep(s,"const restoreReading=id=>{","""const svArts=is=>{const a=is.articles[0],gs=[];let pre=[];
+  a.blocks.forEach((b,i)=>{const h=blockHTML(b,a.id+'-'+i);if(b.n){gs.push({n:b.n,html:pre.join('')+h});pre=[]}else if(b.k==='h'||pre.length||!gs.length)pre.push(h);else gs[gs.length-1].html+=h});
+  if(pre.length&&gs.length)gs[gs.length-1].html+=pre.join('');
+  const N=gs.length;svN=gs.map(g=>g.n);
+  return `<section class="art sva" id="a1"><h2>${esc(a.title)}</h2><div class="txt">${gs.map(g=>`<section class="vatc" data-v="${g.n}" hidden><div class="vtools"><b class="vno">Vat ${g.n} <small>of ${N}</small></b>${likeBtns(is.id,g.n)}</div>${g.html}</section>`).join('')}</div></section>
+  <div class="vnav" id="vnav"><button class="ib" data-vstep="-1" aria-label="Previous vat">←</button><button class="vmid" data-do="index" id="vmid">Vat</button><button class="ib" data-vstep="1" aria-label="Next vat">→</button></div>`};
+let svN=[],svAt=0;
+const likeBtns=(iss,n)=>{const L=likeOf(iss,n);return `<button class="vb${L?' on':''}" data-like="${n}" aria-pressed="${!!L}">${L?'♥ Liked':'♡ Like'}</button><button class="vb" data-vtag="${n}">Tags${L&&L.tags.length?' ('+L.tags.length+')':''}</button>`};
+const showVat=(n,top=true)=>{if(!cur||!isSV(cur))return;const k=svN.indexOf(n);if(k<0)return;svAt=k;
+  app.querySelectorAll('section.vatc').forEach(s=>{s.hidden=+s.dataset.v!==n});
+  const m=$('vmid');if(m)m.innerHTML=`Vat ${n} <small>of ${svN.length}</small>`;
+  app.querySelectorAll('[data-vstep]').forEach(b=>{const d=+b.dataset.vstep;const end=d<0?k===0:k===svN.length-1;b.classList.toggle('edge',end)});
+  app.querySelectorAll('.end,.issnav').forEach(e=>e.style.display=k!==svN.length-1?'none':'');
+  if(top){const sec=app.querySelector(`section.vatc[data-v="${n}"]`);if(sec){const y=sec.getBoundingClientRect().top+scrollY-62;scrollTo(0,k===0?0:Math.max(0,y))}}onScroll()};
+const vatForBlock=b=>{const el=app.querySelector(`[data-b="${CSS.escape(b)}"]`);const s=el&&el.closest('section.vatc');return s?+s.dataset.v:null};
+const stepVat=d=>{if(!cur||!isSV(cur))return;const k=svAt+d;
+  if(k<0){const p=svNum(cur)-1;if(p>=1){location.hash='issue-sv-'+String(p).padStart(2,'0')}else say('This is the first vat');return}
+  if(k>=svN.length){const p=svNum(cur)+1;if(svIdx&&svIdx.prakarans.some(x=>x.n===p)){location.hash='issue-sv-'+String(p).padStart(2,'0')}else say('This is the last vat');return}
+  showVat(svN[k])};
+const toggleLike=n=>{const iss=cur.id;const L=likeOf(iss,n);
+  if(L){LIKES=LIKES.filter(x=>x!==L);say('Removed from liked vato')}
+  else{const sec=app.querySelector(`section.vatc[data-v="${n}"]`);const p=sec&&sec.querySelector('p.vat');const t=sec?[...sec.querySelectorAll('[data-b]')].map(e=>e.textContent).join('\\n'):'';
+    LIKES.push({id:'lk'+Date.now().toString(36),issue:iss,n,b:p?p.dataset.b:'a1-0',t:t.slice(0,600),tags:[],ts:Date.now()});say('♥ Liked · find it in My highlights')}
+  saveLikes();redrawLike(n)};
+const redrawLike=n=>{const sec=app.querySelector(`section.vatc[data-v="${n}"] .vtools`);if(sec)sec.innerHTML=`<b class="vno">Vat ${n} <small>of ${svN.length}</small></b>${likeBtns(cur.id,n)}`};
+const tagVat=n=>{let L=likeOf(cur.id,n);if(!L){toggleLike(n);L=likeOf(cur.id,n)}tagSheet([L],()=>redrawLike(n),true)};
+app.addEventListener('click',e=>{const lb=e.target.closest('[data-like]');if(lb&&cur){toggleLike(+lb.dataset.like);return}
+  const tb=e.target.closest('[data-vtag]');if(tb&&cur){tagVat(+tb.dataset.vtag);return}
+  const st=e.target.closest('[data-vstep]');if(st){stepVat(+st.dataset.vstep)}});
+addEventListener('keydown',e=>{if(!cur||!isSV(cur)||sheet.classList.contains('on')||/INPUT|TEXTAREA/.test(document.activeElement&&document.activeElement.tagName))return;
+  if(e.key==='ArrowRight'){e.preventDefault();stepVat(1)}if(e.key==='ArrowLeft'){e.preventDefault();stepVat(-1)}});
+{let tx=null,ty=0;app.addEventListener('touchstart',e=>{if(e.touches.length!==1){tx=null;return}tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+ app.addEventListener('touchend',e=>{if(tx==null||!cur||!isSV(cur))return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;tx=null;
+  if(Math.abs(dx)>70&&Math.abs(dy)<45&&getSelection().isCollapsed&&!e.target.closest('.vgrid'))stepVat(dx<0?1:-1)},{passive:true})}
+const restoreReading=id=>{
+  if(isSV(id)){const p=store.get(K.pos,{})[id];const n=(p&&vatForBlock(p.b))||svN[0];showVat(n);return Promise.resolve()}""")
+# jumps into a hidden vat: show it first
+s=rep(s,"const jump=(t,mark)=>{const el=findTarget(t);if(!el)return;","""const jump=(t,mark)=>{if(cur&&isSV(cur)){const n=/^v\\d+$/.test(t)?+t.slice(1):/^a\\d+-\\d+$/.test(t)?vatForBlock(t):null;if(n){showVat(n);if(/^v\\d+$/.test(t)){return}}}
+  const el=findTarget(t);if(!el)return;""")
+# progress for a Prakaran = position among its vato
+s=rep(s,"let pc=0;if(p){const d=document.documentElement,max=d.scrollHeight-innerHeight;pc=max>0?Math.min(100,Math.round(scrollY/max*100)):0;p.style.width=pc+'%'}",
+"let pc=0;if(p){const d=document.documentElement,max=d.scrollHeight-innerHeight;pc=cur&&isSV(cur)&&svN.length?Math.round((svAt+1)/svN.length*100):max>0?Math.min(100,Math.round(scrollY/max*100)):0;p.style.width=pc+'%'}")
+s=rep(s,"if(bs)bs.textContent=(isSV(cur)?(curVat()?'Vat '+curVat()+' · ':''):","if(bs)bs.textContent=(isSV(cur)?(svN.length?'Vat '+svN[svAt]+' of '+svN.length+' · ':''):")
+# position save: in a Prakaran remember the vat (its first block)
+s=rep(s,"    if(!pick)return;const all=store.get(K.pos,{});","    if(cur&&isSV(cur)){const sec=app.querySelector('section.vatc:not([hidden]) [data-b]');if(sec)pick={b:sec.dataset.b,d:0}}\n    if(!pick)return;const all=store.get(K.pos,{});")
+# read aloud: follow into the next vat
+s=rep(s,"const mark=()=>{app.querySelectorAll('.speaking').forEach(e=>e.classList.remove('speaking'));const el=spk&&spk.els[spk.i];if(!el)return;",
+"const mark=()=>{app.querySelectorAll('.speaking').forEach(e=>e.classList.remove('speaking'));const el=spk&&spk.els[spk.i];if(!el)return;{const sc=el.closest('section.vatc');if(sc&&sc.hidden)showVat(+sc.dataset.v,true)}")
+s=rep(s,"let i=els.findIndex(el=>el.getBoundingClientRect().bottom>80);","let i=els.findIndex(el=>!el.closest('section.vatc[hidden]')&&el.getBoundingClientRect().bottom>80);")
+# My highlights: liked vato too
+s=rep(s,"for(const id of [...new Set(HL.map(h=>h.issue))]){","let likedOnly=false;for(const id of [...new Set([...HL,...LIKES].map(h=>h.issue))]){")
+s=rep(s,"""<button data-sort="issue">By issue</button></div>""","""<button data-sort="issue">By issue</button></div> <div class="seg"><button data-liked="1" aria-pressed="false">♥ Liked vato only</button></div>""")
+s=rep(s,"    const list=hlGroups().filter(h=>","    const list=[...(likedOnly?[]:hlGroups()),...LIKES.map(x=>({...x,like:true}))].filter(h=>")
+s=rep(s,"""    $('hlist').innerHTML=list.length?list.map(h=>{const is=meta[h.issue];const a=is&&articleOf(is,h.b);return `<div class="row hcard">""","""    const lb=app.querySelector('[data-liked]');lb&&lb.setAttribute('aria-pressed',likedOnly);
+    $('hlist').innerHTML=list.length?list.map(h=>{const is=meta[h.issue];const a=is&&articleOf(is,h.b);if(h.like)return `<div class="row hcard lcard">
+      <div class="htext">${esc(h.t.length>420?h.t.slice(0,420)+'…':h.t).split('\\n').join('<br>')}</div>
+      <small>♥ Liked vat · Swamini Vato · ${esc(issueName(h.issue))} · Vat ${h.n}</small>
+      <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
+      <a href="#issue-${esc(h.issue)}--v${h.n}" class="hbtn" style="margin-inline-start:auto">Open →</a>
+      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></div></div>`;return `<div class="row hcard">""")
+s=rep(s,"""`<p class="empty">${HL.length?'Nothing found""","""`<p class="empty">${HL.length||LIKES.length?'Nothing found""")
+s=rep(s,"""  app.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-sort]');""","""  app.querySelector('[data-liked]').onclick=()=>{likedOnly=!likedOnly;draw()};
+  app.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-sort]');""")
+s=rep(s,"const h=HL.find(x=>x.id===ed.dataset.edit);if(h)tagSheet(hlGroup(h),()=>draw(),true)}","const h=HL.find(x=>x.id===ed.dataset.edit);if(h)tagSheet(hlGroup(h),()=>draw(),true);else{const L=LIKES.find(x=>x.id===ed.dataset.edit);if(L)tagSheet([L],()=>draw(),true)}}")
+s=rep(s,"<b>Highlights</b><small>${hlGroups().length||'None yet'}</small>","<b>Highlights</b><small>${(hlGroups().length+LIKES.length)||'None yet'}</small>")
+s=rep(s,"<h1>My highlights</h1><p>Pick a topic or type a word to search.</p>","<h1>My highlights</h1><p>Your highlights and liked vato. Pick a topic or type a word to search.</p>")
+s=rep(s,"      else if(isBack&&scrollMem[h]!=null){scrollTo(0,scrollMem[h]);onScroll()}","      else if(isBack&&scrollMem[h]!=null&&!isSV(id)){scrollTo(0,scrollMem[h]);onScroll()}")
+# svHead text
+s=rep(s,"""<p class="hint">${is.articles[0].blocks.filter(b=>b.n).length} vato · tap ${I.list} to go to a vat by number</p>""","""<p class="hint">${is.articles[0].blocks.filter(b=>b.n).length} vato · one vat at a time: use ← → or swipe. Tap the vat number to jump.</p>""")
+# help text
+s=rep(s,"Tap ${I.list} to jump to a vat by its number.","Each vat shows on its own screen: tap ← → at the bottom, swipe left or right, or use the arrow keys. Tap the vat number to jump to any vat. Tap <b>♡ Like</b> to keep a vat, and <b>Tags</b> to give it topics; liked vato appear in <b>My highlights</b>.")
+open(os.path.join(P,'app.js'),'w',encoding='utf-8').write(s)
+h=open(os.path.join(P,'index.html'),encoding='utf-8').read()
+h=rep(h,"</style>",""".vtools{display:flex;align-items:center;gap:8px;margin:2px 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.vno{flex:1;font:700 18px/1.2 "Noto Serif",serif;color:var(--deep)}.vno small{font:400 13px system-ui,sans-serif;color:var(--mute)}
+.vb{min-height:40px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:14px;white-space:nowrap}
+.vb.on{background:var(--mast);color:var(--mastInk);border-color:transparent}
+.sva .txt{min-height:52vh}.sva h2{font-size:calc(var(--fs)*1.15)}
+.vnav{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));z-index:4;display:grid;grid-template-columns:56px 1fr 56px;gap:8px;margin:18px 0 10px;padding:6px;border-radius:16px;background:var(--bg);box-shadow:0 4px 18px #0002;border:1px solid var(--line)}
+.vnav .ib{height:50px;font-size:22px;background:var(--mast);color:var(--mastInk);border-color:transparent}.vnav .ib.edge{opacity:.45}
+.vmid{border:0;background:transparent;font:700 17px/1.2 "Noto Serif",serif;color:var(--deep);cursor:pointer}.vmid small{font:400 13px system-ui,sans-serif;color:var(--mute)}
+.lcard{border-inline-start:4px solid var(--acc)}
+body.playing .vnav{bottom:calc(84px + env(safe-area-inset-bottom))}
+</style>""")
+open(os.path.join(P,'index.html'),'w',encoding='utf-8').write(h)
+print('round3 ok')

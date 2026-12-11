@@ -198,6 +198,16 @@ body.playing{padding-bottom:96px}
 .sec{display:flex;gap:16px;align-items:center;padding:18px 16px;border-radius:16px;background:var(--card);border:1px solid var(--line);text-decoration:none;min-height:96px}
 .sec .cover{width:54px;height:72px}.sec b{display:block;font:700 24px/1.25 "Noto Serif","Noto Serif Gujarati",serif;color:var(--deep)}
 .sec small{display:block;color:var(--mute);font-size:14px}.sec small.gu{color:var(--ink);font-size:16px}.sec .new{margin:6px 0 0}.sec .arr{font-size:22px;color:var(--acc)}
+.vtools{display:flex;align-items:center;gap:8px;margin:2px 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.vno{flex:1;font:700 18px/1.2 "Noto Serif",serif;color:var(--deep)}.vno small{font:400 13px system-ui,sans-serif;color:var(--mute)}
+.vb{min-height:40px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:14px;white-space:nowrap}
+.vb.on{background:var(--mast);color:var(--mastInk);border-color:transparent}
+.sva .txt{min-height:52vh}.sva h2{font-size:calc(var(--fs)*1.15)}
+.vnav{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));z-index:4;display:grid;grid-template-columns:56px 1fr 56px;gap:8px;margin:18px 0 10px;padding:6px;border-radius:16px;background:var(--bg);box-shadow:0 4px 18px #0002;border:1px solid var(--line)}
+.vnav .ib{height:50px;font-size:22px;background:var(--mast);color:var(--mastInk);border-color:transparent}.vnav .ib.edge{opacity:.45}
+.vmid{border:0;background:transparent;font:700 17px/1.2 "Noto Serif",serif;color:var(--deep);cursor:pointer}.vmid small{font:400 13px system-ui,sans-serif;color:var(--mute)}
+.lcard{border-inline-start:4px solid var(--acc)}
+body.playing .vnav{bottom:calc(84px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
