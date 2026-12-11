@@ -1,0 +1,42 @@
+{
+ "cats": [
+  {
+   "id": "avm",
+   "name": "AVM Team"
+  },
+  {
+   "id": "staff",
+   "name": "Staff"
+  },
+  {
+   "id": "others",
+   "name": "Others"
+  }
+ ],
+ "faxes": [
+  {
+   "id": "sample-avm",
+   "cat": "avm",
+   "img": "faxes/img/sample-avm.jpg",
+   "date": "",
+   "title": "Sample fax (AVM Team)",
+   "sample": true
+  },
+  {
+   "id": "sample-staff",
+   "cat": "staff",
+   "img": "faxes/img/sample-staff.jpg",
+   "date": "",
+   "title": "Sample fax (Staff)",
+   "sample": true
+  },
+  {
+   "id": "sample-others",
+   "cat": "others",
+   "img": "faxes/img/sample-others.jpg",
+   "date": "",
+   "title": "Sample fax (Others)",
+   "sample": true
+  }
+ ]
+}
