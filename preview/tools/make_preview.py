@@ -124,3 +124,31 @@ w=rep(w,"ks.filter(k=>k!==V)","ks.filter(k=>k!==V&&k.startsWith('hpa-preview-'))
 w=w.replace("// Offline reading:","// PREVIEW copy (scope /preview/): only touches its own hpa-preview-* caches.\n// Offline reading:")
 open(os.path.join(P,'sw.js'),'w',encoding='utf-8').write(w)
 print('ok')
+# ---------- round 2: home shows only the two sections; Patrika gets its own page ----------
+s=open(os.path.join(P,'app.js'),encoding='utf-8').read()
+s=rep(s,"<p>Patrika Reading Must</p>","<p>કથાવાર્તાનું મનન ચિંતન <span lang=\"en\">Must</span></p>")
+s=rep(s,"const libraryView=async()=>{","const libraryView=async(mode)=>{")
+s=rep(s,"""  app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn\"""","""  if(mode==='patrika'){
+    app.innerHTML=bar('Patrika')+`<div class="wrap"><div class="ihead"><h1>Patrika</h1><p>Monthly issues, newest first.</p></div>${offlineNote()}${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.</div></div>`;
+    document.title='Patrika · HP Aachaman';return}
+  const newest=l[0];let svx=null;try{svx=await loadSV()}catch(e){}
+  const secs=`<div class="secs"><a class="sec" href="#patrika"><span class="cover" aria-hidden="true"></span><span style="flex:1"><b>Patrika</b><small>Monthly issues${newest?' · latest '+esc(issueName(newest)):''}</small>${fresh.length?'<span class="new">New</span>':''}</span><span class="arr" aria-hidden="true">→</span></a>
+    ${svx?`<a class="sec" href="#sv"><span class="cover svc" aria-hidden="true"></span><span style="flex:1"><b>Swamini Vato</b><small class="gu">સ્વામીની વાતો</small><small>${svx.prakarans.length} Prakarans</small></span><span class="arr" aria-hidden="true">→</span></a>`:''}</div>`;
+  const svlast=store.get('pv.svlast',null),svlp=svx&&svlast&&svx.prakarans.find(p=>p.id===svlast);
+  const svc=svlp?`<a class="row svcont" href="#issue-${esc(svlp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(svlp.id)}% read</small><b class="en">${esc(svlp.name)}</b></span><span aria-hidden="true">→</span></a>`:'';
+  app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn\"""")
+s=rep(s,"""  <div class="wrap">${offlineNote()}${installCard()}${tod}${main}""","""  <div class="wrap">${offlineNote()}${installCard()}${secs}${main}${svc}${tod}""")
+s=rep(s,"""  ${await svCard()}<div class="yr">Patrika</div>${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.<br>""","""  <div class="foot">""")
+s=rep(s,"    if(h==='sv'){await svView();return restore()}","    if(h==='sv'){await svView();return restore()}\n    if(h==='patrika'){await libraryView('patrika');return restore()}")
+s=rep(s,"const SRC={sv:'Swamini Vato',","const SRC={sv:'Swamini Vato',patrika:'Patrika',")
+s=rep(s,"""const hlView=async()=>{""","""const hlView=async()=>{""")
+open(os.path.join(P,'app.js'),'w',encoding='utf-8').write(s)
+h=open(os.path.join(P,'index.html'),encoding='utf-8').read()
+h=rep(h,"<p>Patrika Reading Must</p>","<p>કથાવાર્તાનું મનન ચિંતન <span lang=\"en\">Must</span></p>")
+h=rep(h,"</style>",""".secs{display:grid;gap:12px;margin-top:22px}
+.sec{display:flex;gap:16px;align-items:center;padding:18px 16px;border-radius:16px;background:var(--card);border:1px solid var(--line);text-decoration:none;min-height:96px}
+.sec .cover{width:54px;height:72px}.sec b{display:block;font:700 24px/1.25 "Noto Serif","Noto Serif Gujarati",serif;color:var(--deep)}
+.sec small{display:block;color:var(--mute);font-size:14px}.sec small.gu{color:var(--ink);font-size:16px}.sec .new{margin:6px 0 0}.sec .arr{font-size:22px;color:var(--acc)}
+</style>""")
+open(os.path.join(P,'index.html'),'w',encoding='utf-8').write(h)
+print('round2 ok')

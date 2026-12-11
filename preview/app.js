@@ -131,7 +131,7 @@ const installCard=()=>{if(standalone()||store.get('patrika.noinstall',false))ret
   <div class="irow"><button class="ib pri" id="instbtn" ${installEvt?'':'hidden'}>Install</button><button class="ib" data-noinstall="1">Not now</button></div></div>`};
 
 let todNow=null;
-const libraryView=async()=>{
+const libraryView=async(mode)=>{
   cur=null;const l=await loadLib(true);const fresh=l.filter(x=>isNew(x.id));const last=store.get(K.last,null);
   const lastIssue=last&&l.find(x=>x.id===last);
   const years=[...new Set(l.map(x=>x.year))].sort((a,b)=>b-a);
@@ -147,10 +147,18 @@ const libraryView=async()=>{
   if(fresh.length){const f=fresh[0];const other=lastIssue&&lastIssue.id!==f.id&&pct(lastIssue.id)?lastIssue:null;
     main=`<div class="resume newbar"><a href="#issue-${esc(f.id)}" class="rmain"><span style="flex:1"><small>New issue is here</small><b>${esc(issueName(f))}</b></span><span aria-hidden="true">→</span></a>${other?`<a class="rsub" href="#issue-${esc(other.id)}">Or continue ${esc(issueName(other))} · ${pct(other.id)}% read →</a>`:''}</div>`}
   else if(lastIssue)main=`<div class="resume"><a href="#issue-${esc(lastIssue.id)}" class="rmain"><span style="flex:1"><small>Continue reading · ${pct(lastIssue.id)}% read</small><b>${esc(issueName(lastIssue))}</b></span><span aria-hidden="true">→</span></a></div>`;
-  app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>Patrika Reading Must</p><i></i></div></div>
-  <div class="wrap">${offlineNote()}${installCard()}${tod}${main}
+  if(mode==='patrika'){
+    app.innerHTML=bar('Patrika')+`<div class="wrap"><div class="ihead"><h1>Patrika</h1><p>Monthly issues, newest first.</p></div>${offlineNote()}${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.</div></div>`;
+    document.title='Patrika · HP Aachaman';return}
+  const newest=l[0];let svx=null;try{svx=await loadSV()}catch(e){}
+  const secs=`<div class="secs"><a class="sec" href="#patrika"><span class="cover" aria-hidden="true"></span><span style="flex:1"><b>Patrika</b><small>Monthly issues${newest?' · latest '+esc(issueName(newest)):''}</small>${fresh.length?'<span class="new">New</span>':''}</span><span class="arr" aria-hidden="true">→</span></a>
+    ${svx?`<a class="sec" href="#sv"><span class="cover svc" aria-hidden="true"></span><span style="flex:1"><b>Swamini Vato</b><small class="gu">સ્વામીની વાતો</small><small>${svx.prakarans.length} Prakarans</small></span><span class="arr" aria-hidden="true">→</span></a>`:''}</div>`;
+  const svlast=store.get('pv.svlast',null),svlp=svx&&svlast&&svx.prakarans.find(p=>p.id===svlast);
+  const svc=svlp?`<a class="row svcont" href="#issue-${esc(svlp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(svlp.id)}% read</small><b class="en">${esc(svlp.name)}</b></span><span aria-hidden="true">→</span></a>`:'';
+  app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><i></i></div></div>
+  <div class="wrap">${offlineNote()}${installCard()}${secs}${main}${svc}${tod}
   <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${hlGroups().length||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>All issues</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
-  ${await svCard()}<div class="yr">Patrika</div>${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.<br><a href="#sync">Sync across devices</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>':''}</div></div>`;
+  <div class="foot"><a href="#sync">Sync across devices</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>':''}</div></div>`;
   document.title='HP Aachaman';
 };
 
@@ -326,7 +334,7 @@ const helpView=()=>{
 /* ---------- navigation: back returns to where you came from ---------- */
 const ss={get(k,d){try{const v=sessionStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let stack=ss.get('pv.nav',[]),scrollMem=ss.get('pv.navy',{}),curHash=null,jumpCtx=null;
-const SRC={sv:'Swamini Vato',library:'Home',prasang:'Prasangs',search:'Search results',highlights:'My highlights'};
+const SRC={sv:'Swamini Vato',patrika:'Patrika',library:'Home',prasang:'Prasangs',search:'Search results',highlights:'My highlights'};
 const saveNav=()=>{ss.set('pv.nav',stack.slice(-40));ss.set('pv.navy',scrollMem)};
 const goBack=()=>{if(stack.length>1)history.back();else location.hash='library'};
 const pill=$('pill');
@@ -360,6 +368,7 @@ const route=async()=>{
     if(h==='prasang'){await prasangView();return restore()}
     if(h==='help'){helpView();return restore()}
     if(h==='sv'){await svView();return restore()}
+    if(h==='patrika'){await libraryView('patrika');return restore()}
     if(h==='sync'){await syncView();return restore()}
     if(h==='stats'){await statsView();return restore()}
     const m=h.match(/^issue-(\d{4}-\d{2}|sv-\d{2})(?:--(.+))?$/);
