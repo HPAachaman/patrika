@@ -137,7 +137,7 @@ s=rep(s,"""  app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbt
   const svlast=store.get('pv.svlast',null),svlp=svx&&svlast&&svx.prakarans.find(p=>p.id===svlast);
   const svc=svlp?`<a class="row svcont" href="#issue-${esc(svlp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(svlp.id)}% read</small><b class="en">${esc(svlp.name)}</b></span><span aria-hidden="true">→</span></a>`:'';
   app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn\"""")
-s=rep(s,"""  <div class="wrap">${offlineNote()}${installCard()}${tod}${main}""","""  <div class="wrap">${offlineNote()}${installCard()}${secs}${main}${svc}${tod}""")
+s=rep(s,"""  <div class="wrap">${offlineNote()}${installCard()}${tod}${main}""","""  <div class="wrap">${offlineNote()}${tod}${secs}${main}${svc}${installCard()}""")
 s=rep(s,"""  ${await svCard()}<div class="yr">Patrika</div>${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.<br>""","""  <div class="foot">""")
 s=rep(s,"    if(h==='sv'){await svView();return restore()}","    if(h==='sv'){await svView();return restore()}\n    if(h==='patrika'){await libraryView('patrika');return restore()}")
 s=rep(s,"const SRC={sv:'Swamini Vato',","const SRC={sv:'Swamini Vato',patrika:'Patrika',")
