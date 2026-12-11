@@ -156,7 +156,7 @@ const libraryView=async(mode)=>{
   const svlast=store.get('pv.svlast',null),svlp=svx&&svlast&&svx.prakarans.find(p=>p.id===svlast);
   const svc=svlp?`<a class="row svcont" href="#issue-${esc(svlp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(svlp.id)}% read</small><b class="en">${esc(svlp.name)}</b></span><span aria-hidden="true">→</span></a>`:'';
   app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><i></i></div></div>
-  <div class="wrap">${offlineNote()}${installCard()}${secs}${main}${svc}${tod}
+  <div class="wrap">${offlineNote()}${tod}${secs}${main}${svc}${installCard()}
   <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${hlGroups().length||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>All issues</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
   <div class="foot"><a href="#sync">Sync across devices</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>':''}</div></div>`;
   document.title='HP Aachaman';
