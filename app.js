@@ -472,7 +472,7 @@ const wrapLines=(ctx,text,W)=>{const out=[];for(const para of text.split('\n')){
 const quoteImage=async(text,meta)=>{
   /* design C: lighter maroon, faint mandala, gold lotus ornaments, centred text */
   const QF='"Noto Sans Gujarati", sans-serif',GOLD='#e2bf7a';
-  let size=text.length>500?38:text.length>220?44:54;
+  let size=text.length>500?38:text.length>220?48:text.length>120?60:62;
   try{await document.fonts.load(`600 ${size}px "Noto Sans Gujarati"`,text);await document.fonts.load('700 38px "Noto Serif Gujarati"','પ. પૂ. હરિપ્રસાદ પ્રબોધ સ્વામી મહારાજ');await document.fonts.load('26px "Noto Sans Gujarati"','તા.')}catch(e){}
   const W=1080,P=130,c=document.createElement('canvas');let ctx=c.getContext('2d'),lines,LH;
   for(;;){ctx.font=`600 ${size}px ${QF}`;lines=wrapLines(ctx,text,W-2*P);LH=Math.round(size*1.65);if(lines.length*LH<4200||size<=28)break;size-=4}
