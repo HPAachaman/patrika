@@ -1006,3 +1006,8 @@ s=rep(s,"paravani:'Paravani PDFs',pardarshi:'Pardarshi Paravani',granths:'Granth
 s=rep(s,"/^bk-g-/.test(id)?'granths':/^bk-/.test(id)?'paravani':'patrika'}","/^bk-g-/.test(id)?'granths':inAK(id)?'akshar':/^bk-/.test(id)?'paravani':'patrika'}")
 s=rep(s,"`<a class=\"sec\" href=\"#akshar\">","`<a class=\"sec\" data-sec=\"akshar\" href=\"#akshar\">")
 open(p,'w').write(s)
+
+# ---------- round 38: section tiles always open their list (user 2026-12-13); Continue card still resumes
+p=os.path.join(P,'app.js');s=open(p).read()
+s=rep(s,"const a=e.target.closest('a.sec[data-sec]');if(!a)return;const it=store.get('pv.lastsec',{})[a.dataset.sec];","const a=e.target.closest('a.sec[data-resume]');if(!a)return;const it=store.get('pv.lastsec',{})[a.dataset.sec];")
+open(p,'w').write(s)

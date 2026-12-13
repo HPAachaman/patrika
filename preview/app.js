@@ -944,7 +944,7 @@ const tour=(k=0)=>{const [ic,t,x]=TOUR[k];openSheet(`<div class="tour"><div clas
 const route2=async()=>{document.body.classList.remove('immerse');lastY=0;await route();markTab();try{recordLast()}catch(e){}
   if(location.hash==='#tour'){location.hash='library';setTimeout(()=>tour(0),300);return}
   if(!store.get('pv.tour',0)&&(location.hash===''||location.hash==='#library'))setTimeout(()=>{if(!sheet.classList.contains('on')&&!store.get('pv.tour',0))tour(0)},700)};
-app.addEventListener('click',e=>{const a=e.target.closest('a.sec[data-sec]');if(!a)return;const it=store.get('pv.lastsec',{})[a.dataset.sec];if(!it)return;e.preventDefault();stack.push(a.getAttribute('href').slice(1));saveNav();location.hash=it.h});
+app.addEventListener('click',e=>{const a=e.target.closest('a.sec[data-resume]');if(!a)return;const it=store.get('pv.lastsec',{})[a.dataset.sec];if(!it)return;e.preventDefault();stack.push(a.getAttribute('href').slice(1));saveNav();location.hash=it.h});
 let gateOK=!GATED;
 if(GATED){const BL={};const fix=async im=>{const k=im.getAttribute('src').slice(3);im.removeAttribute('src');try{const url=BL[k]||(BL[k]=URL.createObjectURL(await (await fetch(await cget(k))).blob()));im.src=url}catch(e){}};
   new MutationObserver(()=>document.querySelectorAll('img[src^="gc:"]').forEach(fix)).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['src']})}
