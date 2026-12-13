@@ -94,7 +94,7 @@ const crumbs=l=>l.length?`<nav class="crumbs" aria-label="You are here">${l.map(
 const crumbFor=is=>{const id=is.id;const H=['Home','library'];
   if(isND(id))return [H];if(isSV(id))return [H,['Swamini Vato','sv']];
   if(/^bk-pp-/.test(id)){const f=ppIdx&&ppIdx.folders&&ppIdx.folders.find(f=>f.items.some(x=>x.id===id));return [H,['Pardarshi Paravani','pardarshi'],...(f?[[f.name,'pardarshi-'+f.id.slice(3)]]:[])]}
-  if(isGS(id)&&pvIdx){for(const x of pvIdx.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id))return [H,['Paravani PDFs','paravani'],[x.name,''],...(u.items.length>1?[[u.name,'pvs-'+x.id+'-'+u.id]]:[])]}
+  if(isGS(id)&&pvIdx){for(const x of pvIdx.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id))return [H,...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani PDFs','paravani'],[x.name,'']]),...(u.items.length>1?[[u.name,'pvs-'+x.id+'-'+u.id]]:[])]}
   if(/^bk-g-/.test(id))return [H,['Granths','granths']];if(isBK(id))return [H,['Paravani PDFs','paravani']];return [H,['Patrika','patrika']]};
 const ppFolderView=async fid=>{cur=null;const d=await loadPP();const f=d.folders.find(x=>x.id===fid);if(!f){location.hash='pardarshi';return}
   app.innerHTML=bar(f.name)+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],['Pardarshi Paravani','pardarshi']])}<h1>${esc(f.name)}</h1>${f.sub?`<p>${esc(f.sub)}</p>`:''}</div>
@@ -140,7 +140,7 @@ const pvDocView=async key=>{cur=null;const [k,id]=key.split('--');const d=await 
   const L=b?b.pdfs||[]:[],i=L.findIndex(p=>p.id===id),p=L[i];if(!p){app.innerHTML=bar('Paravani')+'<div class="wrap"><p class="empty">Not found.</p></div>';return}
   const doc=await getJSON('paravani/'+p.text);const prev=L[i-1],next=L[i+1];
   const para=t=>esc(t).replace(/\[\?(.+?)\?\]/g,'<mark class="unsure" title="Please check this word">$1</mark>');
-  app.innerHTML=bar(p.title,{sub:b.name+' · '+(i+1)+' of '+L.length})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],['Paravani PDFs','paravani'],[x.name,''],[b.name,'pvs-'+k]])}<h1>${esc(p.title)}</h1><p>${esc(x.name)} · ${esc(b.name)}${p.date?' · '+esc(p.date):''}</p></div>
+  app.innerHTML=bar(p.title,{sub:b.name+' · '+(i+1)+' of '+L.length})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani PDFs','paravani'],[x.name,'']]),[b.name,'pvs-'+k]])}<h1>${esc(p.title)}</h1><p>${esc(x.name)} · ${esc(b.name)}${p.date?' · '+esc(p.date):''}</p></div>
   ${p.doubt?`<p class="hint">${p.doubt} word${p.doubt>1?'s':''} marked <mark class="unsure">like this</mark> may be wrongly converted from the old font. Please check.</p>`:''}
   <div class="txt">${doc.paras.map(t=>`<p>${para(t)}</p>`).join('')}</div>
   <div class="vnav"><button class="ib${prev?'':' edge'}" data-pvgo="${prev?esc(k+'--'+prev.id):''}" aria-label="Previous">←</button><a class="vmid" href="#pvs-${esc(k)}">${esc(b.name)}</a><button class="ib${next?'':' edge'}" data-pvgo="${next?esc(k+'--'+next.id):''}" aria-label="Next">→</button></div><div class="foot"></div></div>`;
@@ -148,9 +148,9 @@ const pvDocView=async key=>{cur=null;const [k,id]=key.split('--');const d=await 
   document.title=p.title+' · HP Aachaman'};
 const pvSubView=async k=>{cur=null;const d=await loadPV();let x,b;for(const s of d.sections)for(const u of s.subs)if(s.id+'-'+u.id===k){x=s;b=u}
   if(!b){app.innerHTML=bar('Paravani PDFs')+'<div class="wrap"><p class="empty">Not found.</p></div>';return}const L=b.pdfs||[];
-  if(b.items){app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],['Paravani PDFs','paravani'],[x.name,'']])}<h1>${esc(b.name)}</h1><p>${esc(x.name)}${b.sub?' · '+esc(b.sub):''}</p></div>
+  if(b.items){app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani PDFs','paravani'],[x.name,'']])])}<h1>${esc(b.name)}</h1><p>${esc(x.name)}${b.sub?' · '+esc(b.sub):''}</p></div>
   <div class="issues">${b.items.map(it=>`<a class="row" href="#issue-${esc(it.id)}"><span style="flex:1"><b>${esc(it.title)}</b><small>${esc(it.sub)}${likeOf(it.id,1)?' · ♥':''}${FAVS.some(f=>f.issue===it.id)?' · ★':''}</small>${libPct(it.id)?`<span class="mini"><i style="width:${libPct(it.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join('')}</div><div class="foot"></div></div>`;document.title=b.name+' · HP Aachaman';return}
-  app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],['Paravani PDFs','paravani'],[x.name,'']])}<h1>${esc(b.name)}</h1><p>${esc(x.name)} · ${L.length} PDFs</p></div>
+  app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani PDFs','paravani'],[x.name,'']])])}<h1>${esc(b.name)}</h1><p>${esc(x.name)} · ${L.length} PDFs</p></div>
   <div class="issues">${L.length?L.map((p,i)=>`${p.text?`<a class="row" href="#pvd-${esc(k)}--${esc(p.id)}">`:`<a class="row" href="${esc('paravani/'+p.file)}" target="_blank" rel="noopener">`}<span class="pnum">${i+1}</span><span style="flex:1"><b>${esc(p.title||p.file)}</b>${p.date?`<small>${esc(p.date)}</small>`:''}</span><span aria-hidden="true">${p.text?'→':'PDF'}</span></a>`).join(''):'<p class="empty">No PDFs here yet.</p>'}</div><div class="foot"></div></div>`;
   document.title=b.name+' · HP Aachaman'};
 let faxIdx=null;const loadFax=async()=>{if(faxIdx)return faxIdx;const d=await getJSON('faxes/index.json');
@@ -263,7 +263,7 @@ const libraryView=async(mode)=>{
     ${fx?`<a class="sec" data-sec="faxes" href="#faxes"><span class="cover ti fxc" aria-hidden="true">${tsvg('faxes')}</span><span style="flex:1"><b>Faxes</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${pvx?`<a class="sec" data-sec="paravani" href="#paravani"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>Paravani PDFs</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${ppx?`<a class="sec" data-sec="pardarshi" href="#pardarshi"><span class="cover ti ppc" aria-hidden="true">${tsvg('pardarshi')}</span><span style="flex:1"><b>Pardarshi Paravani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
-    ${pvx&&pvx.sections.some(x=>x.id==='akshar')?`<a class="sec" href="#akshar"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>Akshar Vani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
+    ${pvx&&pvx.sections.some(x=>x.id==='akshar')?`<a class="sec" data-sec="akshar" href="#akshar"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>Akshar Vani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     <a class="sec" data-sec="granths" href="#granths"><span class="cover ti grc" aria-hidden="true">${tsvg('granths')}</span><span style="flex:1"><b>Granths</b></span><span class="arr" aria-hidden="true">→</span></a></div>`;
   const svlast=store.get('pv.svlast',null),svlp=svx&&svlast&&svx.prakarans.find(p=>p.id===svlast);
   const svc=svlp?`<a class="row svcont" href="#issue-${esc(svlp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(svlp.id)}% read</small><b class="en">${esc(svlp.name)}</b></span><span aria-hidden="true">→</span></a>`:'';
@@ -923,9 +923,10 @@ document.addEventListener('click',e=>{
     panel.querySelector('[data-x="close"]').addEventListener('click',closeSheet);
     const h=panel.querySelector('li.here');if(h)h.scrollIntoView({block:'start'})}
 });
-const SECN={patrika:'Patrika',sv:'Swamini Vato',nd:'Nididhyaas Vaato',faxes:'Faxes',paravani:'Paravani PDFs',pardarshi:'Pardarshi Paravani',granths:'Granths'};
+const SECN={patrika:'Patrika',sv:'Swamini Vato',nd:'Nididhyaas Vaato',faxes:'Faxes',paravani:'Paravani PDFs',akshar:'Akshar Vani',pardarshi:'Pardarshi Paravani',granths:'Granths'};
+const inAK=id=>!!(pvIdx&&pvIdx.sections.some(x=>x.id==='akshar'&&x.subs.some(u=>(u.items||[]).some(i=>i.id===id))));
 const recordLast=()=>{const h=location.hash.slice(1);let sec=null,id=null;const m=h.match(/^issue-(.+?)(?:--.*)?$/);
-  if(m){id=m[1];sec=isND(id)?'nd':isSV(id)?'sv':/^bk-pp-/.test(id)?'pardarshi':/^bk-g-/.test(id)?'granths':/^bk-/.test(id)?'paravani':'patrika'}
+  if(m){id=m[1];sec=isND(id)?'nd':isSV(id)?'sv':/^bk-pp-/.test(id)?'pardarshi':/^bk-g-/.test(id)?'granths':inAK(id)?'akshar':/^bk-/.test(id)?'paravani':'patrika'}
   else if(h.startsWith('fax-'))sec='faxes';else if(h.startsWith('pvd-'))sec='paravani';
   if(!sec)return;let t=document.title.replace(/ · HP Aachaman$/,'');if(cur&&isPP(cur)&&cur.articles[0])t=cur.articles[0].title+'\n'+t;
   const it={h:m?'issue-'+id:h,id,sec,t,at:Date.now()};const ls=store.get('pv.lastsec',{});ls[sec]=it;store.set('pv.lastsec',ls);store.set('pv.lastany',it)};
