@@ -44,7 +44,7 @@ const isNew=id=>{const s=store.get(K.seen,[]);return !s.includes(id)};
 const ADMIN_H='fcde43cce3aee50e70067e20eabd0810bd48564d2037ce45f965b5111d97c205';
 const isAdmin=()=>localStorage.getItem('patrika.admin')==='1';
 const sk=x=>String(x).replace(/[^A-Za-z0-9]/g,'_').slice(0,80);
-const hit=(...keys)=>{return;try{if(isAdmin()||!navigator.onLine||location.hostname!=='hpaachaman.github.io')return;
+const hit=(...keys)=>{if(GATED){try{if(isAdmin()||!navigator.onLine||!window.PSync||!PSync.state().user||!/hpaachaman\.github\.io$/.test(location.hostname))return;const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;PSync.bump(day,keys.map(sk)).catch(()=>{})}catch(e){}return}return;try{if(isAdmin()||!navigator.onLine||location.hostname!=='hpaachaman.github.io')return;
   const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   const doc=`projects/hp-aachaman/databases/(default)/documents/stats/${day}`;
   fetch('https://firestore.googleapis.com/v1/projects/hp-aachaman/databases/(default)/documents:commit?key=AIzaSyD9dT6crjG2ag5M90BVTbemQ-IakDJlZqA',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},

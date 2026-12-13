@@ -1,6 +1,6 @@
 import {initializeApp} from 'firebase/app';
 import {initializeAuth,indexedDBLocalPersistence,browserLocalPersistence,browserPopupRedirectResolver,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,sendSignInLinkToEmail,isSignInWithEmailLink,signInWithEmailLink,signOut,deleteUser} from 'firebase/auth';
-import {getFirestore,doc,runTransaction,deleteDoc,collection,getDocs,getDoc,setDoc,connectFirestoreEmulator} from 'firebase/firestore/lite';
+import {getFirestore,doc,runTransaction,deleteDoc,collection,getDocs,getDoc,setDoc,increment,connectFirestoreEmulator} from 'firebase/firestore/lite';
 import {connectAuthEmulator} from 'firebase/auth';
 const cfg={apiKey:"AIzaSyD9dT6crjG2ag5M90BVTbemQ-IakDJlZqA",authDomain:"hp-aachaman.firebaseapp.com",projectId:"hp-aachaman",storageBucket:"hp-aachaman.firebasestorage.app",messagingSenderId:"5901142494",appId:"1:5901142494:web:6b182b02a3abed03f6f54f"};
 const app=initializeApp(cfg);
@@ -37,6 +37,7 @@ const api={error:'',
   async signOut(){await syncNow();await signOut(auth)},
   async stats(){const q=await getDocs(collection(db,'stats'));return q.docs.map(d=>({id:d.id,...d.data()}))},
   ready,
+  async bump(day,keys){await setDoc(doc(db,'stats',day),Object.fromEntries(keys.map(k=>[k,increment(1)])),{merge:true})},
   async isReader(email){try{const d=await getDoc(doc(db,'readers',String(email).toLowerCase()));return d.exists()}catch(e){if(e&&e.code==='permission-denied')return false;throw e}},
   async readers(){const q=await getDocs(collection(db,'readers'));return q.docs.map(d=>({email:d.id,...d.data()}))},
   async addReader(email,name){await setDoc(doc(db,'readers',String(email).trim().toLowerCase()),{name:name||'',at:Date.now()})},
