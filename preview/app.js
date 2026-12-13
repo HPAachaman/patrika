@@ -9,7 +9,7 @@ const SYNCED_LIVE=['pv.hl','pv.tags','pv.pos','pv.seen','pv.last','pv.hldel'];
 const SYNCED=GATED?SYNCED_LIVE:[];
 if(GATED)for(const k of ['hl','hldel','pos','seen','last','tags','hlsort','lastq','nav']){try{const o=localStorage.getItem('patrika.'+k);if(o!=null&&localStorage.getItem('pv.'+k)==null)localStorage.setItem('pv.'+k,o)}catch(e){}}
 const K={seen:'pv.seen',theme:'patrika.theme',fs:'patrika.fs',pos:'pv.pos',last:'pv.last',hl:'pv.hl',tags:'pv.tags'};
-const say=(t,ms=2600)=>{toast.textContent=t;toast.style.display='block';clearTimeout(say.t);say.t=setTimeout(()=>toast.style.display='none',ms)};
+const say=(t,ms=2600)=>{say.at=Date.now();toast.textContent=t;toast.style.display='block';clearTimeout(say.t);say.t=setTimeout(()=>toast.style.display='none',ms)};
 
 /* ---------- font size ---------- */
 let fs=store.get(K.fs,19);
@@ -131,10 +131,10 @@ const granthsView=async()=>{cur=null;const d=await loadGR();
   app.innerHTML=bar('Granths')+`<div class="wrap"><div class="ihead"><h1>Granths</h1><p>${d.books.length} granths</p></div>
   <div class="issues">${d.books.length?d.books.map(b=>`<a class="row" href="#issue-${esc(b.id)}"><span class="cover grc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b>${b.sub?`<small>${esc(b.sub)}</small>`:''}${libPct(b.id)?`<span class="mini"><i style="width:${libPct(b.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):'<p class="empty">Granths will appear here once you add them.</p>'}</div><div class="foot"></div></div>`;
   document.title='Granths · HP Aachaman'};
-const pvCount=d=>d.sections.reduce((t,s)=>t+s.subs.reduce((u,b)=>u+(b.book?b.n||0:(b.pdfs||[]).length),0),0);
+const pvCount=d=>d.sections.reduce((t,s)=>t+s.subs.reduce((u,b)=>u+(b.items?b.items.length:b.book?b.n||0:(b.pdfs||[]).length),0),0);
 const paravaniView=async()=>{cur=null;const d=await loadPV();
   app.innerHTML=bar('Paravani PDFs')+`<div class="wrap"><div class="ihead"><h1>Paravani PDFs</h1><p>${d.sections.length} sections · ${pvCount(d)} pravachans</p></div>
-  ${d.sections.map(x=>`<div class="yr">${esc(x.name)}</div><div class="issues">${x.subs.length?x.subs.map(b=>`<a class="row" href="${b.items&&b.items.length===1?'#issue-'+esc(b.items[0].id):b.book?'#issue-'+esc(b.book):'#pvs-'+esc(x.id)+'-'+esc(b.id)}"><span class="cover pvc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b><small>${b.items?(b.sub?esc(b.sub)+' · ':'')+b.items.length+(b.items.length===1?' pravachan':' pravachans'):b.book?(b.sub?esc(b.sub)+' · ':'')+(b.n||0)+' pravachans':(b.pdfs||[]).length+' PDFs'}</small>${b.book&&libPct(b.book)?`<span class="mini"><i style="width:${libPct(b.book)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):'<p class="empty">Sub-sections coming soon.</p>'}</div>`).join('')}<div class="foot"></div></div>`;
+  ${d.sections.map(x=>`<div class="yr">${esc(x.name)}</div><div class="issues">${x.subs.filter(hasC).length?x.subs.filter(hasC).map(b=>`<a class="row" href="${b.items&&b.items.length===1?'#issue-'+esc(b.items[0].id):b.book?'#issue-'+esc(b.book):'#pvs-'+esc(x.id)+'-'+esc(b.id)}"><span class="cover pvc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b><small>${b.items?(b.sub?esc(b.sub)+' · ':'')+b.items.length+(b.items.length===1?' pravachan':' pravachans'):b.book?(b.sub?esc(b.sub)+' · ':'')+(b.n||0)+' pravachans':(b.pdfs||[]).length+' PDFs'}</small>${b.book&&libPct(b.book)?`<span class="mini"><i style="width:${libPct(b.book)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):'<p class="empty">Sub-sections coming soon.</p>'}</div>`).join('')}<div class="foot"></div></div>`;
   document.title='Paravani PDFs · HP Aachaman'};
 const pvDocView=async key=>{cur=null;const [k,id]=key.split('--');const d=await loadPV();let x,b;for(const s of d.sections)for(const u of s.subs)if(s.id+'-'+u.id===k){x=s;b=u}
   const L=b?b.pdfs||[]:[],i=L.findIndex(p=>p.id===id),p=L[i];if(!p){app.innerHTML=bar('Paravani')+'<div class="wrap"><p class="empty">Not found.</p></div>';return}
@@ -319,6 +319,7 @@ const svHead=is=>`<p class="svsub gu">${esc(is.theme)}</p><p class="hint">${is.a
 const tocHTML=(is,ex,here)=>is.articles.map(a=>{const ps=(ex.prasangs||[]).filter(p=>p.issue===is.id&&p.b.split('-')[0]===a.id);
   return `<li${a.id===here?' class="here"':''}><a class="tt" data-goto="${esc(a.id)}" href="#issue-${esc(is.id)}--${esc(a.id)}">${esc(a.title)}${a.id===here?'<span class="youare">You are here</span>':''}</a>
     ${a.subs&&a.subs.length?`<div class="ts">${a.subs.map(esc).join('<br>')}</div>`:''}</li>`}).join('');
+const hasC=b=>!!((b.items&&b.items.length)||b.book||(b.pdfs&&b.pdfs.length));
 const issueView=async(id,opt={})=>{
   hitOnce('i'+id,'iss_'+id);
   const is=await loadIssue(id);const ex=await loadExtras();cur=is;if(!opt.jump){store.set(K.last,id)}markSeen(id);
@@ -610,6 +611,7 @@ const jump=(t,mark)=>{if(cur&&isSV(cur)){const n=/^v\d+$/.test(t)?+t.slice(1):/^
   if(/^a\d+-\d+$/.test(t)){el.scrollIntoView({block:'start'});scrollBy(0,-Math.round(innerHeight*0.18));if(mark){app.querySelectorAll('.landed').forEach(e=>e.classList.remove('landed'));el.classList.add('landed')}}
   else{el.scrollIntoView({block:'start'});if(t.startsWith('pg-'))scrollBy(0,-110);if(/^v\d+$/.test(t))scrollBy(0,-70)}onScroll()};
 const route=async()=>{
+  flushPos();if(Date.now()-(say.at||0)>500){clearTimeout(say.t);toast.style.display='none'}
   hideAct();closeSheet();stopSpeak();
   if(curHash!==null)scrollMem[curHash]=scrollY;
   const h=location.hash.slice(1);
@@ -678,13 +680,15 @@ let lastY=0;const onScroll=()=>{
   let here=null;for(const s of app.querySelectorAll('section.art')){if(s.getBoundingClientRect().top<120)here=s.id}
   const a=here&&cur.articles.find(x=>x.id===here);const bs=$('bs');if(bs)bs.textContent=(isSV(cur)?(svN.length?'Vat '+svN[svAt]+' of '+svN.length+' · ':''):(a?a.title+' · ':'Contents · '))+pc+'% read';
   if(jumpCtx)return; // don't move the reader's own place while visiting a story
-  clearTimeout(posT);posT=setTimeout(()=>{
+  clearTimeout(posT);posFn=()=>{posFn=null;
     const bl=app.querySelectorAll('[data-b]');let pick=null;
     for(const el of bl){const r=el.getBoundingClientRect();if(r.bottom>64){pick={b:el.dataset.b,d:Math.round(64-r.top)};break}}
     if(cur&&isSV(cur)){const sec=app.querySelector('section.vatc:not([hidden]) [data-b]');if(sec)pick={b:sec.dataset.b,d:0}}
     if(!pick)return;const all=store.get(K.pos,{});pick.pc=pc;pick.t=Date.now();if(pc>=97&&!(all[cur.id]&&all[cur.id].done))hit('fin_'+cur.id);if(pc>=97||(all[cur.id]&&all[cur.id].done))pick.done=true;all[cur.id]=pick;store.set(K.pos,all);
-  },300);
+  };posT=setTimeout(()=>posFn&&posFn(),300);
 };
+let posFn=null;const flushPos=()=>{clearTimeout(posT);if(posFn)try{posFn()}catch(e){}};
+addEventListener('pagehide',flushPos);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushPos()});
 addEventListener('scroll',onScroll,{passive:true});
 /* ---------- selection → action bar ---------- */
 let selSegs=null,tapHL=null;

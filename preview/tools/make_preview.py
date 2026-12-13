@@ -961,3 +961,18 @@ p=os.path.join(P,'app.js');s=open(p).read()
 s=rep(s,"if(err){info.textContent='Upload stopped at '+path+': '+(err&&err.code||err)+'. Run it again; finished files are skipped.';await PSync.setMeta(meta);return}",
 "if(err){let w=null,pg='';try{w=PSync.who&&PSync.who()}catch(x){}try{pg=await PSync.ping()}catch(x){pg=x&&x.code||String(x)}info.textContent='Upload stopped at '+path+': '+(err&&err.code||err)+'. Signed in as '+(w?w.email:'nobody')+'. Small test write: '+pg+'. Run it again; finished files are skipped.';try{await PSync.setMeta(meta)}catch(x){}return}")
 open(p,'w').write(s)
+
+# ---------- round 33: save reading place at once on leave, toast does not follow to next page, hide empty Paravani sub-folders
+p=os.path.join(P,'app.js');s=open(p).read()
+s=rep(s,"clearTimeout(posT);posT=setTimeout(()=>{","clearTimeout(posT);posFn=()=>{posFn=null;")
+s=rep(s,"  },300);\n};\naddEventListener('scroll',onScroll","  };posT=setTimeout(()=>posFn&&posFn(),300);\n};\nlet posFn=null;const flushPos=()=>{clearTimeout(posT);if(posFn)try{posFn()}catch(e){}};\naddEventListener('pagehide',flushPos);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushPos()});\naddEventListener('scroll',onScroll")
+s=rep(s,"const route=async()=>{\n  hideAct();","const route=async()=>{\n  flushPos();if(Date.now()-(say.at||0)>500){clearTimeout(say.t);toast.style.display='none'}\n  hideAct();")
+s=rep(s,"const say=(t,ms=2600)=>{toast.textContent=t;","const say=(t,ms=2600)=>{say.at=Date.now();toast.textContent=t;")
+s=rep(s,"${x.subs.length?x.subs.map(b=>","${x.subs.filter(hasC).length?x.subs.filter(hasC).map(b=>")
+s=rep(s,"const issueView=async(id,opt={})=>{","const hasC=b=>!!((b.items&&b.items.length)||b.book||(b.pdfs&&b.pdfs.length));\nconst issueView=async(id,opt={})=>{")
+open(p,'w').write(s)
+
+# ---------- round 34: Paravani page count includes single-pravachan items
+p=os.path.join(P,'app.js');s=open(p).read()
+s=rep(s,"u+(b.book?b.n||0:(b.pdfs||[]).length),0),0);","u+(b.items?b.items.length:b.book?b.n||0:(b.pdfs||[]).length),0),0);")
+open(p,'w').write(s)
