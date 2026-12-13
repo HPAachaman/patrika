@@ -983,3 +983,18 @@ s=rep(s,"${b.sub?`<small>${esc(b.sub)}</small>`:''}","",2)
 s=rep(s,"<small>${b.items?(b.sub?esc(b.sub)+' · ':'')+b.items.length+(b.items.length===1?' pravachan':' pravachans'):b.book?(b.sub?esc(b.sub)+' · ':'')+(b.n||0)+' pravachans':(b.pdfs||[]).length+' PDFs'}</small>","")
 s=rep(s,"<small>${p.vato} vato</small>","")
 open(p,'w').write(s)
+
+# ---------- round 36: Akshar Vani home tile (user 2026-12-13); Paravani page without the akshar section; odd last tile spans 2 columns
+p=os.path.join(P,'app.js');s=open(p).read()
+s=rep(s,"const paravaniView=async()=>{cur=null;const d=await loadPV();\n  app.innerHTML=bar('Paravani PDFs')+`<div class=\"wrap\"><div class=\"ihead\"><h1>Paravani PDFs</h1><p>${d.sections.length} sections · ${pvCount(d)} pravachans</p></div>\n  ${d.sections.map(",
+"const paravaniView=async(only)=>{cur=null;const d0=await loadPV();const AK=only==='akshar',d={...d0,sections:d0.sections.filter(x=>AK?x.id==='akshar':x.id!=='akshar')},TT=AK?'Akshar Vani':'Paravani PDFs';\n  app.innerHTML=bar(TT)+`<div class=\"wrap\"><div class=\"ihead\"><h1>${TT}</h1>${AK?'':`<p>${d.sections.length} sections · ${pvCount(d)} pravachans</p>`}</div>\n  ${d.sections.map(")
+s=rep(s,"x=>`<div class=\"yr\">${esc(x.name)}</div><div class=\"issues\">${x.subs.filter(hasC).length?","x=>(AK?'':`<div class=\"yr\">${esc(x.name)}</div>`)+`<div class=\"issues\">${x.subs.filter(hasC).length?")
+s=rep(s,"'<p class=\"empty\">Sub-sections coming soon.</p>'}</div>`).join('')}<div class=\"foot\"></div></div>`;\n  document.title='Paravani PDFs · HP Aachaman'};",
+"(AK?'<p class=\"empty\">Pravachans coming soon.</p>':'<p class=\"empty\">Sub-sections coming soon.</p>')}</div>`).join('')}<div class=\"foot\"></div></div>`;\n  document.title=TT+' · HP Aachaman'};")
+s=rep(s,"if(h==='paravani'){await paravaniView();return restore()}","if(h==='paravani'){await paravaniView();return restore()}\n    if(h==='akshar'){await paravaniView('akshar');return restore()}")
+s=rep(s,"<span style=\"flex:1\"><b>Pardarshi Paravani</b></span><span class=\"arr\" aria-hidden=\"true\">→</span></a>`:''}",
+"<span style=\"flex:1\"><b>Pardarshi Paravani</b></span><span class=\"arr\" aria-hidden=\"true\">→</span></a>`:''}\n    ${pvx&&pvx.sections.some(x=>x.id==='akshar')?`<a class=\"sec\" href=\"#akshar\"><span class=\"cover ti pvc\" aria-hidden=\"true\">${tsvg('paravani')}</span><span style=\"flex:1\"><b>Akshar Vani</b></span><span class=\"arr\" aria-hidden=\"true\">→</span></a>`:''}")
+open(p,'w').write(s)
+p=os.path.join(P,'index.html');s=open(p).read()
+s=rep(s,".secs.two{grid-template-columns:1fr 1fr;gap:10px}",".secs.two{grid-template-columns:1fr 1fr;gap:10px}\n.secs.two .sec:last-child:nth-child(odd){grid-column:1/-1}")
+open(p,'w').write(s)

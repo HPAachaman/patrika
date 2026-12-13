@@ -132,10 +132,10 @@ const granthsView=async()=>{cur=null;const d=await loadGR();
   <div class="issues">${d.books.length?d.books.map(b=>`<a class="row" href="#issue-${esc(b.id)}"><span class="cover grc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b>${libPct(b.id)?`<span class="mini"><i style="width:${libPct(b.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):'<p class="empty">Granths will appear here once you add them.</p>'}</div><div class="foot"></div></div>`;
   document.title='Granths · HP Aachaman'};
 const pvCount=d=>d.sections.reduce((t,s)=>t+s.subs.reduce((u,b)=>u+(b.items?b.items.length:b.book?b.n||0:(b.pdfs||[]).length),0),0);
-const paravaniView=async()=>{cur=null;const d=await loadPV();
-  app.innerHTML=bar('Paravani PDFs')+`<div class="wrap"><div class="ihead"><h1>Paravani PDFs</h1><p>${d.sections.length} sections · ${pvCount(d)} pravachans</p></div>
-  ${d.sections.map(x=>`<div class="yr">${esc(x.name)}</div><div class="issues">${x.subs.filter(hasC).length?x.subs.filter(hasC).map(b=>`<a class="row" href="${b.items&&b.items.length===1?'#issue-'+esc(b.items[0].id):b.book?'#issue-'+esc(b.book):'#pvs-'+esc(x.id)+'-'+esc(b.id)}"><span class="cover pvc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b>${b.book&&libPct(b.book)?`<span class="mini"><i style="width:${libPct(b.book)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):'<p class="empty">Sub-sections coming soon.</p>'}</div>`).join('')}<div class="foot"></div></div>`;
-  document.title='Paravani PDFs · HP Aachaman'};
+const paravaniView=async(only)=>{cur=null;const d0=await loadPV();const AK=only==='akshar',d={...d0,sections:d0.sections.filter(x=>AK?x.id==='akshar':x.id!=='akshar')},TT=AK?'Akshar Vani':'Paravani PDFs';
+  app.innerHTML=bar(TT)+`<div class="wrap"><div class="ihead"><h1>${TT}</h1>${AK?'':`<p>${d.sections.length} sections · ${pvCount(d)} pravachans</p>`}</div>
+  ${d.sections.map(x=>(AK?'':`<div class="yr">${esc(x.name)}</div>`)+`<div class="issues">${x.subs.filter(hasC).length?x.subs.filter(hasC).map(b=>`<a class="row" href="${b.items&&b.items.length===1?'#issue-'+esc(b.items[0].id):b.book?'#issue-'+esc(b.book):'#pvs-'+esc(x.id)+'-'+esc(b.id)}"><span class="cover pvc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b>${b.book&&libPct(b.book)?`<span class="mini"><i style="width:${libPct(b.book)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):(AK?'<p class="empty">Pravachans coming soon.</p>':'<p class="empty">Sub-sections coming soon.</p>')}</div>`).join('')}<div class="foot"></div></div>`;
+  document.title=TT+' · HP Aachaman'};
 const pvDocView=async key=>{cur=null;const [k,id]=key.split('--');const d=await loadPV();let x,b;for(const s of d.sections)for(const u of s.subs)if(s.id+'-'+u.id===k){x=s;b=u}
   const L=b?b.pdfs||[]:[],i=L.findIndex(p=>p.id===id),p=L[i];if(!p){app.innerHTML=bar('Paravani')+'<div class="wrap"><p class="empty">Not found.</p></div>';return}
   const doc=await getJSON('paravani/'+p.text);const prev=L[i-1],next=L[i+1];
@@ -263,6 +263,7 @@ const libraryView=async(mode)=>{
     ${fx?`<a class="sec" data-sec="faxes" href="#faxes"><span class="cover ti fxc" aria-hidden="true">${tsvg('faxes')}</span><span style="flex:1"><b>Faxes</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${pvx?`<a class="sec" data-sec="paravani" href="#paravani"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>Paravani PDFs</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${ppx?`<a class="sec" data-sec="pardarshi" href="#pardarshi"><span class="cover ti ppc" aria-hidden="true">${tsvg('pardarshi')}</span><span style="flex:1"><b>Pardarshi Paravani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
+    ${pvx&&pvx.sections.some(x=>x.id==='akshar')?`<a class="sec" href="#akshar"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>Akshar Vani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     <a class="sec" data-sec="granths" href="#granths"><span class="cover ti grc" aria-hidden="true">${tsvg('granths')}</span><span style="flex:1"><b>Granths</b></span><span class="arr" aria-hidden="true">→</span></a></div>`;
   const svlast=store.get('pv.svlast',null),svlp=svx&&svlast&&svx.prakarans.find(p=>p.id===svlast);
   const svc=svlp?`<a class="row svcont" href="#issue-${esc(svlp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(svlp.id)}% read</small><b class="en">${esc(svlp.name)}</b></span><span aria-hidden="true">→</span></a>`:'';
@@ -633,6 +634,7 @@ const route=async()=>{
     if(h==='patrika'){await libraryView('patrika');return restore()}
     if(h==='faxes'){await faxesView();return restore()}
     if(h==='paravani'){await paravaniView();return restore()}
+    if(h==='akshar'){await paravaniView('akshar');return restore()}
     if(h==='granths'){await granthsView();return restore()}
     if(h==='pardarshi'){await pardarshiView();return restore()}
     if(/^pardarshi-\d\d$/.test(h)){await ppFolderView('pp-'+h.slice(10));return restore()}
