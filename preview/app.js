@@ -4,12 +4,15 @@ const $=id=>document.getElementById(id);
 const app=$('app'),act=$('act'),sheet=$('sheet'),panel=$('panel'),toast=$('toast');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}if(window.PSync&&SYNCED.includes(k))window.PSync.touch()}};
-const SYNCED=[];const SYNCED_LIVE=['pv.hl','pv.tags','pv.pos','pv.seen','pv.last','pv.hldel'];
+const GATED=/(^|\.)hpaachaman\.github\.io$/.test(location.hostname)||localStorage.getItem('hpa.gate')==='1';
+const SYNCED_LIVE=['pv.hl','pv.tags','pv.pos','pv.seen','pv.last','pv.hldel'];
+const SYNCED=GATED?SYNCED_LIVE:[];
+if(GATED)for(const k of ['hl','hldel','pos','seen','last','tags','hlsort','lastq','nav']){try{const o=localStorage.getItem('patrika.'+k);if(o!=null&&localStorage.getItem('pv.'+k)==null)localStorage.setItem('pv.'+k,o)}catch(e){}}
 const K={seen:'pv.seen',theme:'patrika.theme',fs:'patrika.fs',pos:'pv.pos',last:'pv.last',hl:'pv.hl',tags:'pv.tags'};
 const say=(t,ms=2600)=>{toast.textContent=t;toast.style.display='block';clearTimeout(say.t);say.t=setTimeout(()=>toast.style.display='none',ms)};
 
 /* ---------- font size ---------- */
-let fs=store.get(K.fs,17);
+let fs=store.get(K.fs,19);
 const setFs=v=>{fs=Math.max(14,Math.min(30,v));document.documentElement.style.setProperty('--fs',fs+'px');store.set(K.fs,fs)};
 setFs(fs);
 const THEMES=[['auto','Auto'],['light','Light'],['sepia','Sepia'],['dark','Night']];
@@ -20,14 +23,19 @@ setTheme(theme);
 
 /* ---------- data ---------- */
 let lib=null;const cache={};
-const getJSON=async u=>{const r=await fetch(u,{cache:'no-cache'});if(!r.ok)throw new Error(u+' '+r.status);return r.json()};
+const SYNC_SRC=location.pathname.includes('/preview/')?'../sync.js':'sync.js';
+let CMETA=store.get('pv.cmeta',{});const CPATH=/^(?:\.\.\/)*(issues|sv|books|paravani|pardarshi|granths|faxes)\//;
+const cget=async u=>{const k=u.replace(/^(\.\.\/)+/,'');const key='/c/'+k+'?h='+(CMETA[k]||'');let c=null;try{c=await caches.open('hpa-content')}catch(e){}
+  if(c){const r=await c.match(key);if(r)return r.text()}
+  if(!window.PSync)await loadSync();const t=await PSync.content(k);if(c)try{await c.put(key,new Response(t))}catch(e){}return t};
+const getJSON=async u=>{if(GATED&&CPATH.test(u))return JSON.parse(await cget(u));const r=await fetch(u,{cache:'no-cache'});if(!r.ok)throw new Error(u+' '+r.status);return r.json()};
 const loadLib=async(force)=>{if(force||!lib){lib=await getJSON('../issues/index.json');
   let seen=store.get(K.seen,null);
   if(!seen){seen=lib.slice(1).map(x=>x.id);store.set(K.seen,seen)} // first visit: only the newest issue counts as new
 }return lib};
 let extras=null;
 const loadExtras=async()=>{if(!extras){try{extras=await getJSON('../issues/extras.json')}catch(e){extras={thoughts:[],prasangs:[]}}}return extras};
-const plain=x=>String(x||'').replace(/\{\{pg:\d+\}\}/g,'');
+const plain=x=>String(x||'').replace(/\{\{pg:\d+\}\}/g,'').replace(/\[\?(.+?)\?\]/g,'$1');
 const swamiOf=a=>{const l=(a.subs||[]).find(x=>/આશિષ/.test(x));return l?l.replace(/^\s*આશિષ\s*:\s*/,''):(a.subs||[]).slice(-1)[0]||''};
 const articleOf=(is,b)=>is.articles.find(a=>a.id===String(b).split('-')[0]);
 const todayIndex=n=>{const d=new Date();return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5)%n};
@@ -47,10 +55,12 @@ const pct=id=>{const p=store.get(K.pos,{})[id];return p&&p.pc||0};
 /* library shows 100% for an issue read to the end once, even while re-reading */
 const libPct=id=>{const p=store.get(K.pos,{})[id];return p?(p.done||p.pc>=97?100:p.pc||0):0};
 const isSV=x=>/^sv-\d{2}$/.test(typeof x==='string'?x:x&&x.id);
-const loadIssue=async id=>cache[id]||(cache[id]=await getJSON((isSV(id)?'sv/':'../issues/')+encodeURIComponent(id)+'.json'));
+const isBK=x=>/^bk-/.test(typeof x==='string'?x:x&&x.id);const BKN={},BKBY={};
+const packOf=id=>{let m=id.match(/^bk-pp-(\d\d)-\d{3}$/);if(m)return 'pk-pp-'+m[1];if(/^bk-gs-\d\d$/.test(id))return 'pk-gs';m=id.match(/^bk-pv-(.+)-\d\d$/);return m?'pk-pv-'+m[1]:null};const PK={};
+const loadIssue=async id=>cache[id]||(cache[id]=await (packOf(id)?(PK[packOf(id)]||(PK[packOf(id)]=getJSON('books/'+packOf(id)+'.json'))).then(k=>{const d=k[id];if(!d)throw new Error('missing '+id);return d}):getJSON((isSV(id)?'sv/':isBK(id)?'books/':'../issues/')+encodeURIComponent(id)+'.json')).then(d=>{if(isBK(id)){BKN[id]=d.name;if(d.by)BKBY[id]=d.by}return d}));
 /* ---------- Swamini Vato ---------- */
 let svIdx=null;const loadSV=async()=>svIdx||(svIdx=await getJSON('sv/index.json'));
-const svNum=x=>+String(typeof x==='string'?x:x.id).slice(3);
+const svNum=x=>+String(typeof x==='string'?x:x.id).slice(3);const isND=x=>isSV(x)&&svNum(x)>=90;
 const vatOf=(is,b)=>{if(!is||!isSV(is))return null;const [aid,i]=String(b).split('-');const a=is.articles.find(x=>x.id===aid);if(!a)return null;for(let k=+i;k>=0;k--){if(a.blocks[k]&&a.blocks[k].n)return a.blocks[k].n}return null};
 let cur=null; // current issue object when reading
 
@@ -74,10 +84,84 @@ const saveBackup=async()=>{const blob=new Blob([JSON.stringify(snapshot())],{typ
   const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);say('Backup saved to Downloads')};
 const restoreBackup=f=>{const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.app!=='patrika'||!Array.isArray(d.hl))throw 0;const before=HL.length;applyData(mergeData(snapshot(),d));say(`Restored · ${HL.length-before} highlights added`);route()}catch(e){say("That file isn't a backup from this app")}};r.readAsText(f)};
 let LIKES=store.get('pv.likes',[]);const saveLikes=()=>store.set('pv.likes',LIKES);
-let faxIdx=null;const loadFax=async()=>faxIdx||(faxIdx=await getJSON('faxes/index.json'));
+let pvIdx=null;const bkReg=d=>{for(const s of d.sections||[])for(const u of s.subs||[]){if(u.book)BKN[u.book]=u.name;for(const it of u.items||[])BKN[it.id]=it.name}for(const b of d.books||[])BKN[b.id]=b.name;return d};
+const loadPV=async()=>pvIdx||(pvIdx=bkReg(await getJSON('paravani/index.json')));
+let grIdx=null;const loadGR=async()=>grIdx||(grIdx=bkReg(await getJSON('granths/index.json')));
+let ppIdx=null;const loadPP=async()=>ppIdx||(ppIdx=bkReg(await getJSON('pardarshi/index.json')));
+const isGS=x=>/^bk-(gs|pv-[a-z0-9-]+)-\d\d$/.test(typeof x==='string'?x:x&&x.id);
+const isPP=x=>/^bk-(pp-\d\d-\d{3}|gs-\d\d|pv-[a-z0-9-]+-\d\d)$/.test(typeof x==='string'?x:x&&x.id);
+const crumbs=l=>l.length?`<nav class="crumbs" aria-label="You are here">${l.map(([t,h])=>h?`<a href="#${esc(h)}">${esc(t)}</a>`:`<span>${esc(t)}</span>`).join('<i aria-hidden="true">›</i>')}</nav>`:'';
+const crumbFor=is=>{const id=is.id;const H=['Home','library'];
+  if(isND(id))return [H];if(isSV(id))return [H,['Swamini Vato','sv']];
+  if(/^bk-pp-/.test(id)){const f=ppIdx&&ppIdx.folders&&ppIdx.folders.find(f=>f.items.some(x=>x.id===id));return [H,['Pardarshi Paravani','pardarshi'],...(f?[[f.name,'pardarshi-'+f.id.slice(3)]]:[])]}
+  if(isGS(id)&&pvIdx){for(const x of pvIdx.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id))return [H,['Paravani PDFs','paravani'],[x.name,''],...(u.items.length>1?[[u.name,'pvs-'+x.id+'-'+u.id]]:[])]}
+  if(/^bk-g-/.test(id))return [H,['Granths','granths']];if(isBK(id))return [H,['Paravani PDFs','paravani']];return [H,['Patrika','patrika']]};
+const ppFolderView=async fid=>{cur=null;const d=await loadPP();const f=d.folders.find(x=>x.id===fid);if(!f){location.hash='pardarshi';return}
+  app.innerHTML=bar(f.name)+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],['Pardarshi Paravani','pardarshi']])}<h1>${esc(f.name)}</h1>${f.sub?`<p>${esc(f.sub)}</p>`:''}</div>
+  <div class="issues">${f.items.map(b=>`<a class="row" href="#issue-${esc(b.id)}"><span style="flex:1"><b class="gu">${esc(b.title)}</b><small>${esc(b.sub)}${likeOf(b.id,1)?' · ♥':''}</small>${libPct(b.id)?`<span class="mini"><i style="width:${libPct(b.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join('')}</div><div class="foot"></div></div>`;
+  document.title=f.name+' · HP Aachaman'};
+const ppLikeHTML=id=>{const L=likeOf(id,1);return `<button class="vb${L?' on':''}" data-pplike="1" aria-pressed="${!!L}">${L?'♥ Liked':'♡ Like'}</button><button class="vb" data-pptag="1">Tags${L&&L.tags.length?' ('+L.tags.length+')':''}</button>`};
+const FAVMAX=10;let FAVS=store.get('pv.favs',[]);const saveFavs=()=>store.set('pv.favs',FAVS);
+const favOf=(iid,aid)=>FAVS.find(f=>f.issue===iid&&f.a===aid);
+const favHref=f=>'#issue-'+f.issue+(isPP(f.issue)?'':'--'+f.a);
+const canFav=x=>{const i=typeof x==='string'?x:x&&x.id;return !!i&&!isSV(i)&&!/^bk-g-/.test(i)};
+const favBtn=aid=>{if(!canFav(cur))return '';const on=cur&&favOf(cur.id,aid);return `<button class="vb fav${on?' on':''}" data-fav="${esc(aid)}" aria-pressed="${!!on}">${on?'★ Favourite':'☆ Favourite'}</button>`};
+const favRedraw=()=>app.querySelectorAll('[data-fav]').forEach(b=>{const on=cur&&favOf(cur.id,b.dataset.fav);b.classList.toggle('on',!!on);b.setAttribute('aria-pressed',!!on);b.textContent=on?'★ Favourite':'☆ Favourite'});
+const favItem=aid=>{const a=cur.articles.find(x=>x.id===aid);return {issue:cur.id,a:aid,t:a?a.title:'',s:issueName(cur)+(isPP(cur)&&a&&a.subs&&a.subs[0]?' · '+a.subs[0].replace(/^(Pravachan|Gosthi) \d+ · /,''):''),ts:Date.now()}};
+const favToggle=aid=>{const F=favOf(cur.id,aid);if(F){FAVS=FAVS.filter(x=>x!==F);saveFavs();favRedraw();say('Removed from Favourites');return}
+  const it=favItem(aid);if(FAVS.length<FAVMAX){FAVS.unshift(it);saveFavs();favRedraw();say('★ Added to Favourites · '+FAVS.length+' of '+FAVMAX);return}
+  openSheet(`<h3>Favourites are full</h3><p class="hint">You can keep ${FAVMAX} favourites. Remove one to add “${esc(it.t)}”.</p><div class="favfull">${FAVS.map((f,k)=>`<div class="frow"><span style="flex:1"><b class="gu">${esc(f.t)}</b><small>${esc(f.s)}</small></span><button class="vb" data-frm="${k}">Remove</button></div>`).join('')}</div><div class="btns"><button data-x="skip">Cancel</button></div>`);
+  panel.onclick=ev=>{const r=ev.target.closest('[data-frm]');if(r){FAVS.splice(+r.dataset.frm,1);FAVS.unshift(it);saveFavs();closeSheet();panel.onclick=null;favRedraw();say('★ Added to Favourites');return}if(ev.target.closest('[data-x]')){closeSheet();panel.onclick=null}}};
+const favView=async()=>{cur=null;
+  app.innerHTML=bar('Favourites')+`<div class="wrap"><div class="ihead"><h1>Favourites</h1><p>${FAVS.length} of ${FAVMAX}</p></div>
+  ${FAVS.length?`<div class="issues">${FAVS.map((f,k)=>`<div class="row frow2"><a href="${esc(favHref(f))}" style="flex:1;text-decoration:none;color:inherit"><b class="gu">${esc(f.t)}</b><small>${esc(f.s)}</small></a><button class="vb" data-funfav="${k}" aria-label="Remove from Favourites">★</button></div>`).join('')}</div>`:'<p class="empty">No favourites yet. Open a Patrika article or a Paravani pravachan and tap ☆ Favourite.</p>'}<div class="foot"></div></div>`;
+  app.querySelectorAll('[data-funfav]').forEach(b=>b.onclick=()=>{FAVS.splice(+b.dataset.funfav,1);saveFavs();say('Removed from Favourites');favView()});
+  document.title='Favourites · HP Aachaman'};
+const ppRedraw=()=>{const e=$('pplk');if(e&&cur)e.innerHTML=ppLikeHTML(cur.id)};
+const ppToggle=()=>{const id=cur.id;const L=likeOf(id,1);
+  if(L){LIKES=LIKES.filter(x=>x!==L);say('Removed from liked pravachans')}
+  else{const a=cur.articles[0];LIKES.push({id:'lk'+Date.now().toString(36),issue:id,n:1,b:'a1-0',t:a.title+'\n'+(a.subs||[]).join(' · '),tags:[],ts:Date.now()});say('♥ Liked · find it in My highlights')}
+  saveLikes();ppRedraw()};
+const pardarshiView=async()=>{cur=null;const d0=await loadPP();const d={...d0,books:d0.folders||d0.books};
+  app.innerHTML=bar('Pardarshi Paravani')+`<div class="wrap"><div class="ihead"><h1>Pardarshi Paravani</h1><p>${esc(d.tile||(d.books.length+' books'))}</p></div>
+  <div class="issues">${d.books.length?d.books.map(b=>`<a class="row" href="#${b.items?'pardarshi-'+esc(b.id.slice(3)):'issue-'+esc(b.id)}"><span class="cover ppc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b>${b.sub?`<small>${esc(b.sub)}</small>`:''}${libPct(b.id)?`<span class="mini"><i style="width:${libPct(b.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):'<p class="empty">Coming soon.</p>'}</div><div class="foot"></div></div>`;
+  document.title='Pardarshi Paravani · HP Aachaman'};
+const pvBooks=d=>d.sections.flatMap(s=>s.subs.flatMap(u=>u.book?[{id:u.book}]:(u.items||[]).map(it=>({id:it.id}))));
+const granthsView=async()=>{cur=null;const d=await loadGR();
+  app.innerHTML=bar('Granths')+`<div class="wrap"><div class="ihead"><h1>Granths</h1><p>${d.books.length} granths</p></div>
+  <div class="issues">${d.books.length?d.books.map(b=>`<a class="row" href="#issue-${esc(b.id)}"><span class="cover grc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b>${b.sub?`<small>${esc(b.sub)}</small>`:''}${libPct(b.id)?`<span class="mini"><i style="width:${libPct(b.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):'<p class="empty">Granths will appear here once you add them.</p>'}</div><div class="foot"></div></div>`;
+  document.title='Granths · HP Aachaman'};
+const pvCount=d=>d.sections.reduce((t,s)=>t+s.subs.reduce((u,b)=>u+(b.book?b.n||0:(b.pdfs||[]).length),0),0);
+const paravaniView=async()=>{cur=null;const d=await loadPV();
+  app.innerHTML=bar('Paravani PDFs')+`<div class="wrap"><div class="ihead"><h1>Paravani PDFs</h1><p>${d.sections.length} sections · ${pvCount(d)} pravachans</p></div>
+  ${d.sections.map(x=>`<div class="yr">${esc(x.name)}</div><div class="issues">${x.subs.length?x.subs.map(b=>`<a class="row" href="${b.items&&b.items.length===1?'#issue-'+esc(b.items[0].id):b.book?'#issue-'+esc(b.book):'#pvs-'+esc(x.id)+'-'+esc(b.id)}"><span class="cover pvc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b><small>${b.items?(b.sub?esc(b.sub)+' · ':'')+b.items.length+(b.items.length===1?' pravachan':' pravachans'):b.book?(b.sub?esc(b.sub)+' · ':'')+(b.n||0)+' pravachans':(b.pdfs||[]).length+' PDFs'}</small>${b.book&&libPct(b.book)?`<span class="mini"><i style="width:${libPct(b.book)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):'<p class="empty">Sub-sections coming soon.</p>'}</div>`).join('')}<div class="foot"></div></div>`;
+  document.title='Paravani PDFs · HP Aachaman'};
+const pvDocView=async key=>{cur=null;const [k,id]=key.split('--');const d=await loadPV();let x,b;for(const s of d.sections)for(const u of s.subs)if(s.id+'-'+u.id===k){x=s;b=u}
+  const L=b?b.pdfs||[]:[],i=L.findIndex(p=>p.id===id),p=L[i];if(!p){app.innerHTML=bar('Paravani')+'<div class="wrap"><p class="empty">Not found.</p></div>';return}
+  const doc=await getJSON('paravani/'+p.text);const prev=L[i-1],next=L[i+1];
+  const para=t=>esc(t).replace(/\[\?(.+?)\?\]/g,'<mark class="unsure" title="Please check this word">$1</mark>');
+  app.innerHTML=bar(p.title,{sub:b.name+' · '+(i+1)+' of '+L.length})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],['Paravani PDFs','paravani'],[x.name,''],[b.name,'pvs-'+k]])}<h1>${esc(p.title)}</h1><p>${esc(x.name)} · ${esc(b.name)}${p.date?' · '+esc(p.date):''}</p></div>
+  ${p.doubt?`<p class="hint">${p.doubt} word${p.doubt>1?'s':''} marked <mark class="unsure">like this</mark> may be wrongly converted from the old font. Please check.</p>`:''}
+  <div class="txt">${doc.paras.map(t=>`<p>${para(t)}</p>`).join('')}</div>
+  <div class="vnav"><button class="ib${prev?'':' edge'}" data-pvgo="${prev?esc(k+'--'+prev.id):''}" aria-label="Previous">←</button><a class="vmid" href="#pvs-${esc(k)}">${esc(b.name)}</a><button class="ib${next?'':' edge'}" data-pvgo="${next?esc(k+'--'+next.id):''}" aria-label="Next">→</button></div><div class="foot"></div></div>`;
+  app.querySelectorAll('[data-pvgo]').forEach(e=>e.onclick=()=>{if(e.dataset.pvgo)location.replace('#pvd-'+e.dataset.pvgo)});
+  document.title=p.title+' · HP Aachaman'};
+const pvSubView=async k=>{cur=null;const d=await loadPV();let x,b;for(const s of d.sections)for(const u of s.subs)if(s.id+'-'+u.id===k){x=s;b=u}
+  if(!b){app.innerHTML=bar('Paravani PDFs')+'<div class="wrap"><p class="empty">Not found.</p></div>';return}const L=b.pdfs||[];
+  if(b.items){app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],['Paravani PDFs','paravani'],[x.name,'']])}<h1>${esc(b.name)}</h1><p>${esc(x.name)}${b.sub?' · '+esc(b.sub):''}</p></div>
+  <div class="issues">${b.items.map(it=>`<a class="row" href="#issue-${esc(it.id)}"><span style="flex:1"><b>${esc(it.title)}</b><small>${esc(it.sub)}${likeOf(it.id,1)?' · ♥':''}${FAVS.some(f=>f.issue===it.id)?' · ★':''}</small>${libPct(it.id)?`<span class="mini"><i style="width:${libPct(it.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join('')}</div><div class="foot"></div></div>`;document.title=b.name+' · HP Aachaman';return}
+  app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],['Paravani PDFs','paravani'],[x.name,'']])}<h1>${esc(b.name)}</h1><p>${esc(x.name)} · ${L.length} PDFs</p></div>
+  <div class="issues">${L.length?L.map((p,i)=>`${p.text?`<a class="row" href="#pvd-${esc(k)}--${esc(p.id)}">`:`<a class="row" href="${esc('paravani/'+p.file)}" target="_blank" rel="noopener">`}<span class="pnum">${i+1}</span><span style="flex:1"><b>${esc(p.title||p.file)}</b>${p.date?`<small>${esc(p.date)}</small>`:''}</span><span aria-hidden="true">${p.text?'→':'PDF'}</span></a>`).join(''):'<p class="empty">No PDFs here yet.</p>'}</div><div class="foot"></div></div>`;
+  document.title=b.name+' · HP Aachaman'};
+let faxIdx=null;const loadFax=async()=>{if(faxIdx)return faxIdx;const d=await getJSON('faxes/index.json');
+  const cn={};for(const f of d.faxes){f.no=cn[f.cat]=(cn[f.cat]||0)+1;f.dt=faxDate(f.date);f.imgs=(f.imgs||[]).map(p=>(GATED?'gc:':'')+'faxes/'+p);f.img=f.imgs[0]||'';f.title='Fax '+f.no}if(d.cover)d.cover=(GATED?'gc:':'')+'faxes/'+d.cover;return faxIdx=d};
+const faxDate=t=>{const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],p=(t||'').split('.').map(x=>x.trim());
+  if(p.length===3)return `${+p[0]} ${M[+p[1]-1]||p[1]} ${p[2]}`;if(p.length===2)return p[1].length===4?`${M[+p[0]-1]||p[0]} ${p[1]}`:`${+p[0]} ${M[+p[1]-1]||p[1]}`;return t||''};
+const faxText=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').split(/\n{2,}/).map(p=>`<p>${p.replace(/\n/g,'<br>')}</p>`).join('');
 const faxLike=fid=>LIKES.find(x=>x.fax===fid);
 const catName=c=>(faxIdx&&faxIdx.cats.find(x=>x.id===c)||{name:c}).name;
-const faxLabel=f=>[catName(f.cat),f.date].filter(Boolean).join(' · ');
+const faxLabel=f=>[catName(f.cat),f.dt,f.place].filter(Boolean).join(' · ');
+const faxCap=f=>`<p class="fxcap">Fax No. ${f.no}${f.dt?' · '+esc(f.dt):''}${f.place?' · '+esc(f.place):''}</p>`;
 const likeOf=(issue,n)=>LIKES.find(x=>x.issue===issue&&x.n===n);
 const allTags=()=>{const c={};for(const h of [...HL,...LIKES])for(const t of h.tags||[])c[t]=(c[t]||0)+1;for(const t of store.get(K.tags,[]))c[t]=c[t]||0;return Object.keys(c).sort((a,b)=>c[b]-c[a]||a.localeCompare(b,'gu'))};
 
@@ -92,12 +176,13 @@ const paintHL=()=>{if(!cur)return;for(const h of HL){if(h.issue!==cur.id)continu
 
 /* ---------- English labels ---------- */
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
-const issueName=x=>{if(isSV(x))return 'Prakaran '+svNum(x);const m=typeof x==='string'?x.match(/^(\d{4})-(\d{2})$/):null;const y=m?+m[1]:x.year,mo=m?+m[2]:x.month;return MONTHS[mo-1]+' '+y};
+const issueName=x=>{if(isND(x))return 'Nididhyaas Vaato';if(isSV(x))return 'Prakaran '+svNum(x);if(isBK(x)){const i=typeof x==='string'?x:x.id;return BKN[i]||(typeof x==='object'&&x.name)||'Book'}const m=typeof x==='string'?x.match(/^(\d{4})-(\d{2})$/):null;const y=m?+m[1]:x.year,mo=m?+m[2]:x.month;return MONTHS[mo-1]+' '+y};
 const latin=s=>String(s||'').replace(/[૦-૯]/g,d=>'૦૧૨૩૪૫૬૭૮૯'.indexOf(d));
 const volText=v=>latin(v).replace('વર્ષ','Year').replace('અંક','Issue');
 const SW_EN=[[/હરિપ્રસાદ/,'P. P. Hariprasad Swami Maharaj'],[/પ્રબોધ/,'P. P. Prabodh Swami Maharaj'],[/આનંદસાગર/,'Sadhu Anandsagardas']];
 /* English attribution for quotes: only for the two Swamijis */
-const guBy=a=>{if(cur&&isSV(cur)&&a&&/પ્રકરણ/.test(a.title))return 'શ્રી ગુણાતીતાનંદ સ્વામી';const s=swamiOf(a);return /હરિપ્રસાદ/.test(s)?'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ':/પ્રબોધ/.test(s)?'પ. પૂ. પ્રબોધ સ્વામી મહારાજ':''};
+const guDig=n=>String(n).replace(/\d/g,d=>'૦૧૨૩૪૫૬૭૮૯'[d]);
+const guBy=(a,bid)=>{if(cur&&isBK(cur)){const is=typeof cur==='object'?cur:cache[cur];if(is&&is.byRule==='samarth'){const blk=bid&&a?a.blocks[+String(bid).split('-').pop()]:null;const t=blk?plain(blk.x):'';return /પ્રબોધ/.test(t)&&/(કહ્યું|કહે|બોલ્યા|કહેતા|કહેલું|જણાવ્યું|બોલે)/.test(t)?'પ. પૂ. પ્રબોધ સ્વામી મહારાજ':'સમર્થની સાધુતા'+(blk&&blk.p?' · પાન '+guDig(blk.p):'')}if(BKBY[cur.id||cur])return BKBY[cur.id||cur]}if(cur&&isSV(cur)&&a&&/પ્રકરણ/.test(a.title))return 'શ્રી ગુણાતીતાનંદ સ્વામી';const s=swamiOf(a);return /હરિપ્રસાદ/.test(s)?'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ':/પ્રબોધ/.test(s)?'પ. પૂ. પ્રબોધ સ્વામી મહારાજ':''};
 const enBy=a=>{const s=swamiOf(a);for(const[r,n]of SW_EN.slice(0,2))if(r.test(s))return n;return''};
 const shortSwami=a=>{const s=swamiOf(a);for(const[r,n]of SW_EN)if(r.test(s))return n;const w=s.split(/\s+/).find(x=>/સ્વામીજી/.test(x));return w||s};
 const GMON={'જાન્યુઆરી':1,'ફેબ્રુઆરી':2,'માર્ચ':3,'એપ્રિલ':4,'મે':5,'જૂન':6,'જુલાઈ':7,'ઓગસ્ટ':8,'સપ્ટેમ્બર':9,'ઓક્ટોબર':10,'નવેમ્બર':11,'ડિસેમ્બર':12};
@@ -111,9 +196,22 @@ const shortDate=(a,is)=>{const l=a&&(a.subs||[]).find(x=>/^\s*તા\./.test(x))
   const bits=rest.split(/,\s*/).map(x=>x.trim()).filter(Boolean);const out=[date];
   for(const b of bits){if(TIMES[b]){continue}if(/^\S+\s+(સવારે|રાત્રે|સાંજે)$/.test(b))continue;out.push(b);break}
   return out.filter(Boolean).join(' · ')};
-const spokenOf=(a,is,b)=>{if(is&&isSV(is)){const v=b?vatOf(is,b):null;return 'સ્વામીની વાતો · પ્રકરણ '+svNum(is)+(v?' · વાત '+v:'')}const l=a&&(a.subs||[]).find(x=>/^\s*તા\./.test(x));return l?l.trim():(is?issueName(is):'')};
+const spokenOf=(a,is,b)=>{if(is&&isSV(is)){const v=b?vatOf(is,b):null;return (isND(is)?'નિદિધ્યાસ વાતો':'સ્વામીની વાતો · પ્રકરણ '+svNum(is))+(v?' · વાત '+v:'')}const l=a&&(a.subs||[]).find(x=>/^\s*તા\./.test(x));return l?l.trim():(is?issueName(is):'')};
 
 /* ---------- icons ---------- */
+const TI={
+ favs:'<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+ patrika:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+ sv:'<path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13"/>',
+ nd:'<path d="M12 20c-4-2-7-5-7-9 2 0 4 1 5 3 0-4 1-7 2-9 1 2 2 5 2 9 1-2 3-3 5-3 0 4-3 7-7 9z"/>',
+ faxes:'<path d="M6 3h9l3 3v15H6z"/><path d="M15 3v3h3M9 11h6M9 15h6"/>',
+ paravani:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
+ pardarshi:'<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4.5" height="6" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="6" rx="1.5"/>',
+ granths:'<path d="M5 4h4v16H5zM10 4h4v16h-4z"/><path d="M15.5 5l3.6-1 3 15.5-3.6 1z"/>',
+ home:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
+ search:'<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
+ hl:'<path d="M4 20h5l10-10-5-5L4 15z"/>'};
+const tsvg=(k,w=26)=>`<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TI[k]}</svg>`;
 const I={
  back:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
  list:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>',
@@ -151,21 +249,27 @@ const libraryView=async(mode)=>{
     todNow={t:t.t,title:a.title,name:spokenOf(a,is),by:guBy(a)}}catch(e){}}
   let main='';
   if(fresh.length){const f=fresh[0];const other=lastIssue&&lastIssue.id!==f.id&&pct(lastIssue.id)?lastIssue:null;
-    main=`<div class="resume newbar"><a href="#issue-${esc(f.id)}" class="rmain"><span style="flex:1"><small>New issue is here</small><b>${esc(issueName(f))}</b></span><span aria-hidden="true">→</span></a>${other?`<a class="rsub" href="#issue-${esc(other.id)}">Or continue ${esc(issueName(other))} · ${pct(other.id)}% read →</a>`:''}</div>`}
-  else if(lastIssue)main=`<div class="resume"><a href="#issue-${esc(lastIssue.id)}" class="rmain"><span style="flex:1"><small>Continue reading · ${pct(lastIssue.id)}% read</small><b>${esc(issueName(lastIssue))}</b></span><span aria-hidden="true">→</span></a></div>`;
+    main=`<div class="resume newbar"><a href="#issue-${esc(f.id)}" class="rmain"><span style="flex:1"><small>New issue is here</small><b>${esc(issueName(f))}</b></span><span aria-hidden="true">→</span></a>${other&&!store.get('pv.lastany',null)?`<a class="rsub" href="#issue-${esc(other.id)}">Or continue ${esc(issueName(other))} · ${pct(other.id)}% read →</a>`:''}</div>`}
+  const LA=store.get('pv.lastany',null);
+  if(LA){const tl=String(LA.t||'').split('\n');const pc=LA.id?pct(LA.id):0;
+    main+=`<div class="resume"><a href="#${esc(LA.h)}" class="rmain"><span style="flex:1"><small>Continue · ${esc(SECN[LA.sec]||'')}${pc?' · '+pc+'% read':''}</small><b${LA.sec==='pardarshi'?' class="gu"':''}>${esc(tl[0])}</b>${tl[1]?`<small>${esc(tl[1])}</small>`:''}</span><span aria-hidden="true">→</span></a></div>`}
   if(mode==='patrika'){
     app.innerHTML=bar('Patrika')+`<div class="wrap"><div class="ihead"><h1>Patrika</h1><p>Monthly issues, newest first.</p></div>${offlineNote()}${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.</div></div>`;
     document.title='Patrika · HP Aachaman';return}
-  const newest=l[0];let svx=null,fx=null;try{svx=await loadSV()}catch(e){}try{fx=await loadFax()}catch(e){}
-  const secs=`<div class="secs"><a class="sec" href="#patrika"><span class="cover" aria-hidden="true"></span><span style="flex:1"><b>Patrika</b><small>Monthly issues${newest?' · latest '+esc(issueName(newest)):''}</small>${fresh.length?'<span class="new">New</span>':''}</span><span class="arr" aria-hidden="true">→</span></a>
-    ${svx?`<a class="sec" href="#sv"><span class="cover svc" aria-hidden="true"></span><span style="flex:1"><b>Swamini Vato</b><small class="gu">સ્વામીની વાતો</small><small>${svx.prakarans.length} Prakarans</small></span><span class="arr" aria-hidden="true">→</span></a>`:''}
-    ${fx?`<a class="sec" href="#faxes"><span class="cover fxc" aria-hidden="true"></span><span style="flex:1"><b>Faxes</b><small>From Swamishree · ${fx.faxes.length} ${fx.faxes.length===1?'fax':'faxes'}</small><small>${fx.cats.map(c=>esc(c.name)).join(' · ')}</small></span><span class="arr" aria-hidden="true">→</span></a>`:''}</div>`;
+  const newest=l[0];let svx=null,fx=null,pvx=null,grx=null;try{pvx=await loadPV()}catch(e){}try{grx=await loadGR()}catch(e){}let ppx=null;try{ppx=await loadPP()}catch(e){}try{svx=await loadSV()}catch(e){}try{fx=await loadFax()}catch(e){}
+  const secs=`<div class="secs two"><a class="sec" href="#favs"><span class="cover ti fvc" aria-hidden="true">${tsvg('favs')}</span><span style="flex:1"><b>Favourites</b></span><span class="arr" aria-hidden="true">→</span></a><a class="sec" data-sec="patrika" href="#patrika"><span class="cover ti" aria-hidden="true">${tsvg('patrika')}</span><span style="flex:1"><b>Patrika</b><small>Monthly issues${newest?' · latest '+esc(issueName(newest)):''}</small>${fresh.length?'<span class="new">New</span>':''}</span><span class="arr" aria-hidden="true">→</span></a>
+    ${svx?`<a class="sec" data-sec="sv" href="#sv"><span class="cover ti svc" aria-hidden="true">${tsvg('sv')}</span><span style="flex:1"><b>Swamini Vato</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
+    ${svx&&svx.nd?`<a class="sec" href="#issue-sv-90"><span class="cover ti ndc" aria-hidden="true">${tsvg('nd')}</span><span style="flex:1"><b>Nididhyaas Vaato</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
+    ${fx?`<a class="sec" data-sec="faxes" href="#faxes"><span class="cover ti fxc" aria-hidden="true">${tsvg('faxes')}</span><span style="flex:1"><b>Faxes</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
+    ${pvx?`<a class="sec" data-sec="paravani" href="#paravani"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>Paravani PDFs</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
+    ${ppx?`<a class="sec" data-sec="pardarshi" href="#pardarshi"><span class="cover ti ppc" aria-hidden="true">${tsvg('pardarshi')}</span><span style="flex:1"><b>Pardarshi Paravani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
+    <a class="sec" data-sec="granths" href="#granths"><span class="cover ti grc" aria-hidden="true">${tsvg('granths')}</span><span style="flex:1"><b>Granths</b></span><span class="arr" aria-hidden="true">→</span></a></div>`;
   const svlast=store.get('pv.svlast',null),svlp=svx&&svlast&&svx.prakarans.find(p=>p.id===svlast);
   const svc=svlp?`<a class="row svcont" href="#issue-${esc(svlp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(svlp.id)}% read</small><b class="en">${esc(svlp.name)}</b></span><span aria-hidden="true">→</span></a>`:'';
   app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><i></i></div></div>
-  <div class="wrap">${offlineNote()}${tod}${secs}${main}${svc}${installCard()}
+  <div class="wrap">${offlineNote()}${tod}${secs}${main}${installCard()}
   <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${(hlGroups().length+LIKES.length)||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>All issues</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
-  <div class="foot"><a href="#sync">Sync across devices</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>':''}</div></div>`;
+  <div class="foot"><a href="#sync">Sync across devices</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#readers">Readers</a> · <a href="#upload">Upload content</a>':''):''}</div></div>`;
   document.title='HP Aachaman';
 };
 
@@ -174,11 +278,11 @@ const svCard=async()=>{let ix;try{ix=await loadSV()}catch(e){return''}const ps=i
   return `<div class="yr">Swamini Vato</div><a class="row svrow" href="#sv"><span class="cover svc" aria-hidden="true"></span><span style="flex:1"><b class="gu">સ્વામીની વાતો</b><small>${ps.length} Prakarans · ${ps.reduce((t,p)=>t+p.vato,0).toLocaleString('en-IN')} vato${done?' · '+done+' read':''}</small></span><span aria-hidden="true">→</span></a>
   ${lp?`<a class="row svcont" href="#issue-${esc(lp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(lp.id)}% read</small><b class="en">${esc(lp.name)}</b></span><span aria-hidden="true">→</span></a>`:''}`};
 const faxesView=async()=>{cur=null;const fx=await loadFax();let cat=ss.get('pv.faxcat','all');
-  app.innerHTML=bar('Faxes')+`<div class="wrap"><div class="ihead"><h1>Faxes</h1><p>Handwritten faxes from Swamishree, kept as written.</p></div>
+  app.innerHTML=bar('Faxes')+`<div class="wrap">${fx.cover?`<img class="fxcover" src="${esc(fx.cover)}" alt="Swamishree writing a fax">`:''}<div class="ihead"><h1>Faxes</h1><p>Faxes from Swamishree, kept as written. Oldest first in each category.</p></div>
     <div class="seg fxseg" role="group" aria-label="Category"><button data-cat="all">All</button>${fx.cats.map(c=>`<button data-cat="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div><div id="fxg" class="fxgrid"></div><div class="foot"></div></div>`;
   const draw=()=>{app.querySelectorAll('[data-cat]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cat===cat));
     const list=fx.faxes.filter(f=>cat==='all'||f.cat===cat);
-    $('fxg').innerHTML=list.length?list.map(f=>`<a class="fxt" href="#fax-${esc(f.id)}"><img src="${esc(f.img)}" alt="${esc(f.title||'Fax')}" loading="lazy"><span><b>${esc(f.title||catName(f.cat))}</b><small>${esc(faxLabel(f))}${faxLike(f.id)?' · ♥':''}</small></span></a>`).join(''):'<p class="empty">No faxes in this category yet.</p>'};
+    $('fxg').innerHTML=list.length?list.map(f=>`<a class="fxt" href="#fax-${esc(f.id)}">${f.img?`<img src="${esc(f.img)}" alt="Fax" loading="lazy">`:`<span class="fxtx">${esc((f.text||'').slice(0,180))}…</span>`}<span><b>Fax ${f.no}${f.dt?' · '+esc(f.dt):''}</b><small>${esc(catName(f.cat))}${faxLike(f.id)?' · ♥':''}</small></span></a>`).join(''):'<p class="empty">No faxes in this category yet.</p>'};
   app.querySelector('.fxseg').onclick=e=>{const b=e.target.closest('[data-cat]');if(!b)return;cat=b.dataset.cat;ss.set('pv.faxcat',cat);draw()};draw();document.title='Faxes · HP Aachaman'};
 const faxView=async fid=>{cur=null;const fx=await loadFax();const cat=ss.get('pv.faxcat','all');const list=fx.faxes.filter(f=>cat==='all'||f.cat===cat);let k=list.findIndex(f=>f.id===fid);
   const f=fx.faxes.find(x=>x.id===fid);if(!f){app.innerHTML=bar('Fax')+'<div class="wrap"><p class="empty">This fax was not found.</p></div>';return}
@@ -187,11 +291,12 @@ const faxView=async fid=>{cur=null;const fx=await loadFax();const cat=ss.get('pv
   app.innerHTML=bar(f.title||'Fax',{sub:faxLabel(f)})+`<div class="wrap fxv"><div class="vtools"><b class="vno">${esc(catName(f.cat))} <small>${list.length>1?(k+1)+' of '+list.length:''}</small></b>
     <button class="vb${L?' on':''}" data-flike="${esc(f.id)}" aria-pressed="${!!L}">${L?'♥ Liked':'♡ Like'}</button><button class="vb" data-ftag="${esc(f.id)}">Tags${L&&L.tags.length?' ('+L.tags.length+')':''}</button></div>
     ${f.sample?'<p class="hint">This is a sample page to show the layout. Your real faxes will replace it.</p>':''}
-    <div class="fximg" id="fximg"><img src="${esc(f.img)}" alt="${esc(f.title||'Fax')}"></div><p class="hint">Pinch or double-tap the fax to zoom.</p>
+    ${f.imgs.length?`<div class="fximg" id="fximg">${f.imgs.map((u,i)=>`<img src="${esc(u)}" alt="Fax page ${i+1}">`).join('')}</div>${faxCap(f)}<p class="hint">${f.imgs.length>1?f.imgs.length+' pages · ':''}Pinch or double-tap the fax to zoom.</p>`:''}
+    ${f.text?`<div class="txt fxtext">${faxText(f.text)}</div>${f.imgs.length?'':faxCap(f)}`:''}
     ${L&&L.tags.length?`<div class="hrow">${L.tags.map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}</div>`:''}
     <div class="vnav"><button class="ib${prev?'':' edge'}" data-fstep="${prev?esc(prev.id):''}" aria-label="Previous fax">←</button><a class="vmid" href="#faxes">All faxes</a><button class="ib${next?'':' edge'}" data-fstep="${next?esc(next.id):''}" aria-label="Next fax">→</button></div></div>`;
   document.title=(f.title||'Fax')+' · HP Aachaman';
-  const box=$('fximg');let z=1;box.ondblclick=()=>{z=z>1?1:2.2;box.classList.toggle('zoom',z>1);box.querySelector('img').style.width=(z*100)+'%'};
+  const box=$('fximg')||app.querySelector('.fxv');let z=1;if($('fximg'))box.ondblclick=()=>{z=z>1?1:2.2;box.querySelectorAll('img').forEach(i=>i.style.width=(z*100)+'%')};
   {let tx=null,ty=0;box.parentNode.addEventListener('touchstart',e=>{if(e.touches.length!==1||z>1){tx=null;return}tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
    box.parentNode.addEventListener('touchend',e=>{if(tx==null)return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;tx=null;if(Math.abs(dx)>70&&Math.abs(dy)<45&&(visualViewport?visualViewport.scale<=1.01:true)){const g=dx<0?next:prev;if(g)location.hash='fax-'+g.id}},{passive:true})}};
 const toggleFaxLike=fid=>{const L=faxLike(fid);if(L){LIKES=LIKES.filter(x=>x!==L);say('Removed from liked faxes')}else{const f=faxIdx.faxes.find(x=>x.id===fid);LIKES.push({id:'lk'+Date.now().toString(36),issue:'fax',fax:fid,b:'',n:0,t:(f&&(f.title||''))+' '+catName(f&&f.cat),tags:[],ts:Date.now()});say('♥ Liked · find it in My highlights')}saveLikes()};
@@ -204,7 +309,7 @@ const svView=async()=>{cur=null;const ix=await loadSV();const ps=ix.prakarans;
   <div class="issues">${ps.map(p=>`<a class="row" href="#issue-${esc(p.id)}"><span class="pnum">${p.n}</span><span style="flex:1"><b class="en">${esc(p.name)}</b><small class="gu">${esc(p.theme)}</small><small>${p.vato} vato</small>${libPct(p.id)?`<span class="mini"><i style="width:${libPct(p.id)}%"></i></span>`:''}</span>${libPct(p.id)?`<small class="pc">${libPct(p.id)>=99?'Read':libPct(p.id)+'%'}</small>`:''}</a>`).join('')}</div><div class="foot"></div></div>`;
   document.title='Swamini Vato · HP Aachaman'};
 const blockHTML=(b,bid)=>{
-  const x=esc(b.x).replace(/\{\{pg:(\d+)\}\}/g,(m,p)=>`<span class="pg" id="pg-${p}"></span>`);
+  const x=esc(b.x).replace(/\{\{pg:(\d+)\}\}/g,(m,p)=>`<span class="pg" id="pg-${p}"></span>`).replace(/\[\?(.+?)\?\]/g,'<mark class="unsure" title="Please check this word">$1</mark>');
   const cls=b.k==='v'?'v':b.k==='b'?'b':b.k==='h'?'h':b.k==='c'?'c':'';
   if(b.n)return `<p class="vat" data-b="${bid}" id="v${b.n}">${x}</p>`;
   return `<p${cls?` class="${cls}"`:''} data-b="${bid}">${x}</p>`;
@@ -217,16 +322,16 @@ const tocHTML=(is,ex,here)=>is.articles.map(a=>{const ps=(ex.prasangs||[]).filte
 const issueView=async(id,opt={})=>{
   hitOnce('i'+id,'iss_'+id);
   const is=await loadIssue(id);const ex=await loadExtras();cur=is;if(!opt.jump){store.set(K.last,id)}markSeen(id);
-  if(isSV(id))store.set('pv.svlast',id);
-  const sv=isSV(id);let l=sv?(await loadSV()).prakarans:await loadLib();if(sv)l=[...l].reverse();const ix=l.findIndex(x=>x.id===id);const newer=ix>0?l[ix-1]:null,older=ix>=0?l[ix+1]:null;
-  const arts=sv?svArts(is):is.articles.map((a,k)=>{const nx=is.articles[k+1];return `<section class="art" id="${esc(a.id)}"><h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}${isSV(is)?'':`<button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this article</button>`}
+  if(isSV(id)&&!isND(id))store.set('pv.svlast',id);
+  if(isGS(id))await loadPV();const sv=isSV(id),pp=isPP(id);let l=sv?(await loadSV()).prakarans:pp?(isGS(id)?(()=>{for(const x of pvIdx.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id))return [...u.items].reverse();return []})():[...(await loadPP()).books].reverse()):await loadLib();if(sv)l=[...l].reverse();const ix=l.findIndex(x=>x.id===id);const newer=ix>0?l[ix-1]:null,older=ix>=0?l[ix+1]:null;
+  const arts=sv?svArts(is):is.articles.map((a,k)=>{const nx=is.articles[k+1];return `<section class="art" id="${esc(a.id)}"><h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}${isSV(is)?'':isPP(is)?`<div class="vtools"><span id="pplk" style="display:contents">${ppLikeHTML(is.id)}</span>${favBtn(a.id)}</div><button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this pravachan</button>`:`${canFav(is)?`<div class="vtools favl">${favBtn(a.id)}</div>`:''}<button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this article</button>`}
     <div class="txt">${a.blocks.map((b,i)=>blockHTML(b,a.id+'-'+i)).join('')}</div>
     ${nx&&!isSV(is)?`<button class="nextart" data-goto="${esc(nx.id)}"><small>Next article</small><b>${esc(nx.title)}</b><span aria-hidden="true">→</span></button>`:''}</section>`}).join('');
   const extra=`<button class="ib" data-do="index" aria-label="Contents">${I.list}</button><button class="ib" data-do="speak" aria-label="Read aloud">${I.speak}</button><button class="ib" data-do="look" aria-label="Text size and theme">Aa</button>`;
-  app.innerHTML=bar(issueName(is),{sub:'',extra,prog:true})+`<div class="wrap"><div class="ihead"><h1 class="en">${esc(issueName(is))}</h1>${is.vol?`<p>${esc(volText(is.vol))}</p>`:''}</div>
-    ${isSV(is)?svHead(is):`<h3 class="cap">Contents</h3><ol class="toc" id="toc">${tocHTML(is,ex,null)}</ol>`}${arts}
-    <div class="end">End of ${esc(sv?'Prakaran '+svNum(is):issueName(is))}</div>
-    <div class="issnav">${older?`<a href="#issue-${esc(older.id)}"><small>${sv?'← Previous':'← Older issue'}</small><b>${esc(issueName(older))}</b></a>`:'<span></span>'}${newer?`<a href="#issue-${esc(newer.id)}" style="text-align:end"><small>${sv?'Next →':'Newer issue →'}</small><b>${esc(issueName(newer))}</b></a>`:'<span></span>'}</div></div>`;
+  app.innerHTML=bar(issueName(is),{sub:'',extra,prog:true})+`<div class="wrap"><div class="ihead">${crumbs(crumbFor(is))}<h1 class="en">${esc(issueName(is))}</h1>${is.vol?`<p>${esc(volText(is.vol))}</p>`:''}</div>
+    ${isSV(is)?svHead(is):isPP(is)?'':`<h3 class="cap">Contents</h3><ol class="toc" id="toc">${tocHTML(is,ex,null)}</ol>`}${arts}
+    <div class="end">End of ${esc(sv&&!isND(is)?'Prakaran '+svNum(is):issueName(is))}</div>
+    <div class="issnav">${older?`<a data-nav="prev" href="#issue-${esc(older.id)}"><small>${sv||pp?'← Previous':'← Older issue'}</small><b>${esc(issueName(older))}</b></a>`:'<span></span>'}${newer?`<a data-nav="next" href="#issue-${esc(newer.id)}" style="text-align:end"><small>${sv||pp?'Next →':'Newer issue →'}</small><b>${esc(issueName(newer))}</b></a>`:'<span></span>'}</div></div>`;
   document.title=issueName(is)+' · HP Aachaman';
   paintHL();
 };
@@ -246,7 +351,7 @@ const showVat=(n,top=true)=>{if(!cur||!isSV(cur))return;const k=svN.indexOf(n);i
   if(top){const sec=app.querySelector(`section.vatc[data-v="${n}"]`);if(sec){const y=sec.getBoundingClientRect().top+scrollY-62;scrollTo(0,k===0?0:Math.max(0,y))}}onScroll()};
 const vatForBlock=b=>{const el=app.querySelector(`[data-b="${CSS.escape(b)}"]`);const s=el&&el.closest('section.vatc');return s?+s.dataset.v:null};
 const stepVat=d=>{if(!cur||!isSV(cur))return;const k=svAt+d;
-  if(k<0){const p=svNum(cur)-1;if(p>=1){location.hash='issue-sv-'+String(p).padStart(2,'0')}else say('This is the first vat');return}
+  if(k<0){const p=svNum(cur)-1;if(p>=1&&!isND(cur)){location.hash='issue-sv-'+String(p).padStart(2,'0')}else say('This is the first vat');return}
   if(k>=svN.length){const p=svNum(cur)+1;if(svIdx&&svIdx.prakarans.some(x=>x.n===p)){location.hash='issue-sv-'+String(p).padStart(2,'0')}else say('This is the last vat');return}
   showVat(svN[k])};
 const toggleLike=n=>{const iss=cur.id;const L=likeOf(iss,n);
@@ -256,11 +361,15 @@ const toggleLike=n=>{const iss=cur.id;const L=likeOf(iss,n);
   saveLikes();redrawLike(n)};
 const redrawLike=n=>{const sec=app.querySelector(`section.vatc[data-v="${n}"] .vtools`);if(sec)sec.innerHTML=`<b class="vno">Vat ${n} <small>of ${svN.length}</small></b>${likeBtns(cur.id,n)}`};
 const tagVat=n=>{let L=likeOf(cur.id,n);if(!L){toggleLike(n);L=likeOf(cur.id,n)}tagSheet([L],()=>redrawLike(n),true)};
-app.addEventListener('click',e=>{const lb=e.target.closest('[data-like]');if(lb&&cur){toggleLike(+lb.dataset.like);return}
+app.addEventListener('click',e=>{{const fb=e.target.closest('[data-fav]');if(fb&&cur){favToggle(fb.dataset.fav);return}}if(e.target.closest('[data-pplike]')&&cur){ppToggle();return}if(e.target.closest('[data-pptag]')&&cur){let L=likeOf(cur.id,1);if(!L){ppToggle();L=likeOf(cur.id,1)}tagSheet([L],ppRedraw,true);return}
+  const lb=e.target.closest('[data-like]');if(lb&&cur){toggleLike(+lb.dataset.like);return}
   const tb=e.target.closest('[data-vtag]');if(tb&&cur){tagVat(+tb.dataset.vtag);return}
   const st=e.target.closest('[data-vstep]');if(st){stepVat(+st.dataset.vstep)}});
 addEventListener('keydown',e=>{if(!cur||!isSV(cur)||sheet.classList.contains('on')||/INPUT|TEXTAREA/.test(document.activeElement&&document.activeElement.tagName))return;
   if(e.key==='ArrowRight'){e.preventDefault();stepVat(1)}if(e.key==='ArrowLeft'){e.preventDefault();stepVat(-1)}});
+{let sx=null,sy=0;app.addEventListener('touchstart',e=>{if(e.touches.length!==1){sx=null;return}sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
+ app.addEventListener('touchend',e=>{if(sx==null||!cur||!isPP(cur))return;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;sx=null;const sl=getSelection();if(sl&&!sl.isCollapsed)return;
+  if(Math.abs(dx)>80&&Math.abs(dy)<45&&(visualViewport?visualViewport.scale<=1.01:true)){const a=app.querySelector(`[data-nav="${dx<0?'next':'prev'}"]`);if(a){say(dx<0?'Next pravachan →':'← Previous pravachan',1200);location.hash=a.getAttribute('href').slice(1)}}},{passive:true})}
 {let tx=null,ty=0;app.addEventListener('touchstart',e=>{if(e.touches.length!==1){tx=null;return}tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
  app.addEventListener('touchend',e=>{if(tx==null||!cur||!isSV(cur))return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;tx=null;
   if(Math.abs(dx)>70&&Math.abs(dy)<45&&getSelection().isCollapsed&&!e.target.closest('.vgrid'))stepVat(dx<0?1:-1)},{passive:true})}
@@ -270,30 +379,89 @@ const restoreReading=id=>{
   return fr.then(()=>new Promise(res=>requestAnimationFrame(()=>{const p=store.get(K.pos,{})[id];const el=p&&app.querySelector(`[data-b="${CSS.escape(p.b)}"]`);if(el){el.scrollIntoView({block:'start'});scrollBy(0,p.d||0)}else scrollTo(0,0);onScroll();res()})));
 };
 
+const GUM=['જાન્યુઆરી','ફેબ્રુઆરી','માર્ચ','એપ્રિલ','મે','જૂન','જુલાઈ','ઓગસ્ટ','સપ્ટેમ્બર','ઓક્ટોબર','નવેમ્બર','ડિસેમ્બર'];
+const ENM=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+const toAsc=t=>String(t||'').replace(/[૦-૯]/g,d=>d.charCodeAt(0)-0xAE6).replace(/ઑ/g,'ઓ');
+const monOf=w=>{w=String(w).toLowerCase().replace(/\.$/,'');let k=ENM.indexOf(w.slice(0,3));if(k>=0&&/^[a-z]+$/.test(w))return k+1;k=GUM.indexOf(w);return k>=0?k+1:0};
+const dateOf=t=>{t=toAsc(t);const y=t.match(/(?:^|\D)(19[3-9]\d|20[0-4]\d)(?!\d)/);if(!y)return null;const r={y:+y[1]};
+  const m=t.match(/(\d{1,2})?\s*([A-Za-z]{3,9}|[઀-૿]{2,9})\.?,?\s*(?:19|20)\d\d/);if(m&&monOf(m[2])){r.m=monOf(m[2]);if(m[1])r.d=+m[1]}return r};
+const qDate=q=>{const t=toAsc(q).trim();let m;
+  if((m=t.match(/^((?:19|20)\d\d)\s*(?:-|–|to)\s*((?:19|20)\d\d)$/)))return {y1:+m[1],y2:+m[2]};
+  if((m=t.match(/^(?:19|20)\d\d$/)))return {y1:+t,y2:+t};
+  if((m=t.match(/^((?:19|20)\d\d)[-/](\d{1,2})$/)))return {y1:+m[1],y2:+m[1],m:+m[2]};
+  if((m=t.match(/^(\d{1,2})?\s*([A-Za-z]{3,9}|[઀-૿]{2,9})\.?,?\s+((?:19|20)\d\d)$/))&&monOf(m[2]))return {y1:+m[3],y2:+m[3],m:monOf(m[2]),d:m[1]?+m[1]:0};
+  return null};
+const SEX={pat:['સુહૃદભાવ','ભક્તિ','2024'],sv:['માહાત્મ્ય','મોક્ષ','અક્ષરધામ'],pv:['સુહૃદભાવ','1984','Dec 1978','Ukai','Chhavani'],gr:['નિષ્ઠા','આજ્ઞા','સુહૃદભાવ']};
 const searchView=async()=>{
   cur=null;
-  app.innerHTML=bar('Search')+`<div class="wrap"><div class="ihead"><h1>Search</h1><p>Find a word or phrase in every issue, or in Swamini Vato.</p></div>
-    <input id="sq" type="search" placeholder="Type a Gujarati word…" autocomplete="off" class="field">
-    <div class="seg" role="group" aria-label="Search in"><button data-scope="pat">Patrika</button><button data-scope="sv">Swamini Vato</button></div>
+  app.innerHTML=bar('Search')+`<div class="wrap"><div class="ihead"><h1>Search</h1></div>
+    <div class="seg" role="group" aria-label="Search in"><button data-scope="pat">Patrika</button><button data-scope="sv">Swamini Vato</button><button data-scope="pv">Paravani</button><button data-scope="gr">Granths</button></div>
+    <input id="sq" type="search" placeholder="A word, a year (1984) or a place (Ukai)" autocomplete="off" class="field">
+    <div class="sfilt" id="sfilt"></div><div id="shint"></div>
     <p class="hint" id="sinfo"></p><div id="sres"></div></div>`;
-  let all=null,t,scope=store.get('pv.sscope','pat');const cache2={};
+  let t,scope=store.get('pv.sscope','pat');const IX={};let F={c:'',y1:'',y2:''};
   const drawScope=()=>app.querySelectorAll('[data-scope]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scope===scope));drawScope();
-  app.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-scope]');if(!b)return;scope=b.dataset.scope;store.set('pv.sscope',scope);all=cache2[scope]||null;drawScope();run()});
-  const load=async()=>{if(all)return all;const l=scope==='sv'?(await loadSV()).prakarans:await loadLib();all=[];if(scope==='sv')$('sinfo').textContent='Loading Swamini Vato (first time takes a moment)…';for(const x of l){try{const is=await loadIssue(x.id);for(const a of is.articles)a.blocks.forEach((b,i)=>all.push({is,a,b:a.id+'-'+i,x:plain(b.x)}))}catch(e){}}cache2[scope]=all;return all};
-  const run=async()=>{const q=$('sq').value.trim();const info=$('sinfo'),res=$('sres');store.set('pv.lastq',q);
+  app.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-scope]');if(!b)return;scope=b.dataset.scope;store.set('pv.sscope',scope);F={c:'',y1:'',y2:''};drawScope();setup()});
+  const collOf=async id=>{if(isSV(id))return issueName(id);if(/^bk-pp-/.test(id)){const d=await loadPP();const f=(d.folders||[]).find(f=>f.items.some(x=>x.id===id));return f?f.name:'Pardarshi Paravani'}
+    if(isBK(id)){const d=await loadPV().catch(()=>null);if(d)for(const x of d.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id)||u.book===id)return u.name;return BKN[id]||''}return ''};
+  const load=async()=>{if(IX[scope])return IX[scope];const l=scope==='sv'?(await loadSV()).prakarans:scope==='pv'?[...pvBooks(await loadPV()),...(await loadPP().catch(()=>({books:[]}))).books]:scope==='gr'?(await loadGR()).books:await loadLib();
+    const docs=[],paras=[];if(scope!=='pat')$('sinfo').textContent='Loading (first time takes a moment)…';
+    for(const x of l){try{const is=await loadIssue(x.id);const coll=scope==='pat'?'':await collOf(is.id);
+      for(const a of is.articles){const one=isPP(is)||isSV(is);const dt=dateOf((a.subs||[]).join(' ')+' '+a.title)||(scope==='pat'?{y:is.year,m:is.month}:dateOf(is.vol||''));
+        const d={is,a,coll,dt,href:'#issue-'+is.id+(one?'':'--'+a.id),title:a.title,ctx:issueName(is)+((a.subs||[]).find(x=>/\d/.test(toAsc(x)))?' · '+(a.subs||[]).find(x=>/\d/.test(toAsc(x))).replace(/^(Pravachan|Gosthi) \d+ · /,''):'')};docs.push(d);
+        a.blocks.forEach((b,k)=>paras.push({d,b:a.id+'-'+k,x:plain(b.x)}))}}catch(e){}}
+    return IX[scope]={docs,paras}};
+  const passF=d=>(!F.c||d.coll===F.c)&&(!F.y1||(d.dt&&d.dt.y>=+F.y1))&&(!F.y2||(d.dt&&d.dt.y<=+F.y2));
+  const setup=async()=>{const sf=$('sfilt');sf.innerHTML='';$('shint').innerHTML='';const {docs}=await load();
+    const colls=[...new Set(docs.map(d=>d.coll).filter(Boolean))];const yrs=[...new Set(docs.map(d=>d.dt&&d.dt.y).filter(Boolean))].sort();
+    const lab={sv:'All prakarans',pv:'All places and folders',gr:'All granths'}[scope];
+    sf.innerHTML=(colls.length>1&&lab?`<select id="fc" aria-label="Place or collection"><option value="">${lab}</option>${colls.map(c=>`<option${F.c===c?' selected':''}>${esc(c)}</option>`).join('')}</select>`:'')+
+      (yrs.length>1?`<select id="fy1" aria-label="From year"><option value="">From year</option>${yrs.map(y=>`<option${+F.y1===y?' selected':''}>${y}</option>`).join('')}</select><select id="fy2" aria-label="To year"><option value="">To year</option>${yrs.map(y=>`<option${+F.y2===y?' selected':''}>${y}</option>`).join('')}</select>`:'');
+    sf.onchange=()=>{F={c:($('fc')||{}).value||'',y1:($('fy1')||{}).value||'',y2:($('fy2')||{}).value||''};run()};run()};
+  const hints=()=>`<div class="exs"><span>Try</span>${SEX[scope].map(x=>`<button data-ex="${esc(x)}">${esc(x)}</button>`).join('')}</div><p class="hint">Type a topic word, a year (1984), a month (Dec 1978) or a place (Ukai). Very common words like સ્વામીજી or મહારાજ appear almost everywhere, so add a second word or pick a place or year.</p>`;
+  searchView.run=()=>run();if(!searchView.ex){searchView.ex=1;app.addEventListener('click',e=>{const b=e.target.closest('[data-ex]');if(!b||!$('sq'))return;$('sq').value=b.dataset.ex;searchView.run()})}
+  const row=d=>`<a class="row hit" href="${esc(d.href)}"><span style="flex:1"><b class="gu">${esc(d.title)}</b><small>${esc(d.ctx)}${d.coll&&!d.ctx.includes(d.coll)?' · '+esc(d.coll):''}</small></span><span aria-hidden="true">→</span></a>`;
+  const run=async()=>{const q=$('sq').value.trim();const info=$('sinfo'),res=$('sres'),sh=$('shint');store.set('pv.lastq',q);
+    const {docs,paras}=await load();if(!$('sq')||$('sq').value.trim()!==q)return;const filt=F.c||F.y1||F.y2;
+    sh.innerHTML=q?'':hints();
+    if(!q){if(!filt){info.textContent='';res.innerHTML='';return}const L=docs.filter(passF);info.textContent=L.length+' found';res.innerHTML=`<div class="tlist">${L.slice(0,300).map(row).join('')}</div>`;return}
     if(q.length<2){info.textContent='Type at least 2 letters.';res.innerHTML='';return}
-    info.textContent='Searching…';const rows=await load();if(!$('sq')||$('sq').value.trim()!==q)return;
-    const ql=q.toLowerCase();const hits=[];let total=0;
-    for(const r of rows){const xl=r.x.toLowerCase();let i=xl.indexOf(ql);if(i<0)continue;let c=0;while(i>=0){c++;i=xl.indexOf(ql,i+ql.length)}total+=c;hits.push(r)}
-    info.textContent=hits.length?`Found ${total} times in ${hits.length} paragraphs`:'Nothing found. Try a shorter word.';
-    res.innerHTML=hits.slice(0,200).map(r=>{const i=r.x.toLowerCase().indexOf(ql);let st=Math.max(0,i-70),en=Math.min(r.x.length,i+q.length+110);if(st>0){const k=r.x.lastIndexOf(' ',st);st=k<0?0:k+1}if(en<r.x.length){const k=r.x.indexOf(' ',en);en=k<0?r.x.length:k}
-      const snip=(st?'…':'')+esc(r.x.slice(st,i))+'<mark class="hl">'+esc(r.x.slice(i,i+q.length))+'</mark>'+esc(r.x.slice(i+q.length,en))+(en<r.x.length?'…':'');
-      return `<a class="row hit" href="#issue-${esc(r.is.id)}--${esc(r.b)}"><span><small>${isSV(r.is)?esc(issueName(r.is))+(vatOf(r.is,r.b)?' · Vat '+vatOf(r.is,r.b):''):esc(issueName(r.is))+' · '+esc(r.a.title)}</small><span class="snip">${snip}</span></span></a>`}).join('')+(hits.length>200?'<p class="empty">Showing the first 200. Add another word to narrow it down.</p>':'');
+    const qd=qDate(q);
+    if(qd){const L=docs.filter(d=>passF(d)&&d.dt&&d.dt.y>=qd.y1&&d.dt.y<=qd.y2&&(!qd.m||d.dt.m===qd.m)&&(!qd.d||d.dt.d===qd.d));
+      info.textContent=L.length?`${L.length} from ${q}`:`Nothing dated ${q} here. Try another section or just the year.`;res.innerHTML=`<div class="tlist">${L.slice(0,300).map(row).join('')}</div>`;return}
+    const ql=q.toLowerCase();const th=docs.filter(d=>passF(d)&&(d.title+' '+d.ctx+' '+d.coll).toLowerCase().includes(ql));
+    const hits=[];let total=0;for(const r of paras){if(!passF(r.d))continue;const xl=r.x.toLowerCase();let i=xl.indexOf(ql);if(i<0)continue;let c=0;while(i>=0){c++;i=xl.indexOf(ql,i+ql.length)}total+=c;hits.push(r)}
+    info.textContent=th.length||hits.length?`${th.length} in titles · ${total} times in the text`:'Nothing found. Try a shorter word, or another section.';
+    const snipOf=r=>{const i=r.x.toLowerCase().indexOf(ql);let st=Math.max(0,i-70),en=Math.min(r.x.length,i+q.length+110);if(st>0){const k=r.x.lastIndexOf(' ',st);st=k<0?0:k+1}if(en<r.x.length){const k=r.x.indexOf(' ',en);en=k<0?r.x.length:k}
+      return (st?'…':'')+esc(r.x.slice(st,i))+'<mark class="hl">'+esc(r.x.slice(i,i+q.length))+'</mark>'+esc(r.x.slice(i+q.length,en))+(en<r.x.length?'…':'')};
+    const txt=hits.slice(0,200).map(r=>`<a class="row hit" href="#issue-${esc(r.d.is.id)}--${esc(r.b)}"><span><small>${isSV(r.d.is)?esc(issueName(r.d.is))+(vatOf(r.d.is,r.b)?' · Vat '+vatOf(r.d.is,r.b):''):esc(r.d.title)+' · '+esc(r.d.ctx)}</small><span class="snip">${snipOf(r)}</span></span></a>`).join('')+(hits.length>200?'<p class="empty">Showing the first 200. Add another word to narrow it down.</p>':'');
+    res.innerHTML=(th.length?`<h3 class="cap">In titles</h3><div class="tlist">${th.slice(0,100).map(row).join('')}</div>`:'')+
+      (hits.length?`<details class="tdet"${th.length?'':' open'}><summary>In the text · ${hits.length} paragraph${hits.length===1?'':'s'}</summary>${hits.length>300?'<p class="hint">This word is very common. Add another word, or pick a place or year above.</p>':''}${txt}</details>`:'');
   };
   $('sq').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(run,250)});
-  const prev=store.get('pv.lastq','');if(prev){$('sq').value=prev;await run()}else setTimeout(()=>{try{$('sq').focus()}catch(e){}},50);
+  const prev=store.get('pv.lastq','');if(prev)$('sq').value=prev;await setup();if(!prev)setTimeout(()=>{try{$('sq').focus()}catch(e){}},50);
   document.title='Search · HP Aachaman';
 };
+const readersView=async()=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';return}
+  app.innerHTML=bar('Readers')+`<div class="wrap"><div class="ihead"><h1>Readers</h1><p>Only these accounts can open the app.</p></div><div id="rl"><p class="hint">Loading…</p></div>
+  <h3 class="cap">Add readers</h3><p class="hint">Paste one or more email addresses, one per line. You can paste name and email columns straight from Excel.</p>
+  <textarea id="radd" rows="5" class="field" style="height:auto;padding:10px;font-size:15px"></textarea><p><button class="ib pri" id="raddb" style="padding:0 18px">Add</button></p><div class="foot"></div></div>`;
+  const draw=async()=>{let L=[];try{L=await PSync.readers()}catch(e){$('rl').innerHTML='<p class="empty">Could not load the list: '+esc(e&&e.code||e)+'</p>';return}L.sort((a,b)=>a.email.localeCompare(b.email));
+    $('rl').innerHTML=`<p class="hint">${L.length} reader${L.length===1?'':'s'}</p><div class="issues">${L.map(r=>`<div class="row"><span style="flex:1"><b>${esc(r.name||r.email)}</b>${r.name?`<small>${esc(r.email)}</small>`:''}</span><button class="vb" data-rrm="${esc(r.email)}">Remove</button></div>`).join('')}</div>`};
+  app.onclick=async e=>{const b=e.target.closest('[data-rrm]');if(b){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to remove';return}await PSync.removeReader(b.dataset.rrm);say('Removed');draw();return}
+    if(e.target.id==='raddb'){const lines=$('radd').value.split(/\n/);let n=0;for(const l of lines){const m=l.match(/[^\s<>,;]+@[^\s<>,;]+\.[a-z]{2,}/i);if(!m)continue;const name=l.replace(m[0],'').replace(/[\t,;<>]+/g,' ').trim();await PSync.addReader(m[0],name);n++}
+      $('radd').value='';say(n?`Added ${n}`:'No email address found');draw()}};
+  window.addEventListener('hashchange',()=>{app.onclick=null},{once:true});draw();document.title='Readers · HP Aachaman'};
+const uploadView=()=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';return}
+  app.innerHTML=bar('Upload content')+`<div class="wrap"><div class="ihead"><h1>Upload content</h1><p>Choose the content files (hpa-content-*.json). Only changed files are uploaded.</p></div>
+  <input type="file" id="upf" accept=".json,application/json" multiple class="field" style="padding:10px"><p class="hint" id="upi"></p><div class="foot"></div></div>`;
+  $('upf').onchange=async()=>{const fs=[...$('upf').files];const info=$('upi');let up=0,skip=0;let meta={};try{meta=await PSync.meta()}catch(e){}
+    for(const f of fs){let obj;try{obj=JSON.parse(await f.text())}catch(e){info.textContent=f.name+' is not a content file';return}const E=Object.entries(obj);let k=0;
+      for(const [path,str] of E){k++;const h=[...new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(str)))].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
+        if(meta[path]===h){skip++;continue}info.textContent=`${f.name}: ${k} of ${E.length} · ${path}`;
+        try{await PSync.putContent(path,str,h)}catch(e){info.textContent='Upload stopped at '+path+': '+(e&&e.code||e);await PSync.setMeta(meta);return}meta[path]=h;up++;if(up%25===0)await PSync.setMeta(meta)}}
+    await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);info.textContent=`Done · ${up} uploaded, ${skip} unchanged.`};
+  document.title='Upload · HP Aachaman'};
 const prasangView=async()=>{
   cur=null;const ex=await loadExtras();const l=await loadLib();
   const groups=l.map(x=>({x,items:ex.prasangs.filter(p=>p.issue===x.id)})).filter(g=>g.items.length);
@@ -323,11 +491,17 @@ const hlView=async()=>{
     $('tf').querySelectorAll('[data-tag]').forEach(a=>a.classList.toggle('on',a.dataset.tag===tag));
     const lb=app.querySelector('[data-liked]');lb&&lb.setAttribute('aria-pressed',likedOnly);
     $('hlist').innerHTML=list.length?list.map(h=>{const is=meta[h.issue];const a=is&&articleOf(is,h.b);if(h.like&&h.fax){const f=faxIdx&&faxIdx.faxes.find(x=>x.id===h.fax);return `<div class="row hcard lcard">
-      ${f?`<a href="#fax-${esc(f.id)}"><img class="fxthumb" src="${esc(f.img)}" alt="Fax"></a>`:''}
+      ${f&&f.img?`<a href="#fax-${esc(f.id)}"><img class="fxthumb" src="${esc(f.img)}" alt="Fax"></a>`:''}
       <small>♥ Liked fax · ${f?esc([f.title,faxLabel(f)].filter(Boolean).join(' · ')):'Fax'}</small>
       <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
       <a href="#fax-${esc(h.fax)}" class="hbtn" style="margin-inline-start:auto">Open →</a>
       <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></div></div>`}
+      if(h.like&&isPP(h.issue))return `<div class="row hcard lcard">
+      <div class="htext">${esc(h.t).split('\n').join('<br>')}</div>
+      <small>♥ Liked pravachan · ${esc(issueName(h.issue))}</small>
+      <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
+      <a href="#issue-${esc(h.issue)}" class="hbtn" style="margin-inline-start:auto">Open →</a>
+      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></div></div>`;
       if(h.like)return `<div class="row hcard lcard">
       <div class="htext">${esc(h.t.length>420?h.t.slice(0,420)+'…':h.t).split('\n').join('<br>')}</div>
       <small>♥ Liked vat · Swamini Vato · ${esc(issueName(h.issue))} · Vat ${h.n}</small>
@@ -349,8 +523,8 @@ const hlView=async()=>{
 };
 /* ---------- optional sign-in sync (Firebase, loaded only when used) ---------- */
 let syncP=null;
-const loadSync=()=>Promise.reject(new Error('preview'))||syncP||(syncP=new Promise((res,rej)=>{if(window.PSync)return res(window.PSync);addEventListener('psync-ready',()=>{window.PSync.init({snapshot,mergeData,applyData,onRemote:()=>{if(!cur)route()}});window.PSync.on(async st=>{try{const e=st.user&&st.user.email;let a=false;if(e&&crypto.subtle){const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(e.toLowerCase())))].map(b=>b.toString(16).padStart(2,'0')).join('');a=h===ADMIN_H}localStorage.setItem('patrika.admin',a?'1':'0')}catch(err){}if(location.hash==='#sync')drawSync()});res(window.PSync)},{once:true});
-  const sc=document.createElement('script');sc.src='sync.js';sc.onerror=()=>{syncP=null;rej(new Error('offline'))};document.head.appendChild(sc)}));
+const loadSync=()=>(GATED?null:Promise.reject(new Error('preview')))||syncP||(syncP=new Promise((res,rej)=>{if(window.PSync)return res(window.PSync);addEventListener('psync-ready',()=>{window.PSync.init({snapshot,mergeData,applyData,onRemote:()=>{if(!cur)route()}});window.PSync.on(async st=>{try{const e=st.user&&st.user.email;let a=false;if(e&&crypto.subtle){const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(e.toLowerCase())))].map(b=>b.toString(16).padStart(2,'0')).join('');a=h===ADMIN_H}localStorage.setItem('patrika.admin',a?'1':'0')}catch(err){}if(location.hash==='#sync')drawSync()});res(window.PSync)},{once:true});
+  const sc=document.createElement('script');sc.src=SYNC_SRC;sc.onerror=()=>{syncP=null;rej(new Error('offline'))};document.head.appendChild(sc)}));
 const whenAgo=t=>{if(!t)return'not yet';const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':new Date(t).toLocaleString()};
 const drawSync=()=>{const box=$('syncbox');if(!box||!window.PSync)return;const st=PSync.state();
   if(st.user){box.innerHTML=`<p class="ok">Signed in as <b>${esc(st.user.email||st.user.name||'')}</b></p>
@@ -400,7 +574,7 @@ const statsView=async()=>{cur=null;app.innerHTML=bar('Stats')+`<div class="wrap"
     ${tbl('App opens per day',rows.slice(0,14).map(r=>[r.id,r.opens||0]))}`};
 const helpView=()=>{
   cur=null;
-  app.innerHTML=bar('Help')+`<div class="wrap help"><div class="ihead"><h1>How to use this app</h1></div>
+  app.innerHTML=bar('Help')+`<div class="wrap help"><div class="ihead"><h1>How to use this app</h1></div><p><a class="ib pri" href="#tour" style="display:inline-flex;padding:0 16px;text-decoration:none">Show the 3-step tour</a></p>
   <h3>Add it to your home screen</h3><p><b>iPhone:</b> open the link in Safari, tap Share ${I.ios}, then <b>Add to Home Screen</b>.<br><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.<br>After that it opens like an app and works without internet.</p>
   <h3>Reading</h3><p>Each issue reads top to bottom in one column. The app remembers where you stopped. Tap ${I.list} for the contents. The line under the month shows which article you're in and how much you've read.</p>
   <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, choose a font (Standard, Shrikhand, and on iPhone, iPad or Mac also Kohinoor and Gujarati MT), and pick Light, Sepia or Night.</p>
@@ -418,7 +592,7 @@ const ss={get(k,d){try{const v=sessionStorage.getItem(k);return v==null?d:JSON.p
 let stack=ss.get('pv.nav',[]),scrollMem=ss.get('pv.navy',{}),curHash=null,jumpCtx=null;
 const SRC={faxes:'Faxes',sv:'Swamini Vato',patrika:'Patrika',library:'Home',prasang:'Prasangs',search:'Search results',highlights:'My highlights'};
 const saveNav=()=>{ss.set('pv.nav',stack.slice(-40));ss.set('pv.navy',scrollMem)};
-const goBack=()=>{if(stack.length>1)history.back();else location.hash='library'};
+const goBack=()=>{let t=stack.length>1?stack[stack.length-2]:'library';if(!t){stack.pop();stack[stack.length-1]='library';saveNav();t='library'}location.hash=t};
 const pill=$('pill');
 const hidePill=()=>{pill.classList.remove('on');pill.innerHTML=''};
 const endJump=()=>{jumpCtx=null;hidePill();app.querySelectorAll('.landed').forEach(e=>e.classList.remove('landed'));if(cur){store.set(K.last,cur.id);onScroll()}};
@@ -447,16 +621,25 @@ const route=async()=>{
   if(jumpCtx&&!(h.startsWith('issue-'+(cur&&cur.id)))){jumpCtx=null;hidePill()}
   try{
     if(h==='highlights'){await hlView();return restore()}
+    if(h==='favs'){await favView();return restore()}
+    if(h==='readers'){await readersView();return restore()}
+    if(h==='upload'){uploadView();return restore()}
     if(h==='search'){await searchView();return restore()}
     if(h==='prasang'){await prasangView();return restore()}
     if(h==='help'){helpView();return restore()}
     if(h==='sv'){await svView();return restore()}
     if(h==='patrika'){await libraryView('patrika');return restore()}
     if(h==='faxes'){await faxesView();return restore()}
+    if(h==='paravani'){await paravaniView();return restore()}
+    if(h==='granths'){await granthsView();return restore()}
+    if(h==='pardarshi'){await pardarshiView();return restore()}
+    if(/^pardarshi-\d\d$/.test(h)){await ppFolderView('pp-'+h.slice(10));return restore()}
+    if(h.startsWith('pvs-')){await pvSubView(h.slice(4));return restore()}
+    if(h.startsWith('pvd-')){await pvDocView(h.slice(4));return restore()}
     if(h.startsWith('fax-')){await faxView(h.slice(4));return scrollTo(0,0)}
     if(h==='sync'){await syncView();return restore()}
     if(h==='stats'){await statsView();return restore()}
-    const m=h.match(/^issue-(\d{4}-\d{2}|sv-\d{2})(?:--(.+))?$/);
+    const m=h.match(/^issue-(\d{4}-\d{2}|sv-\d{2}|bk-[a-z0-9-]+)(?:--(.+))?$/);
     if(m){
       const id=m[1],t=m[2];const block=t&&/^a\d+-\d+$/.test(t);
       if(block){ // came from a list: mark the spot, keep the reader's own place
@@ -485,7 +668,8 @@ addEventListener('offline',()=>{if(!cur&&(curHash==='library'||!curHash))library
 /* ---------- reading position ---------- */
 const curVat=()=>{let v=null;for(const p of app.querySelectorAll('p.vat')){if(p.getBoundingClientRect().top<innerHeight*.4)v=p.id.slice(1);else break}return v};
 let posT;
-const onScroll=()=>{
+let lastY=0;const onScroll=()=>{
+  {const y=scrollY,b=document.body;if(!cur||y<80||y<lastY-8)b.classList.remove('immerse');else if(y>lastY+8&&!sheet.classList.contains('on'))b.classList.add('immerse');if(Math.abs(y-lastY)>8)lastY=y}
   const p=$('prog');let pc=0;if(p){const d=document.documentElement,max=d.scrollHeight-innerHeight;pc=cur&&isSV(cur)&&svN.length?Math.round((svAt+1)/svN.length*100):max>0?Math.min(100,Math.round(scrollY/max*100)):0;p.style.width=pc+'%'}
   if(!cur)return;
   let here=null;for(const s of app.querySelectorAll('section.art')){if(s.getBoundingClientRect().top<120)here=s.id}
@@ -529,11 +713,11 @@ act.addEventListener('click',e=>{
     const grp=hlGroup(h);
     if(a==='rm'){const ids=new Set(grp.map(x=>x.id));const dl=store.get('pv.hldel',{});ids.forEach(i=>dl[i]=Date.now());store.set('pv.hldel',dl);HL=HL.filter(x=>!ids.has(x.id));saveHL();ids.forEach(unpaint);say('Highlight removed')}
     if(a==='tag')tagSheet(grp,null,true);
-    if(a==='share')shareQuote(grp.map(x=>x.t).join('\n'),{by:(cur&&cur.id===h.issue)?guBy(artOf(h.b)):'',title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur,h.b):issueName(h.issue),...(isSV(h.issue)?{title:''}:{})});
+    if(a==='share')shareQuote(grp.map(x=>x.t).join('\n'),{by:(cur&&cur.id===h.issue)?guBy(artOf(h.b),h.b):'',title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur,h.b):issueName(h.issue),...(isSV(h.issue)?{title:''}:{})});
     return}
   const segs=selSegs;if(!segs)return;hideAct();getSelection().removeAllRanges();
   if(a==='hl')tagSheet(addHL(segs));
-  if(a==='share')shareQuote(segs.map(g=>g.t.trim()).filter(Boolean).join('\n'),{by:guBy(artOf(segs[0].b)),title:artOf(segs[0].b)?.title,name:spokenOf(artOf(segs[0].b),cur,segs[0].b),title:isSV(cur)?'':artOf(segs[0].b)?.title});
+  if(a==='share')shareQuote(segs.map(g=>g.t.trim()).filter(Boolean).join('\n'),{by:guBy(artOf(segs[0].b),segs[0].b),title:artOf(segs[0].b)?.title,name:spokenOf(artOf(segs[0].b),cur,segs[0].b),title:isSV(cur)?'':artOf(segs[0].b)?.title});
 });
 const artOf=b=>cur&&cur.articles.find(a=>a.id===b.split('-')[0]);
 const addHL=segs=>{const ts=Date.now();const made=segs.map((g,i)=>({id:ts.toString(36)+i,issue:cur.id,name:issueName(cur),title:artOf(g.b)?.title||'',b:g.b,s:g.s,e:g.e,t:g.t.trim(),tags:[],ts}));
@@ -724,14 +908,62 @@ document.addEventListener('click',e=>{
   const d=e.target.closest('[data-do="index"]');if(d&&cur){
     let here=null;for(const s of app.querySelectorAll('section.art')){if(s.getBoundingClientRect().top<120)here=s.id}
     if(isSV(cur)){let v=null;for(const p of app.querySelectorAll('p.vat')){if(p.getBoundingClientRect().top<innerHeight*.4)v=p.id;else break}
-      openSheet(`<h3>Prakaran ${svNum(cur)} · go to vat</h3><p class="hint">${esc(cur.theme)}</p>${vatGrid(cur)}<div class="btns" style="grid-template-columns:1fr"><button data-x="close">Close</button></div>`);
+      openSheet(`<h3>${isND(cur)?'Nididhyaas Vaato':'Prakaran '+svNum(cur)} · go to vat</h3><p class="hint">${esc(cur.theme)}</p>${vatGrid(cur)}<div class="btns" style="grid-template-columns:1fr"><button data-x="close">Close</button></div>`);
       panel.querySelector('[data-x="close"]').addEventListener('click',closeSheet);const h=v&&panel.querySelector(`[data-goto="${v}"]`);if(h){h.classList.add('here');h.scrollIntoView({block:'center'})}return}
     openSheet(`<h3>Contents · ${esc(issueName(cur))}</h3><ol class="toc">${tocHTML(cur,extras||{prasangs:[]},here)}</ol><div class="btns" style="grid-template-columns:1fr"><button data-x="close">Close</button></div>`);
     panel.querySelector('[data-x="close"]').addEventListener('click',closeSheet);
     const h=panel.querySelector('li.here');if(h)h.scrollIntoView({block:'start'})}
 });
-addEventListener('hashchange',route);
-route();
+const SECN={patrika:'Patrika',sv:'Swamini Vato',nd:'Nididhyaas Vaato',faxes:'Faxes',paravani:'Paravani PDFs',pardarshi:'Pardarshi Paravani',granths:'Granths'};
+const recordLast=()=>{const h=location.hash.slice(1);let sec=null,id=null;const m=h.match(/^issue-(.+?)(?:--.*)?$/);
+  if(m){id=m[1];sec=isND(id)?'nd':isSV(id)?'sv':/^bk-pp-/.test(id)?'pardarshi':/^bk-g-/.test(id)?'granths':/^bk-/.test(id)?'paravani':'patrika'}
+  else if(h.startsWith('fax-'))sec='faxes';else if(h.startsWith('pvd-'))sec='paravani';
+  if(!sec)return;let t=document.title.replace(/ · HP Aachaman$/,'');if(cur&&isPP(cur)&&cur.articles[0])t=cur.articles[0].title+'\n'+t;
+  const it={h:m?'issue-'+id:h,id,sec,t,at:Date.now()};const ls=store.get('pv.lastsec',{});ls[sec]=it;store.set('pv.lastsec',ls);store.set('pv.lastany',it)};
+const TABS=[['library','home','Home'],['search','search','Search'],['favs','favs','Favourites'],['highlights','hl','Highlights']];
+const tabbar=document.createElement('nav');tabbar.className='tabbar';tabbar.setAttribute('aria-label','Main');
+tabbar.innerHTML=TABS.map(([h,k,l])=>`<a href="#${h}" data-tab="${h}">${tsvg(k,24)}<span>${l}</span></a>`).join('');document.body.appendChild(tabbar);
+tabbar.addEventListener('click',e=>{const a=e.target.closest('[data-tab]');if(!a)return;const h=a.dataset.tab;if(location.hash.slice(1)===h||(!location.hash&&h==='library')){e.preventDefault();scrollTo({top:0,behavior:'smooth'})}});
+const markTab=()=>{const h=location.hash.slice(1)||'library';for(const a of tabbar.children){const on=a.dataset.tab===h;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}};
+const TOUR=[['favs','Favourites','Tap ☆ Favourite on a Patrika article or a pravachan you are studying. You can keep up to 10, and the Favourites tab opens them in one tap.'],
+ ['hl','Like and Tags','Tap ♡ Like on a vat or a pravachan, and add Tags (topics) to group them. Select any text to highlight it. Everything you keep shows under Highlights, where you can filter by topic.'],
+ ['share','Share','Use “Share link” to send a pravachan or article to someone. Select a few lines and tap Share to send them as a quote image.']];
+const tour=(k=0)=>{const [ic,t,x]=TOUR[k];openSheet(`<div class="tour"><div class="tico">${ic==='share'?I.share.replace(/width="18" height="18"/,'width="34" height="34"'):tsvg(ic,34)}</div><h3>${t}</h3><p>${x}</p><div class="dots">${TOUR.map((_,i)=>`<i${i===k?' class="on"':''}></i>`).join('')}</div>
+  <div class="btns"><button data-tour="skip">${k<TOUR.length-1?'Skip':'Close'}</button><button class="pri" data-tour="${k<TOUR.length-1?k+1:'done'}">${k<TOUR.length-1?'Next':'Start reading'}</button></div></div>`);
+  panel.onclick=ev=>{const b=ev.target.closest('[data-tour]');if(!b)return;const v=b.dataset.tour;if(v==='skip'||v==='done'){store.set('pv.tour',1);panel.onclick=null;closeSheet()}else tour(+v)}};
+const route2=async()=>{document.body.classList.remove('immerse');lastY=0;await route();markTab();try{recordLast()}catch(e){}
+  if(location.hash==='#tour'){location.hash='library';setTimeout(()=>tour(0),300);return}
+  if(!store.get('pv.tour',0)&&(location.hash===''||location.hash==='#library'))setTimeout(()=>{if(!sheet.classList.contains('on')&&!store.get('pv.tour',0))tour(0)},700)};
+app.addEventListener('click',e=>{const a=e.target.closest('a.sec[data-sec]');if(!a)return;const it=store.get('pv.lastsec',{})[a.dataset.sec];if(!it)return;e.preventDefault();stack.push(a.getAttribute('href').slice(1));saveNav();location.hash=it.h});
+let gateOK=!GATED;
+if(GATED){const BL={};const fix=async im=>{const k=im.getAttribute('src').slice(3);im.removeAttribute('src');try{const url=BL[k]||(BL[k]=URL.createObjectURL(await (await fetch(await cget(k))).blob()));im.src=url}catch(e){}};
+  new MutationObserver(()=>document.querySelectorAll('img[src^="gc:"]').forEach(fix)).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['src']})}
+const gateScreen=html=>{tabbar.hidden=true;app.innerHTML=`<div class="mast"><div class="wrap"><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><i></i></div></div><div class="wrap gbox">${html}</div>`};
+const ownerEmail=async e=>{try{const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(e.toLowerCase())))].map(b=>b.toString(16).padStart(2,'0')).join('');return h===ADMIN_H}catch(x){return false}};
+const waitAuth=want=>new Promise(r=>{const chk=st=>{if(!!st.user===want)r()};chk(PSync.state());PSync.on(chk)});
+const signInScreen=()=>{gateScreen(`<h2>Welcome</h2><p>This app is for invited readers. Please sign in with the Google account you were invited with.</p>
+  <button class="gbtn" id="gg">Continue with Google</button><p class="hint" id="gerr"></p>
+  <details class="gmore"><summary>Or get a sign-in link by email</summary><form id="gl"><input id="gle" type="email" class="field" placeholder="Your email address" autocomplete="email" required><button class="ib pri" type="submit">Send link</button></form></details>`);
+  $('gg').onclick=async()=>{$('gerr').textContent='';try{await PSync.google()}catch(e){$('gerr').textContent=e&&e.code==='auth/popup-closed-by-user'?'Sign-in was closed. Please try again.':'Could not sign in: '+(e&&e.code||e)}};
+  $('gl').onsubmit=async e=>{e.preventDefault();try{await PSync.sendLink($('gle').value.trim());$('gl').innerHTML='<p class="ok">Check your email and open the link on this device.</p>'}catch(x){$('gerr').textContent='Could not send the link: '+(x&&x.code||x)}};
+  return waitAuth(true)};
+const blockedScreen=em=>{gateScreen(`<h2>Not on the readers list</h2><p>You are signed in as <b>${esc(em)}</b>. This app is for invited readers only. Ask the admin to add this account, or sign in with the account you were invited with.</p><button class="gbtn" id="gso">Sign out</button>`);
+  $('gso').onclick=()=>PSync.signOut().catch(()=>{});return waitAuth(false)};
+const gateBoot=async()=>{const ok=store.get('pv.gate',null);
+  if(ok&&!navigator.onLine)return;
+  gateScreen('<p class="hint">Loading…</p>');
+  try{await loadSync()}catch(e){if(ok)return;gateScreen('<p>Connect to the internet to sign in.</p><button class="gbtn" onclick="location.reload()">Try again</button>');return new Promise(()=>{})}
+  await PSync.ready;
+  if(PSync.isLink(location.href)){try{await PSync.finishLink(location.href)}catch(e){if(String(e&&e.message)==='need-email'){gateScreen('<p>Enter the email address the link was sent to.</p><form id="gle2"><input id="gle3" type="email" class="field" required><button class="ib pri">Continue</button></form>');
+      await new Promise(r=>{$('gle2').onsubmit=async ev=>{ev.preventDefault();try{await PSync.finishLink(location.href,$('gle3').value.trim())}catch(x){}r()}})}}
+    history.replaceState(null,'',location.pathname)}
+  for(;;){const st=PSync.state();if(!st.user){store.set('pv.gate',null);await signInScreen();continue}
+    const em=String(st.user.email||'').toLowerCase();let allowed=await ownerEmail(em);
+    if(!allowed){gateScreen('<p class="hint">Checking access…</p>');try{allowed=await PSync.isReader(em)}catch(e){if(ok===em)return}}
+    if(allowed){store.set('pv.gate',em);try{CMETA=await PSync.meta();store.set('pv.cmeta',CMETA)}catch(e){}tabbar.hidden=false;PSync.on(x=>{if(gateOK&&!x.user)location.reload()});return}
+    store.set('pv.gate',null);await blockedScreen(em)}};
+addEventListener('hashchange',()=>{if(gateOK)route2()});
+(GATED?gateBoot():Promise.resolve()).then(()=>{gateOK=true;route2()});
 
 /* ---------- offline ---------- */
 if(store.get('pv.sync',0)==1&&navigator.onLine!==false)loadSync().catch(()=>{});
