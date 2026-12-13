@@ -37,6 +37,7 @@ const api={error:'',
   async signOut(){await syncNow();await signOut(auth)},
   async stats(){const q=await getDocs(collection(db,'stats'));return q.docs.map(d=>({id:d.id,...d.data()}))},
   ready,
+  async refresh(){if(user)await user.getIdToken(true)},
   async bump(day,keys){await setDoc(doc(db,'stats',day),Object.fromEntries(keys.map(k=>[k,increment(1)])),{merge:true})},
   async isReader(email){try{const d=await getDoc(doc(db,'readers',String(email).toLowerCase()));return d.exists()}catch(e){if(e&&e.code==='permission-denied')return false;throw e}},
   async readers(){const q=await getDocs(collection(db,'readers'));return q.docs.map(d=>({email:d.id,...d.data()}))},
@@ -46,8 +47,10 @@ const api={error:'',
   async setMeta(files){await setDoc(doc(db,'content','_meta'),{files:JSON.stringify(files),at:Date.now()})},
   async content(path){const id=cid(path);const d=await getDoc(doc(db,'content',id));if(!d.exists())throw new Error('missing '+path);const v=d.data();let s=v.s;
     for(let i=1;i<(v.n||1);i++){const p=await getDoc(doc(db,'content',id+'~'+i));s+=p.data().s}return s},
-  async putContent(path,str,h){const id=cid(path);const L=/^[\x00-\x7f]*$/.test(str)?900000:PART;const n=Math.max(1,Math.ceil(str.length/L));
+  async putContent(path,str,h){const id=cid(path);const L=/^[\x00-\x7f]*$/.test(str)?200000:PART;const n=Math.max(1,Math.ceil(str.length/L));
     for(let i=n-1;i>=0;i--){const part=str.slice(i*L,(i+1)*L);await setDoc(doc(db,'content',i?id+'~'+i:id),i?{s:part}:{s:part,n,h:h||''})}},
+  async ping(){await setDoc(doc(db,'content','_ping'),{at:Date.now()});return 'ok'},
+  who(){return user?{email:user.email,verified:user.emailVerified}:null},
   async deleteAll(){if(!user)return;await deleteDoc(doc(db,'users',user.uid));try{await deleteUser(user)}catch(e){await signOut(auth)}}
 };
 onAuthStateChanged(auth,u=>{user=u;readyRes();try{localStorage.setItem('patrika.sync',u?'1':'0')}catch(e){}emit();if(u)syncNow()});
