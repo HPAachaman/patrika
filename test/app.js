@@ -459,7 +459,7 @@ const uploadView=()=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';re
     for(const f of fs){let obj;try{obj=JSON.parse(await f.text())}catch(e){info.textContent=f.name+' is not a content file';return}const E=Object.entries(obj);let k=0;
       for(const [path,str] of E){k++;const h=[...new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(str)))].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
         if(meta[path]===h){skip++;continue}info.textContent=`${f.name}: ${k} of ${E.length} · ${path}`;
-        {let err=null;for(let t=0;t<3;t++){try{await PSync.putContent(path,str,h);err=null;break}catch(e){err=e;try{await PSync.refresh()}catch(x){}await new Promise(r=>setTimeout(r,2500*(t+1)))}}if(err){info.textContent='Upload stopped at '+path+': '+(err&&err.code||err)+'. Run it again; finished files are skipped.';await PSync.setMeta(meta);return}}meta[path]=h;up++;if(up%25===0)await PSync.setMeta(meta)}}
+        {let err=null;for(let t=0;t<3;t++){try{await PSync.putContent(path,str,h);err=null;break}catch(e){err=e;try{await PSync.refresh()}catch(x){}await new Promise(r=>setTimeout(r,2500*(t+1)))}}if(err){let w=null,pg='';try{w=PSync.who&&PSync.who()}catch(x){}try{pg=await PSync.ping()}catch(x){pg=x&&x.code||String(x)}info.textContent='Upload stopped at '+path+': '+(err&&err.code||err)+'. Signed in as '+(w?w.email:'nobody')+'. Small test write: '+pg+'. Run it again; finished files are skipped.';try{await PSync.setMeta(meta)}catch(x){}return}}meta[path]=h;up++;if(up%25===0)await PSync.setMeta(meta)}}
     await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);info.textContent=`Done · ${up} uploaded, ${skip} unchanged.`};
   document.title='Upload · HP Aachaman'};
 const prasangView=async()=>{
