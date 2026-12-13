@@ -1011,3 +1011,13 @@ open(p,'w').write(s)
 p=os.path.join(P,'app.js');s=open(p).read()
 s=rep(s,"const a=e.target.closest('a.sec[data-sec]');if(!a)return;const it=store.get('pv.lastsec',{})[a.dataset.sec];","const a=e.target.closest('a.sec[data-resume]');if(!a)return;const it=store.get('pv.lastsec',{})[a.dataset.sec];")
 open(p,'w').write(s)
+
+# ---------- round 39: owner-only Manage page (#manage): readers/upload/stats links, add pravachans from .txt, add fax, content tree with remove, backup
+p=os.path.join(P,'app.js');s=open(p).read()
+s=rep(s,"const prasangView=async()=>{",open('/tmp/mg/manage.js').read()+"const prasangView=async()=>{")
+s=rep(s,"    if(h==='readers'){await readersView();return restore()}","    if(h==='readers'){await readersView();return restore()}\n    if(h==='manage'){await manageView();return restore()}")
+s=rep(s,"(GATED?' · <a href=\"#readers\">Readers</a> · <a href=\"#upload\">Upload content</a>':'')","(GATED?' · <a href=\"#manage\"><b>Manage</b></a>':'')")
+open(p,'w').write(s)
+p=os.path.join(P,'index.html');s=open(p).read()
+s=rep(s,".secs.two{grid-template-columns:1fr 1fr;gap:10px}",".secs.two{grid-template-columns:1fr 1fr;gap:10px}\n.mg .mgl{display:block;margin:10px 0;font-size:14px;color:var(--mute,#666)}.mg .mgl .field{display:block;width:100%;margin-top:4px;color:var(--ink,inherit)}.mg .mgpre{white-space:pre-wrap;font-size:13px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}.mg .mgsub{margin-left:12px}.mg .tdet{margin:8px 0}.mg .mgl[hidden]{display:none}")
+open(p,'w').write(s)

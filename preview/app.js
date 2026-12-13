@@ -270,7 +270,7 @@ const libraryView=async(mode)=>{
   app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><i></i></div></div>
   <div class="wrap">${offlineNote()}${tod}${secs}${main}${installCard()}
   <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${(hlGroups().length+LIKES.length)||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>All issues</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
-  <div class="foot"><a href="#sync">Sync across devices</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#readers">Readers</a> · <a href="#upload">Upload content</a>':''):''}</div></div>`;
+  <div class="foot"><a href="#sync">Sync across devices</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#manage"><b>Manage</b></a>':''):''}</div></div>`;
   document.title='HP Aachaman';
 };
 
@@ -464,6 +464,107 @@ const uploadView=()=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';re
         {let err=null;for(let t=0;t<3;t++){try{await PSync.putContent(path,str,h);err=null;break}catch(e){err=e;try{await PSync.refresh()}catch(x){}await new Promise(r=>setTimeout(r,2500*(t+1)))}}if(err){let w=null,pg='';try{w=PSync.who&&PSync.who()}catch(x){}try{pg=await PSync.ping()}catch(x){pg=x&&x.code||String(x)}info.textContent='Upload stopped at '+path+': '+(err&&err.code||err)+'. Signed in as '+(w?w.email:'nobody')+'. Small test write: '+pg+'. Run it again; finished files are skipped.';try{await PSync.setMeta(meta)}catch(x){}return}}meta[path]=h;up++;if(up%25===0)await PSync.setMeta(meta)}}
     await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);info.textContent=`Done · ${up} uploaded, ${skip} unchanged.`};
   document.title='Upload · HP Aachaman'};
+/* ---------- Manage (owner only, gated app) ---------- */
+const sha8=async str=>[...new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(str)))].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
+const rawJ=async p=>JSON.parse(await cget(p));
+const MGLOG='manage/log.json';
+const mgPut=async files=>{const meta=await PSync.meta();let log=[];try{log=JSON.parse(await PSync.content(MGLOG))}catch(e){}
+  for(const [path,obj] of files){const str=typeof obj==='string'?obj:JSON.stringify(obj);const h=await sha8(str);
+    let err=null;for(let t=0;t<3;t++){try{await PSync.putContent(path,str,h);err=null;break}catch(e){err=e;try{await PSync.refresh()}catch(x){}await new Promise(r=>setTimeout(r,2000*(t+1)))}}if(err)throw err;
+    meta[path]=h;if(!log.includes(path))log.push(path)}
+  await PSync.putContent(MGLOG,JSON.stringify(log),'');await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);
+  pvIdx=null;faxIdx=null;for(const k in PK)delete PK[k];for(const k in cache)if(/^bk-pv-/.test(k))delete cache[k]};
+const GEMINI=`Convert this Gujarati PDF into clean Unicode Gujarati plain text, exactly as written. Do not summarise, translate, correct or rephrase anything.
+
+Rules:
+- Skip the cover page, the અનુક્રમણિકા (index) pages and all page numbers.
+- Start each pravachan / sabha with a line in this exact form:
+### DD-MM-YYYY | <time or place> | <short topic>
+- After that, write the body paragraph by paragraph, with one blank line between paragraphs. Join lines that were only wrapped by the page width, and join paragraphs that continue across a page break.
+- Keep જય lines, પત્ર : lines and any સ્વાધ્યાય: section with its • bullets as they are.
+- If a word is unreadable, write it as [?word?].
+- Return everything as one .txt file.`;
+const MON3=['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const parseTxt=(txt,fname)=>{txt=txt.replace(/\r/g,'').replace(/૫\.પૂ/g,'પ.પૂ');const secs=txt.split(/^### /m);const out=[];
+  const mk=(head,body)=>{let [date,when,topic]=head.split('|').map(x=>(x||'').trim());let dt='',m=date.match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{4})$/);
+    if(m)dt=`${+m[1]} ${MON3[+m[2]]} ${m[3]}`;else if(date){topic=topic||date}
+    const title=(topic||fname||'Pravachan').split(/[,.]/)[0].trim().slice(0,80)||'Pravachan';
+    const blocks=body.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>/^સ્વાધ્યાય\s*[:ઃ]?$/.test(l)?{k:'h',x:'સ્વાધ્યાય'}:{k:'p',x:l});
+    return {title,dt,when,blocks}};
+  if(secs.length<2){out.push(mk('|'+'|'+(fname||''),txt))}else for(const s of secs.slice(1)){const i=s.indexOf('\n');out.push(mk(i<0?s:s.slice(0,i),i<0?'':s.slice(i+1)))}
+  return out.filter(x=>x.blocks.length)};
+const slug=s=>(s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40))||('f'+Date.now().toString(36));
+const toDataURL=f=>new Promise((res,rej)=>{const img=new Image();img.onload=()=>{let w=img.naturalWidth,h=img.naturalHeight;const s=Math.min(1,1600/Math.max(w,h));w=Math.round(w*s);h=Math.round(h*s);
+  const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);let q=.85,u=c.toDataURL('image/jpeg',q);while(u.length>590000&&q>.5){q-=.08;u=c.toDataURL('image/jpeg',q)}URL.revokeObjectURL(img.src);res(u)};img.onerror=rej;img.src=URL.createObjectURL(f)});
+const manageView=async()=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';return}
+  app.innerHTML=bar('Manage')+`<div class="wrap mg"><div class="ihead"><h1>Manage</h1><p>Only you can see this page.</p></div>
+  <div class="issues"><a class="row" href="#readers"><span style="flex:1"><b>Readers</b><small id="mgrc">Who can open the app</small></span><span aria-hidden="true">→</span></a>
+  <a class="row" href="#upload"><span style="flex:1"><b>Upload an update file</b><small>hpa-content-….json files from Claude</small></span><span aria-hidden="true">→</span></a>
+  <a class="row" href="#stats"><span style="flex:1"><b>Stats</b><small>How often the app is used</small></span><span aria-hidden="true">→</span></a></div>
+  <h3 class="cap">Add pravachans from a text file</h3>
+  <p class="hint">Use a .txt file (for example from Gemini, with the prompt below). Each <code>###</code> line starts a new pravachan. A file without <code>###</code> lines becomes one pravachan.</p>
+  <label class="mgl">Section <select id="mgsec" class="field"></select></label>
+  <label class="mgl">Folder <select id="mgsub" class="field"></select></label>
+  <label class="mgl" id="mgnewl" hidden>New folder name <input id="mgnew" class="field" placeholder="e.g. Pune Shibir 2023"></label>
+  <label class="mgl">Spoken by <select id="mgby" class="field"><option>પ. પૂ. પ્રબોધ સ્વામી મહારાજ</option><option>પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ</option></select></label>
+  <label class="mgl">Text file <input type="file" id="mgtxt" accept=".txt,text/plain" class="field" style="padding:10px"></label>
+  <div id="mgprev"></div>
+  <details class="tdet"><summary>Prompt for Gemini</summary><pre class="mgpre" id="mggem"></pre><p><button class="ib" id="mggemc" style="padding:0 14px">Copy prompt</button></p></details>
+  <h3 class="cap">Add a fax</h3>
+  <label class="mgl">Category <select id="mgfcat" class="field"></select></label>
+  <label class="mgl">Date <input type="date" id="mgfdate" class="field"></label>
+  <label class="mgl">Place (optional) <input id="mgfplace" class="field"></label>
+  <label class="mgl">Photos or scans (one fax, one or more pages) <input type="file" id="mgfimg" accept="image/*" multiple class="field" style="padding:10px"></label>
+  <p><button class="ib pri" id="mgfadd" style="padding:0 18px">Add fax</button></p><p class="hint" id="mgfi"></p>
+  <h3 class="cap">What's in the app</h3><div id="mgtree"><p class="hint">Loading…</p></div>
+  <h3 class="cap">Backup</h3><p class="hint">Downloads everything you added or changed on this page, as one file. Send it to Claude now and then so the master copy stays complete.</p>
+  <p><button class="ib" id="mgbak" style="padding:0 18px">Download backup</button></p><div class="foot"></div></div>`;
+  $('mggem').textContent=GEMINI;
+  let pv=await rawJ('paravani/index.json'),fx=await rawJ('faxes/index.json');
+  try{const L=await PSync.readers();$('mgrc').textContent=L.length+' reader'+(L.length===1?'':'s')}catch(e){}
+  const secOpts=()=>{$('mgsec').innerHTML=pv.sections.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');$('mgsec').value=pv.sections.some(s=>s.id==='akshar')?'akshar':pv.sections[0].id};
+  const subOpts=()=>{const s=pv.sections.find(x=>x.id===$('mgsec').value);$('mgsub').innerHTML=s.subs.map(u=>`<option value="${esc(u.id)}">${esc(u.name)} (${(u.items||[]).length})</option>`).join('')+'<option value="">New folder…</option>';
+    $('mgsub').value=s.subs.length?s.subs[0].id:'';$('mgnewl').hidden=!!$('mgsub').value};
+  $('mgfcat').innerHTML=fx.cats.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  secOpts();subOpts();$('mgsec').onchange=subOpts;$('mgsub').onchange=()=>{$('mgnewl').hidden=!!$('mgsub').value};
+  let parsed=[];
+  $('mgtxt').onchange=async()=>{const f=$('mgtxt').files[0];if(!f)return;parsed=parseTxt(await f.text(),f.name.replace(/\.txt$/i,''));
+    $('mgprev').innerHTML=parsed.length?`<p class="hint">${parsed.length} pravachan${parsed.length===1?'':'s'} found:</p><div class="issues">${parsed.map((x,i)=>`<div class="row"><span class="pnum">${i+1}</span><span style="flex:1"><b class="gu">${esc(x.title)}</b><small>${esc([x.dt,x.when].filter(Boolean).join(' · '))} · ${x.blocks.length} paragraphs</small></span></div>`).join('')}</div><p><button class="ib pri" id="mgadd" style="padding:0 18px">Add ${parsed.length} to the app</button></p><p class="hint" id="mgai"></p>`:'<p class="empty">No text found in this file.</p>'};
+  const tree=()=>{const cnt=(s)=>s.subs.reduce((t,u)=>t+(u.items||[]).length,0);
+    $('mgtree').innerHTML=pv.sections.map(s=>`<details class="tdet"><summary>${esc(s.name)} · ${s.subs.length} folders · ${cnt(s)} pravachans</summary>${s.subs.map(u=>`<details class="tdet mgsub"><summary>${esc(u.name)} · ${(u.items||[]).length}</summary><div class="issues">${(u.items||[]).map(it=>`<div class="row"><a style="flex:1;text-decoration:none;color:inherit" href="#issue-${esc(it.id)}"><b class="gu">${esc(it.title||it.name)}</b><small>${esc(it.sub||'')}</small></a><button class="vb" data-mgrm="${esc(s.id)}|${esc(u.id)}|${esc(it.id)}">Remove</button></div>`).join('')}</div><p><button class="vb" data-mgrmf="${esc(s.id)}|${esc(u.id)}">Remove whole folder</button></p></details>`).join('')}</details>`).join('')+
+      `<details class="tdet"><summary>Faxes · ${fx.faxes.length}</summary>${fx.cats.map(c=>{const L=fx.faxes.filter(f=>f.cat===c.id);return `<details class="tdet mgsub"><summary>${esc(c.name)} · ${L.length}</summary><div class="issues">${L.map((f,i)=>`<div class="row"><a style="flex:1;text-decoration:none;color:inherit" href="#fax-${esc(f.id)}"><b>Fax ${i+1}</b><small>${esc([f.date,f.place].filter(Boolean).join(' · '))}</small></a><button class="vb" data-mgrmx="${esc(f.id)}">Remove</button></div>`).join('')}</div></details>`}).join('')}</details>`};
+  tree();
+  const busy=(el,t)=>{el.textContent=t};
+  app.onclick=async e=>{const t=e.target;
+    if(t.id==='mggemc'){try{await navigator.clipboard.writeText(GEMINI);say('Prompt copied')}catch(x){say('Select the text and copy it')}return}
+    if(t.id==='mgadd'){const info=$('mgai');t.disabled=true;try{
+        const sid=$('mgsec').value,s=pv.sections.find(x=>x.id===sid);let u=s.subs.find(x=>x.id===$('mgsub').value);
+        if(!u){const name=$('mgnew').value.trim();if(!name){info.textContent='Type a name for the new folder.';t.disabled=false;return}let id=slug(name);while(pv.sections.some(x=>x.subs.some(y=>y.id===id)))id+='-2';u={id,name,n:0,sub:'',items:[]};s.subs.push(u)}
+        u.items=u.items||[];const pk='books/pk-pv-'+u.id+'.json';let pack={};if(u.items.length){try{pack=await rawJ(pk)}catch(x){}}
+        let n=u.items.reduce((m,it)=>Math.max(m,+(it.id.match(/-(\d\d)$/)||[0,0])[1]),0);if(n+parsed.length>99){info.textContent='A folder can hold at most 99 pravachans.';t.disabled=false;return}
+        const by=$('mgby').value,vol=s.name+' · '+u.name;
+        for(const x of parsed){n++;const id='bk-pv-'+u.id+'-'+String(n).padStart(2,'0');const nm=u.name+' · '+(sid==='akshar'?'Pravachan ':'Pravachan ')+n;
+          pack[id]={id,name:nm,vol,by,articles:[{id:'a1',title:x.title,subs:[[x.dt,x.when].filter(Boolean).join(' · ')],pages:[],blocks:x.blocks}]};
+          u.items.push({id,name:nm,title:x.title,sub:['Pravachan '+n,x.dt].filter(Boolean).join(' · ')})}
+        u.n=u.items.length;busy(info,'Saving…');await mgPut([[pk,pack],['paravani/index.json',pv]]);
+        info.textContent=`Added ${parsed.length} to ${u.name}. Readers will see them next time they open the app.`;$('mgtxt').value='';parsed=[];subOpts();tree()}catch(x){info.textContent='Could not save: '+(x&&x.code||x);t.disabled=false}return}
+    if(t.id==='mgfadd'){const info=$('mgfi');const fs=[...$('mgfimg').files];const dv=$('mgfdate').value;if(!fs.length){info.textContent='Choose at least one photo.';return}
+      t.disabled=true;try{const cat=$('mgfcat').value;const L=fx.faxes.filter(f=>f.cat===cat);let mx=L.reduce((m,f)=>Math.max(m,+(f.id.match(/-(\d+)$/)||[0,0])[1]),0)+1;const id=cat+'-'+String(mx).padStart(3,'0');
+        const date=dv?dv.split('-').reverse().map(Number).join('.'):'';const files=[];const imgs=[];
+        for(let i=0;i<fs.length;i++){busy(info,`Preparing page ${i+1} of ${fs.length}…`);const u=await toDataURL(fs[i]);const p='img/'+id+'-'+(i+1)+'.jpg';imgs.push(p);files.push(['faxes/'+p,u])}
+        const key=d=>{const m=(d||'').match(/(\d+)\.(\d+)\.(\d{4})/);return m?m[3]+String(m[2]).padStart(2,'0')+String(m[1]).padStart(2,'0'):'0'};
+        const nf={id,cat,date,place:$('mgfplace').value.trim(),to:'',imgs};let pos=fx.faxes.length;const lastSame=[...fx.faxes.keys()].filter(i=>fx.faxes[i].cat===cat&&key(fx.faxes[i].date)!=='0'&&key(fx.faxes[i].date)<=key(date)).pop();
+        const firstSame=fx.faxes.findIndex(f=>f.cat===cat);pos=lastSame!=null?lastSame+1:(firstSame>=0?firstSame:pos);fx.faxes.splice(pos,0,nf);
+        files.push(['faxes/index.json',fx]);busy(info,'Saving…');await mgPut(files);info.textContent='Fax added.';$('mgfimg').value='';tree()}catch(x){info.textContent='Could not save: '+(x&&x.code||x)}t.disabled=false;return}
+    const rm=t.closest('[data-mgrm],[data-mgrmf],[data-mgrmx]');if(rm){if(rm.dataset.sure!=='1'){rm.dataset.sure='1';rm.textContent='Tap again to remove';return}
+      try{if(rm.dataset.mgrmx){fx.faxes=fx.faxes.filter(f=>f.id!==rm.dataset.mgrmx);await mgPut([['faxes/index.json',fx]])}
+        else{const [sid,uid,iid]=(rm.dataset.mgrm||rm.dataset.mgrmf).split('|');const s=pv.sections.find(x=>x.id===sid);
+          if(rm.dataset.mgrmf)s.subs=s.subs.filter(u=>u.id!==uid);else{const u=s.subs.find(x=>x.id===uid);u.items=u.items.filter(i=>i.id!==iid);u.n=u.items.length}
+          await mgPut([['paravani/index.json',pv]])}say('Removed');subOpts();tree()}catch(x){say('Could not remove: '+(x&&x.code||x))}return}
+    if(t.id==='mgbak'){t.disabled=true;try{let log=[];try{log=JSON.parse(await PSync.content(MGLOG))}catch(x){}const out={};for(const p of [...new Set([...log,'paravani/index.json','faxes/index.json'])]){try{out[p]=await PSync.content(p)}catch(x){}}
+        const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a.download='hpa-content-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();say('Backup downloaded')}catch(x){say('Backup failed: '+(x&&x.code||x))}t.disabled=false;return}
+  };
+  window.addEventListener('hashchange',()=>{app.onclick=null},{once:true});document.title='Manage · HP Aachaman'};
 const prasangView=async()=>{
   cur=null;const ex=await loadExtras();const l=await loadLib();
   const groups=l.map(x=>({x,items:ex.prasangs.filter(p=>p.issue===x.id)})).filter(g=>g.items.length);
@@ -626,6 +727,7 @@ const route=async()=>{
     if(h==='highlights'){await hlView();return restore()}
     if(h==='favs'){await favView();return restore()}
     if(h==='readers'){await readersView();return restore()}
+    if(h==='manage'){await manageView();return restore()}
     if(h==='upload'){uploadView();return restore()}
     if(h==='search'){await searchView();return restore()}
     if(h==='prasang'){await prasangView();return restore()}
