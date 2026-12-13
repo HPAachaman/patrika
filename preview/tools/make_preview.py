@@ -998,3 +998,11 @@ open(p,'w').write(s)
 p=os.path.join(P,'index.html');s=open(p).read()
 s=rep(s,".secs.two{grid-template-columns:1fr 1fr;gap:10px}",".secs.two{grid-template-columns:1fr 1fr;gap:10px}\n.secs.two .sec:last-child:nth-child(odd){grid-column:1/-1}")
 open(p,'w').write(s)
+
+# ---------- round 37: Akshar Vani items: crumbs, Continue label, tile resume
+p=os.path.join(P,'app.js');s=open(p).read()
+s=rep(s,"['Paravani PDFs','paravani'],[x.name,'']","...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani PDFs','paravani'],[x.name,'']])",4)
+s=rep(s,"paravani:'Paravani PDFs',pardarshi:'Pardarshi Paravani',granths:'Granths'};","paravani:'Paravani PDFs',akshar:'Akshar Vani',pardarshi:'Pardarshi Paravani',granths:'Granths'};\nconst inAK=id=>!!(pvIdx&&pvIdx.sections.some(x=>x.id==='akshar'&&x.subs.some(u=>(u.items||[]).some(i=>i.id===id))));")
+s=rep(s,"/^bk-g-/.test(id)?'granths':/^bk-/.test(id)?'paravani':'patrika'}","/^bk-g-/.test(id)?'granths':inAK(id)?'akshar':/^bk-/.test(id)?'paravani':'patrika'}")
+s=rep(s,"`<a class=\"sec\" href=\"#akshar\">","`<a class=\"sec\" data-sec=\"akshar\" href=\"#akshar\">")
+open(p,'w').write(s)
