@@ -41,7 +41,7 @@ const articleOf=(is,b)=>is.articles.find(a=>a.id===String(b).split('-')[0]);
 const todayIndex=n=>{const d=new Date();return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5)%n};
 const isNew=id=>{const s=store.get(K.seen,[]);return !s.includes(id)};
 /* ---------- anonymous usage counts (no reader identity): daily totals in Firestore stats/YYYY-MM-DD ---------- */
-const ADMIN_H='fcde43cce3aee50e70067e20eabd0810bd48564d2037ce45f965b5111d97c205';
+const ADMIN_H='fcde43cce3aee50e70067e20eabd0810bd48564d2037ce45f965b5111d97c205';const ADMIN_HS=[ADMIN_H,'bc753e7e35b743aad0e3fb4df3049d06d66b08391b00bd1cef853f6231fee258'];
 const isAdmin=()=>localStorage.getItem('patrika.admin')==='1';
 const sk=x=>String(x).replace(/[^A-Za-z0-9]/g,'_').slice(0,80);
 const hit=(...keys)=>{if(GATED){try{if(isAdmin()||!navigator.onLine||!window.PSync||!PSync.state().user||!/hpaachaman\.github\.io$/.test(location.hostname))return;const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;PSync.bump(day,keys.map(sk)).catch(()=>{})}catch(e){}return}return;try{if(isAdmin()||!navigator.onLine||location.hostname!=='hpaachaman.github.io')return;
@@ -523,7 +523,7 @@ const hlView=async()=>{
 };
 /* ---------- optional sign-in sync (Firebase, loaded only when used) ---------- */
 let syncP=null;
-const loadSync=()=>(GATED?null:Promise.reject(new Error('preview')))||syncP||(syncP=new Promise((res,rej)=>{if(window.PSync)return res(window.PSync);addEventListener('psync-ready',()=>{window.PSync.init({snapshot,mergeData,applyData,onRemote:()=>{if(!cur)route()}});window.PSync.on(async st=>{try{const e=st.user&&st.user.email;let a=false;if(e&&crypto.subtle){const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(e.toLowerCase())))].map(b=>b.toString(16).padStart(2,'0')).join('');a=h===ADMIN_H}localStorage.setItem('patrika.admin',a?'1':'0')}catch(err){}if(location.hash==='#sync')drawSync()});res(window.PSync)},{once:true});
+const loadSync=()=>(GATED?null:Promise.reject(new Error('preview')))||syncP||(syncP=new Promise((res,rej)=>{if(window.PSync)return res(window.PSync);addEventListener('psync-ready',()=>{window.PSync.init({snapshot,mergeData,applyData,onRemote:()=>{if(!cur)route()}});window.PSync.on(async st=>{try{const e=st.user&&st.user.email;let a=false;if(e&&crypto.subtle){const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(e.toLowerCase())))].map(b=>b.toString(16).padStart(2,'0')).join('');a=ADMIN_HS.includes(h)}localStorage.setItem('patrika.admin',a?'1':'0')}catch(err){}if(location.hash==='#sync')drawSync()});res(window.PSync)},{once:true});
   const sc=document.createElement('script');sc.src=SYNC_SRC;sc.onerror=()=>{syncP=null;rej(new Error('offline'))};document.head.appendChild(sc)}));
 const whenAgo=t=>{if(!t)return'not yet';const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':new Date(t).toLocaleString()};
 const drawSync=()=>{const box=$('syncbox');if(!box||!window.PSync)return;const st=PSync.state();
@@ -942,7 +942,7 @@ let gateOK=!GATED;
 if(GATED){const BL={};const fix=async im=>{const k=im.getAttribute('src').slice(3);im.removeAttribute('src');try{const url=BL[k]||(BL[k]=URL.createObjectURL(await (await fetch(await cget(k))).blob()));im.src=url}catch(e){}};
   new MutationObserver(()=>document.querySelectorAll('img[src^="gc:"]').forEach(fix)).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['src']})}
 const gateScreen=html=>{tabbar.hidden=true;app.innerHTML=`<div class="mast"><div class="wrap"><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><i></i></div></div><div class="wrap gbox">${html}</div>`};
-const ownerEmail=async e=>{try{const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(e.toLowerCase())))].map(b=>b.toString(16).padStart(2,'0')).join('');return h===ADMIN_H}catch(x){return false}};
+const ownerEmail=async e=>{try{const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(e.toLowerCase())))].map(b=>b.toString(16).padStart(2,'0')).join('');return ADMIN_HS.includes(h)}catch(x){return false}};
 const waitAuth=want=>new Promise(r=>{const chk=st=>{if(!!st.user===want)r()};chk(PSync.state());PSync.on(chk)});
 const signInScreen=()=>{gateScreen(`<h2>Welcome</h2><p>This app is for invited readers. Please sign in with the Google account you were invited with.</p>
   <button class="gbtn" id="gg">Continue with Google</button><p class="hint" id="gerr"></p>
