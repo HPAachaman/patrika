@@ -660,7 +660,10 @@ const route=async()=>{
       await libraryView();return restore();
     }
     await libraryView();restore();
-  }catch(e){console.error(e);app.innerHTML=bar('HP Aachaman')+`<div class="wrap"><p class="empty">${navigator.onLine===false?"You're offline, and this page hasn't been saved on this phone yet. Connect to the internet and try again.":'This page could not open. Check your internet and try again.'}</p></div>`}
+  }catch(e){console.error(e);const em=String(e&&(e.code||e.message)||e);
+    if(GATED&&navigator.onLine!==false){const adm=isAdmin();const why=/missing/.test(em)?(adm?'The content has not been uploaded yet.':'The content is not available yet. Please try again later.'):/permission/.test(em)?'Your account does not have access to this content.':'This page could not open ('+esc(em)+').';
+      app.innerHTML=bar('HP Aachaman')+`<div class="wrap"><p class="empty">${why}</p>${adm?'<p><a class="ib pri" style="display:inline-flex;padding:0 16px;text-decoration:none" href="#upload">Upload content</a> <a class="ib" style="display:inline-flex;padding:0 16px;text-decoration:none" href="#readers">Readers</a></p>':''}<p><a href="#sync">Account and sign out</a></p></div>`;return}
+    app.innerHTML=bar('HP Aachaman')+`<div class="wrap"><p class="empty">${navigator.onLine===false?"You're offline, and this page hasn't been saved on this phone yet. Connect to the internet and try again.":'This page could not open. Check your internet and try again.'}</p></div>`}
 };
 addEventListener('online',()=>{if(!cur&&(curHash==='library'||!curHash))libraryView()});
 addEventListener('offline',()=>{if(!cur&&(curHash==='library'||!curHash))libraryView()});
