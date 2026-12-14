@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 const app=$('app'),act=$('act'),sheet=$('sheet'),panel=$('panel'),toast=$('toast');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}if(window.PSync&&SYNCED.includes(k))window.PSync.touch()}};
-const GATED=/(^|\.)hpaachaman\.github\.io$/.test(location.hostname)||localStorage.getItem('hpa.gate')==='1';
+const GATED=/(^|\.)hpaachaman\.github\.io$/.test(location.hostname)||localStorage.getItem('hpa.gate')==='1';let GEN=GATED&&store.get('pv.gen',false);
 const SYNCED_LIVE=['pv.hl','pv.tags','pv.pos','pv.seen','pv.last','pv.hldel','pv.likes','pv.likedel','pv.favs','pv.favdel'];
 const SYNCED=GATED?SYNCED_LIVE:[];
 if(GATED)for(const k of ['hl','hldel','pos','seen','last','tags','hlsort','lastq','nav']){try{const o=localStorage.getItem('patrika.'+k);if(o!=null&&localStorage.getItem('pv.'+k)==null)localStorage.setItem('pv.'+k,o)}catch(e){}}
@@ -116,7 +116,8 @@ const saveBackup=async()=>{const blob=new Blob([JSON.stringify(snapshot())],{typ
 const restoreBackup=f=>{const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.app!=='patrika'||!Array.isArray(d.hl))throw 0;const before=HL.length;applyData(mergeData(snapshot(),d));say(`Restored · ${HL.length-before} highlights added`);route()}catch(e){say("That file isn't a backup from this app")}};r.readAsText(f)};
 let LIKES=store.get('pv.likes',[]);let LIKES0=LIKES.map(x=>x.id);const tomb=(k,before,now)=>{const d=store.get(k,{});const t=Date.now();let ch=0;for(const x of before)if(!now.includes(x)){d[x]=t;ch=1}if(ch)store.set(k,d)};const saveLikes=()=>{const ids=LIKES.map(x=>x.id);tomb('pv.likedel',LIKES0,ids);LIKES0=ids;store.set('pv.likes',LIKES)};
 let pvIdx=null;const bkReg=d=>{for(const s of d.sections||[])for(const u of s.subs||[]){if(u.book)BKN[u.book]=u.name;for(const it of u.items||[])BKN[it.id]=it.name}for(const b of d.books||[])BKN[b.id]=b.name;return d};
-const loadPV=async()=>pvIdx||(pvIdx=bkReg(await getJSON('paravani/index.json')));
+const avmPV=d=>GEN?{...d,sections:(d.sections||[]).map(x=>({...x,subs:(x.subs||[]).filter(u=>!u.avm)})).filter(x=>x.subs.length)}:d;
+const loadPV=async()=>pvIdx||(pvIdx=avmPV(bkReg(await getJSON('paravani/index.json'))));
 let grIdx=null;const loadGR=async()=>grIdx||(grIdx=(d=>({...d,books:(d.books||[]).filter(b=>b.id!=='bk-g-nididhyaas-vaato')}))(bkReg(await getJSON('granths/index.json'))));
 let ppIdx=null;const loadPP=async()=>ppIdx||(ppIdx=bkReg(await getJSON('pardarshi/index.json')));
 const isGS=x=>/^bk-(gs|pv-[a-z0-9-]+)-\d\d$/.test(typeof x==='string'?x:x&&x.id);
@@ -163,9 +164,9 @@ const granthsView=async()=>{cur=null;const d=await loadGR();
   <div class="issues">${d.books.length?d.books.map(b=>`<a class="row" href="#issue-${esc(b.id)}"><span class="cover grc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b>${libPct(b.id)?`<span class="mini"><i style="width:${libPct(b.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):'<p class="empty">Granths will appear here once you add them.</p>'}</div><div class="foot"></div></div>`;
   document.title='Granths · HP Aachaman'};
 const pvCount=d=>d.sections.reduce((t,s)=>t+s.subs.reduce((u,b)=>u+(b.items?b.items.length:b.book?b.n||0:(b.pdfs||[]).length),0),0);
-const paravaniView=async(only)=>{cur=null;const d0=await loadPV();const AK=only==='akshar',d={...d0,sections:d0.sections.filter(x=>AK?x.id==='akshar':x.id!=='akshar')},TT=AK?'Akshar Vani':'Paravani';
-  app.innerHTML=bar(TT)+`<div class="wrap"><div class="ihead"><h1>${TT}</h1>${AK?'':`<p>${d.sections.length} sections · ${pvCount(d)} pravachans</p>`}</div>
-  ${d.sections.map(x=>(AK?'':`<div class="yr">${esc(x.name)}</div>`)+`<div class="issues">${x.subs.filter(hasC).length?x.subs.filter(hasC).map(b=>`<a class="row" href="${b.items&&b.items.length===1?'#issue-'+esc(b.items[0].id):b.book?'#issue-'+esc(b.book):'#pvs-'+esc(x.id)+'-'+esc(b.id)}"><span class="cover pvc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b>${b.book&&libPct(b.book)?`<span class="mini"><i style="width:${libPct(b.book)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):(AK?'<p class="empty">Pravachans coming soon.</p>':'<p class="empty">Sub-sections coming soon.</p>')}</div>`).join('')}<div class="foot"></div></div>`;
+const paravaniView=async(only)=>{cur=null;const d0=await loadPV();const AK=only==='akshar',d={...d0,sections:d0.sections.filter(x=>AK?x.id==='akshar':x.id!=='akshar')},TT=AK?'Akshar Vani':pvTile(d0);
+  app.innerHTML=bar(TT)+`<div class="wrap"><div class="ihead"><h1>${TT}</h1>${AK?'':`<p>${d.sections.length>1?d.sections.length+' sections · ':''}${pvCount(d)} pravachans</p>`}</div>
+  ${d.sections.map(x=>(AK||d.sections.length<2?'':`<div class="yr">${esc(x.name)}</div>`)+`<div class="issues">${x.subs.filter(hasC).length?x.subs.filter(hasC).map(b=>`<a class="row" href="${b.items&&b.items.length===1?'#issue-'+esc(b.items[0].id):b.book?'#issue-'+esc(b.book):'#pvs-'+esc(x.id)+'-'+esc(b.id)}"><span class="cover pvc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b>${b.book&&libPct(b.book)?`<span class="mini"><i style="width:${libPct(b.book)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):(AK?'<p class="empty">Pravachans coming soon.</p>':'<p class="empty">Sub-sections coming soon.</p>')}</div>`).join('')}<div class="foot"></div></div>`;
   document.title=TT+' · HP Aachaman'};
 const pvDocView=async key=>{cur=null;const [k,id]=key.split('--');const d=await loadPV();let x,b;for(const s of d.sections)for(const u of s.subs)if(s.id+'-'+u.id===k){x=s;b=u}
   const L=b?b.pdfs||[]:[],i=L.findIndex(p=>p.id===id),p=L[i];if(!p){app.innerHTML=bar('Paravani')+'<div class="wrap"><p class="empty">Not found.</p></div>';return}
@@ -184,7 +185,7 @@ const pvSubView=async k=>{cur=null;const d=await loadPV();let x,b;for(const s of
   app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani','paravani'],[x.name,'']])])}<h1>${esc(b.name)}</h1><p>${esc(x.name)} · ${L.length} PDFs</p></div>
   <div class="issues">${L.length?L.map((p,i)=>`${p.text?`<a class="row" href="#pvd-${esc(k)}--${esc(p.id)}">`:`<a class="row" href="${esc('paravani/'+p.file)}" target="_blank" rel="noopener">`}<span class="pnum">${i+1}</span><span style="flex:1"><b>${esc(p.title||p.file)}</b>${p.date?`<small>${esc(p.date)}</small>`:''}</span><span aria-hidden="true">${p.text?'→':'PDF'}</span></a>`).join(''):'<p class="empty">No PDFs here yet.</p>'}</div><div class="foot"></div></div>`;
   document.title=b.name+' · HP Aachaman'};
-let faxIdx=null;const loadFax=async()=>{if(faxIdx)return faxIdx;const d=await getJSON('faxes/index.json');
+let faxIdx=null;const loadFax=async()=>{if(faxIdx)return faxIdx;const d=await getJSON('faxes/index.json');if(GEN){const hid=new Set((d.cats||[]).filter(c=>c.avm).map(c=>c.id));d.cats=d.cats.filter(c=>!c.avm);d.faxes=d.faxes.filter(f=>!hid.has(f.cat))}
   const cn={};for(const f of d.faxes){f.no=cn[f.cat]=(cn[f.cat]||0)+1;f.dt=faxDate(f.date);f.imgs=(f.imgs||[]).map(p=>(GATED?'gc:':'')+'faxes/'+p);f.img=f.imgs[0]||'';f.title='Fax '+f.no}if(d.cover)d.cover=(GATED?'gc:':'')+'faxes/'+d.cover;return faxIdx=d};
 const faxDate=t=>{const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],p=(t||'').split('.').map(x=>x.trim());
   if(p.length===3)return `${+p[0]} ${M[+p[1]-1]||p[1]} ${p[2]}`;if(p.length===2)return p[1].length===4?`${M[+p[0]-1]||p[0]} ${p[1]}`:`${+p[0]} ${M[+p[1]-1]||p[1]}`;return t||''};
@@ -266,6 +267,7 @@ const installCard=()=>{if(standalone()||store.get('patrika.noinstall',false))ret
   <div class="irow"><button class="ib pri" id="instbtn" ${installEvt?'':'hidden'}>Install</button><button class="ib" data-noinstall="1">Not now</button></div></div>`};
 
 let todNow=null;
+const pvTile=d=>{const S=(d&&d.sections||[]).filter(x=>x.id!=='akshar');return S.length===1?S[0].name:'Paravani'};
 const libraryView=async(mode)=>{
   cur=null;const l=await loadLib(true);const fresh=l.filter(x=>isNew(x.id));const last=store.get(K.last,null);
   const lastIssue=last&&l.find(x=>x.id===last);
@@ -292,7 +294,7 @@ const libraryView=async(mode)=>{
     ${svx?`<a class="sec" data-sec="sv" href="#sv"><span class="cover ti svc" aria-hidden="true">${tsvg('sv')}</span><span style="flex:1"><b>Swamini Vato</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${svx&&svx.nd?`<a class="sec" href="#issue-sv-90"><span class="cover ti ndc" aria-hidden="true">${tsvg('nd')}</span><span style="flex:1"><b>Nididhyaas Vaato</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${fx?`<a class="sec" data-sec="faxes" href="#faxes"><span class="cover ti fxc" aria-hidden="true">${tsvg('faxes')}</span><span style="flex:1"><b>Faxes</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
-    ${pvx?`<a class="sec" data-sec="paravani" href="#paravani"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>Paravani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
+    ${pvx?`<a class="sec" data-sec="paravani" href="#paravani"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>${esc(pvTile(pvx))}</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${ppx?`<a class="sec" data-sec="pardarshi" href="#pardarshi"><span class="cover ti ppc" aria-hidden="true">${tsvg('pardarshi')}</span><span style="flex:1"><b>Pardarshi Paravani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${pvx&&pvx.sections.some(x=>x.id==='akshar')?`<a class="sec" data-sec="akshar" href="#akshar"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>Akshar Vani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     <a class="sec" data-sec="granths" href="#granths"><span class="cover ti grc" aria-hidden="true">${tsvg('granths')}</span><span style="flex:1"><b>Granths</b></span><span class="arr" aria-hidden="true">→</span></a></div>`;
@@ -568,7 +570,14 @@ const mgPut=async(files,msg)=>{const meta=await PSync.meta();let log=[],ch=[];tr
     let err=null;for(let t=0;t<3;t++){try{await PSync.putContent(path,str,h);err=null;break}catch(e){err=e;try{await PSync.refresh()}catch(x){}await new Promise(r=>setTimeout(r,2000*(t+1)))}}if(err)throw err;
     meta[path]=h;if(!log.includes(path))log.push(path)}
   await PSync.putContent(MGLOG,JSON.stringify(log),'');if(msg){ch.unshift({t:Date.now(),m:msg});await PSync.putContent(MGCH,JSON.stringify(ch.slice(0,40)),'')}
-  await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);mgReset()};
+  await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);
+  if(files.some(([p])=>p==='paravani/index.json'||p==='faxes/index.json'))await mgAcl(files);mgReset()};
+/* AVM-only: content/_acl lists every file General readers may not open (Firestore rules check it) */
+const mgAcl=async(files=[])=>{const pick=(p,d)=>{const f=files.find(x=>x[0]===p);const v=f?f[1]:d;return typeof v==='string'?JSON.parse(v):v};
+  const pv=pick('paravani/index.json',MG.pv)||{sections:[]},fx=pick('faxes/index.json',MG.fx)||{cats:[],faxes:[]};const m={};const id=p=>p.replace(/\//g,'|');
+  for(const s of pv.sections||[])for(const u of s.subs||[])if(u.avm){for(const it of u.items||[]){const pk=packOf(it.id);m[id('books/'+(pk||it.id)+'.json')]=true}if(u.book)m[id('books/'+u.book+'.json')]=true}
+  const hid=new Set((fx.cats||[]).filter(c=>c.avm).map(c=>c.id));for(const f of fx.faxes||[])if(hid.has(f.cat))for(const p of f.imgs||[])m[id('faxes/'+p)]=true;
+  await PSync.setAcl(m);return Object.keys(m).length};
 const MGERR=x=>(x&&(x.code||x.message))||String(x);
 /* --- Gemini --- */
 const GK='hpa.gkey',GMD='hpa.gmodel',GAPI='https://generativelanguage.googleapis.com/v1beta/';
@@ -720,9 +729,10 @@ const mgSection=async(c,fk)=>{const F=mgFolders(c);const f=F.find(x=>x.key===fk)
 const mgDrawItems=async(q='',lim=60)=>{const {c,f}=MGS;if(!f)return;const box=$('mgitems');let L;try{L=await mgItems(c,f)}catch(e){box.innerHTML='<p class="mgmute">Could not load: '+esc(MGERR(e))+'</p>';return}MGS.L=L;
   const isPV=c==='paravani'||c==='akshar'||c==='pardarshi';const fixed=f.fixed;
   const Q=q.trim();const M=Q?L.filter(x=>(x.title+' '+x.sub).includes(Q)||x.title==='Vat '+Q):L;
+  const avmT=(c==='paravani'||c==='akshar')&&f.obj?`<label class="mgavm"><input type="checkbox" data-mg="avm" data-k="sec"${f.obj.avm?' checked':''}><span><b>AVM only</b><span class="mgmute">Only Full readers can see this folder. General readers won't see it in lists, search or links.</span></span></label>`:'';
   const fb=fixed?'':`<div class="mgbtns"><button class="mgbtn s" type="button" data-mg="renf">${c==='granths'?'Rename book':'Rename folder'}</button><button class="mgbtn s" type="button" data-mg="rmf">${c==='granths'?'Remove book':'Remove folder'}</button>${c==='granths'?(VBK(f.key)?`<button class="mgbtn s" type="button" data-mg="addvat">${MGI.plus} Add vat</button>`:`<button class="mgbtn s" type="button" data-mg="tovat" title="For books of numbered vato, like Nididhyaas">One vat per screen</button>`):''}</div>`;
   const isV=c==='sv'||c==='nd'||VBK(f.key);const what=isV?'vat':c==='granths'?'chapter':'pravachan';
-  box.innerHTML=`<div class="mghead2"><h2>${esc(f.name)}</h2>${fb}</div><div class="mgrow2"><span class="mgmute">${L.length} ${what}${L.length===1?'':isV?'o':'s'}${isPV?' · newest added go by date':''}</span>${L.length>20?`<label class="mgsearch"><span class="mgmute">Search</span><input id="mgq" value="${esc(Q)}" aria-label="Search this list"></label>`:''}</div>
+  box.innerHTML=`<div class="mghead2"><h2>${esc(f.name)}</h2>${fb}</div>${avmT}<div class="mgrow2"><span class="mgmute">${L.length} ${what}${L.length===1?'':isV?'o':'s'}${isPV?' · newest added go by date':''}</span>${L.length>20?`<label class="mgsearch"><span class="mgmute">Search</span><input id="mgq" value="${esc(Q)}" aria-label="Search this list"></label>`:''}</div>
   ${M.length?`<div class="mgtw"><table class="mgt"><thead><tr><th scope="col" style="width:6%">#</th><th scope="col" style="width:${isPV?40:58}%">Title</th>${isPV?'<th scope="col" style="width:18%">Date</th>':''}<th scope="col" style="width:${isPV?36:36}%;text-align:right">Actions</th></tr></thead><tbody>
   ${M.slice(0,lim).map(x=>`<tr><td class="mgmute">${x.ix+1}</td><td><div class="gu mgtt">${esc(x.title)}</div>${!isPV&&x.sub?`<div class="mgmute mgsmall${x.gu?' gu':''}">${esc(x.sub)}</div>`:''}${x.chk?' '+chip(x.chk):''}</td>${isPV?`<td>${esc((x.sub.split(' · ')[1]||x.sub))}</td>`:''}<td><div class="mgbtns end"><button class="mgbtn s" type="button" data-mg="edit" data-ix="${x.ix}">Edit</button>${c==='paravani'||c==='akshar'?`<button class="mgbtn s" type="button" data-mg="move" data-ix="${x.ix}">Move</button>`:''}${c==='sv'?'':`<button class="mgbtn s" type="button" data-mg="rmi" data-ix="${x.ix}">Remove</button>`}</div></td></tr>`).join('')}
   </tbody></table></div>${M.length>lim?`<div class="mgmute">Showing ${lim} of ${M.length} · <button class="mglink" type="button" data-mg="more" data-lim="${lim+100}">Show more</button></div>`:''}`:`<p class="mgmute">${Q?'Nothing matches.':'Nothing here yet.'}</p>`}
@@ -893,6 +903,7 @@ const faxInsert=(fx,nf)=>{const key=faxKey(nf.date);const idx=[...fx.faxes.keys(
 const mgFaxes=cat=>{const fx=MG.fx;const c=fx.cats.find(x=>x.id===cat)||fx.cats[0];MGF.c=c;MGF.files=[];MGF.lim=12;
   return mgCrumb([['Overview','manage'],['Faxes','']])+mgHead('Faxes','Each category lists faxes oldest first. Numbers (Fax 1, Fax 2…) follow the dates.')+
   `<div class="mgbtns">${fx.cats.map(x=>`<a class="mgbtn s${x===c?' on':''}" href="#manage/faxes/${esc(x.id)}">${esc(x.name)} <span class="mgmute">${fx.faxes.filter(f=>f.cat===x.id).length}</span></a>`).join('')}<button class="mgbtn s" type="button" data-mg="newcat">${MGI.plus} New category</button></div>
+  <label class="mgavm"><input type="checkbox" data-mg="avm" data-k="fax"${c.avm?' checked':''}><span><b>AVM only</b><span class="mgmute">Only Full readers can see faxes in ${esc(c.name)}. General readers won't see this category.</span></span></label>
   <section class="mgcard mgpad mgstack"><h2>Add a fax to ${esc(c.name)}</h2><div class="mgfaxadd">${mgDrop('mgff','image/*,.pdf,application/pdf','Drop the fax pages here','Photos or scans (JPG, PNG) or a PDF. One fax can have several pages.')}
   <div class="mgstack"><div id="mgfprev" class="mgthumbs"></div><div class="mggrid2"><label class="mgfld">Date<input id="mgfd" placeholder="e.g. 14.2.2019"></label><label class="mgfld">Place<input id="mgfp" placeholder="optional"></label></div>
   <label class="mgfld">Typed text (optional)<textarea id="mgft" class="gu" rows="3" placeholder="Only for typed faxes, so they can be searched"></textarea></label><span class="mgmute mgsmall">It will be placed by date. With no date it goes at the end.</span><p class="mgmute" id="mgfi"></p>
@@ -926,19 +937,22 @@ const mgFaxAct=async(a,b)=>{const fx=MG.fx,c=MGF.c;
 const MGR={};
 const mgReaders=()=>mgCrumb([['Overview','manage'],['Readers','']])+mgHead('Readers','Only people on this list can open the app. They sign in with Google or an email link.')+
   `<section class="mgcard mgpad mgstack"><h2>Add readers</h2><label class="mgfld">Paste names and emails (copy the rows straight from Excel)<textarea id="mgrp" rows="4" placeholder="Name    email@yourschool.org"></textarea></label><div id="mgrchk"></div>
+  <div class="mgrow2"><span class="mgacc"><b>Access for these people</b><span class="mgseg" role="group" aria-label="Access">${['full','general'].map(g=>`<button type="button" data-mg="rgnew" data-g="${g}" aria-pressed="${(MGR.g||'full')===g}">${g==='full'?'Full':'General'}</button>`).join('')}</span><span class="mgmute">General = everything except AVM-only folders</span></span></div>
   <div class="mgrow2"><span class="mgmute">You’ll see the list before anyone is added.</span><button class="mgbtn p" type="button" data-mg="rchk">Check list</button></div></section>
   <section class="mgstack" id="mgrl"><p class="mgmute">Loading…</p></section>`;
 const mgRParse=t=>t.split(/\n/).map(l=>{const m=l.match(/[^\s<>,;]+@[^\s<>,;]+\.[a-z]{2,}/i);return m?{email:m[0].toLowerCase(),name:l.replace(m[0],'').replace(/[\t,;<>"]+/g,' ').replace(/\s+/g,' ').trim()}:null}).filter(Boolean);
 const mgRDraw=async(q='')=>{const box=$('mgrl');if(!MGR.L){try{MGR.L=await PSync.readers()}catch(e){box.innerHTML='<p class="mgmute">Could not load the list: '+esc(MGERR(e))+'</p>';return}}const L=[...MGR.L].sort((a,b)=>(a.name||a.email).localeCompare(b.name||b.email));
   const Q=q.trim().toLowerCase();const M=Q?L.filter(r=>(r.name+' '+r.email).toLowerCase().includes(Q)):L;
   box.innerHTML=`<div class="mgrow2"><h2>${L.length} reader${L.length===1?'':'s'} can open the app</h2><label class="mgsearch"><span class="mgmute">Search</span><input id="mgrq" value="${esc(q)}" aria-label="Search readers"></label></div>
-  <div class="mgtw"><table class="mgt"><thead><tr><th scope="col" style="width:34%">Name</th><th scope="col" style="width:46%">Email</th><th scope="col" style="width:20%;text-align:right">Action</th></tr></thead><tbody>
-  ${M.map(r=>`<tr><td>${esc(r.name||'')}</td><td class="mgmute">${esc(r.email)}</td><td><div class="mgbtns end"><button class="mgbtn s" type="button" data-mg="rrm" data-email="${esc(r.email)}">Remove</button></div></td></tr>`).join('')||'<tr><td class="mgmute">No one yet.</td><td><br></td><td><br></td></tr>'}</tbody></table></div>
-  <p class="mgmute mgsmall">You and the other admin account always have access and are not listed. Removing someone stops their access the next time they open the app.</p>`;
+  <div class="mgtw"><table class="mgt"><thead><tr><th scope="col" style="width:28%">Name</th><th scope="col" style="width:36%">Email</th><th scope="col" style="width:20%">Access</th><th scope="col" style="width:16%;text-align:right">Action</th></tr></thead><tbody>
+  ${M.map(r=>`<tr><td>${esc(r.name||'')}</td><td class="mgmute">${esc(r.email)}</td><td><span class="mgseg" role="group" aria-label="Access">${['full','general'].map(g=>`<button type="button" data-mg="rgrp" data-email="${esc(r.email)}" data-g="${g}" aria-pressed="${(r.g==='general'?'general':'full')===g}">${g==='full'?'Full':'General'}</button>`).join('')}</span></td><td><div class="mgbtns end"><button class="mgbtn s" type="button" data-mg="rrm" data-email="${esc(r.email)}">Remove</button></div></td></tr>`).join('')||'<tr><td class="mgmute">No one yet.</td><td><br></td><td><br></td><td><br></td></tr>'}</tbody></table></div>
+  <p class="mgmute mgsmall">You and the other admin account always have access and are not listed. Removing someone stops their access the next time they open the app. Full readers see everything. General readers see everything except folders and fax categories marked AVM only.</p>`;
   const qi=$('mgrq');qi.oninput=()=>{clearTimeout(qi.t);qi.t=setTimeout(async()=>{await mgRDraw(qi.value);const n=$('mgrq');n.focus();n.setSelectionRange(n.value.length,n.value.length)},300)}};
 const mgRAct=async(a,b)=>{if(a==='rchk'){const P=mgRParse($('mgrp').value);const have=new Set((MGR.L||[]).map(r=>r.email));MGR.P=P.filter(r=>!have.has(r.email));const dup=P.length-MGR.P.length;
-    $('mgrchk').innerHTML=P.length?`<div class="mgsoft mgpad mgstack"><b>${MGR.P.length} new reader${MGR.P.length===1?'':'s'}${dup?` · ${dup} already on the list`:''}</b>${MGR.P.length?`<ul class="mgol">${MGR.P.map(r=>`<li>${esc(r.name||'(no name)')} · ${esc(r.email)}</li>`).join('')}</ul><div class="mgbtns end"><button class="mgbtn p" type="button" data-mg="radd">Add ${MGR.P.length}</button></div>`:''}</div>`:'<p class="mgmute">No email address found.</p>';return}
-  if(a==='radd'){mgBusy(b,1,'Adding…');try{for(const r of MGR.P)await PSync.addReader(r.email,r.name);await mgPut([],'Added '+MGR.P.length+' reader'+(MGR.P.length===1?'':'s'));say('Added');$('mgrp').value='';$('mgrchk').innerHTML='';MGR.L=null;mgRDraw();mgNavCounts()}catch(e){say('Could not add: '+MGERR(e));mgBusy(b,0)}return}
+    $('mgrchk').innerHTML=P.length?`<div class="mgsoft mgpad mgstack"><b>${MGR.P.length} new ${(MGR.g||'full')==='general'?'General':'Full'} reader${MGR.P.length===1?'':'s'}${dup?` · ${dup} already on the list`:''}</b>${MGR.P.length?`<ul class="mgol">${MGR.P.map(r=>`<li>${esc(r.name||'(no name)')} · ${esc(r.email)}</li>`).join('')}</ul><div class="mgbtns end"><button class="mgbtn p" type="button" data-mg="radd">Add ${MGR.P.length}</button></div>`:''}</div>`:'<p class="mgmute">No email address found.</p>';return}
+  if(a==='radd'){mgBusy(b,1,'Adding…');try{for(const r of MGR.P)await PSync.addReader(r.email,r.name,MGR.g||'full');await mgPut([],'Added '+MGR.P.length+' reader'+(MGR.P.length===1?'':'s'));say('Added');$('mgrp').value='';$('mgrchk').innerHTML='';MGR.L=null;mgRDraw();mgNavCounts()}catch(e){say('Could not add: '+MGERR(e));mgBusy(b,0)}return}
+  if(a==='rgnew'){MGR.g=b.dataset.g;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(MGR.P&&$('mgrchk').innerHTML)mgRAct('rchk');return}
+  if(a==='rgrp'){const g=b.dataset.g,em=b.dataset.email;const r=(MGR.L||[]).find(x=>x.email===em);if(!r||(r.g==='general'?'general':'full')===g)return;mgBusy(b,1,'…');try{await PSync.setReaderGroup(em,g);r.g=g;await mgPut([],'Set '+em.split('@')[0]+' to '+(g==='general'?'General':'Full'));say(g==='general'?'Now a General reader':'Now a Full reader');mgRDraw($('mgrq')?$('mgrq').value:'')}catch(e){say('Could not change: '+MGERR(e));mgBusy(b,0)}return}
   if(a==='rrm'){if(!mgTwice(b))return;mgBusy(b,1,'Removing…');try{await PSync.removeReader(b.dataset.email);await mgPut([],'Removed a reader');MGR.L=null;say('Removed');mgRDraw($('mgrq')?$('mgrq').value:'');mgNavCounts()}catch(e){say('Could not remove: '+MGERR(e));mgBusy(b,0)}}};
 const mgNavCounts=async()=>{try{const L=MGR.L||(MGR.L=await PSync.readers());const n=L.length;if($('mgnr'))$('mgnr').textContent=n;if($('mgrc'))$('mgrc').textContent=n}catch(e){}};
 let mgH='';
@@ -953,6 +967,8 @@ const mgRoute=async()=>{const h=mgH;const p=h.split('/').map(decodeURIComponent)
   try{const w=await PSync.who();if(w&&$('mgwho'))$('mgwho').textContent='Signed in'}catch(e){}
   if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();
   mgNavCounts()};
+const mgAvm=async b=>{const on=b.checked;const fax=b.dataset.k==='fax';const o=fax?MGF.c:MGS.f&&MGS.f.obj;if(!o)return;b.disabled=true;
+  try{if(on)o.avm=true;else delete o.avm;const n0=o.name;await mgPut([[fax?'faxes/index.json':'paravani/index.json',fax?MG.fx:MG.pv]],(on?'Marked ':'Unmarked ')+n0+(on?' AVM only':' (open to all)'));say(on?n0+' is now AVM only':n0+' is open to all readers')}catch(e){b.checked=!on;say('Could not save: '+MGERR(e))}b.disabled=false};
 const manageView=async h=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';return}mgH=h;document.body.classList.add('mgmode');tabbar.hidden=true;document.title='Manage · HP Aachaman';MGR.L=null;
   app.innerHTML='<div class="mg2"><p class="mgmute" style="padding:40px">Loading…</p></div>';
   await mgRoute();
@@ -962,7 +978,8 @@ const manageView=async h=>{cur=null;if(!GATED||!isAdmin()){location.hash='librar
       if(a==='apub'){await mgAddPub(b);return}
       if(['pread','pthrm','pedit','rmissue','ppub'].includes(a)){await mgPatAct(a,b);return}
       if(a.startsWith('fax')||a==='newcat'){await mgFaxAct(a,b);return}
-      if(['rchk','radd','rrm'].includes(a)){await mgRAct(a,b);return}
+      if(['rchk','radd','rrm','rgnew','rgrp'].includes(a)){await mgRAct(a,b);return}
+      if(a==='avm'){await mgAvm(b);return}
       await mgSecAct(a,b)}catch(x){say('Something went wrong: '+MGERR(x))}};
   window.addEventListener('hashchange',()=>{app.onclick=null;if(!location.hash.startsWith('#manage')){document.body.classList.remove('mgmode');tabbar.hidden=false}},{once:true})};
 
@@ -1477,7 +1494,7 @@ const gateBoot=async()=>{const ok=store.get('pv.gate',null);
   for(;;){const st=PSync.state();if(!st.user){store.set('pv.gate',null);await signInScreen();continue}
     const em=String(st.user.email||'').toLowerCase();let allowed=await ownerEmail(em);
     if(!allowed){gateScreen('<p class="hint">Checking access…</p>');try{allowed=await PSync.isReader(em)}catch(e){if(ok===em)return}}
-    if(allowed){store.set('pv.gate',em);try{CMETA=await PSync.meta();store.set('pv.cmeta',CMETA)}catch(e){}tabbar.hidden=false;PSync.on(x=>{if(gateOK&&!x.user)location.reload()});return}
+    if(allowed){GEN=!!(allowed&&allowed.g==='general');store.set('pv.gen',GEN);store.set('pv.gate',em);try{CMETA=await PSync.meta();store.set('pv.cmeta',CMETA)}catch(e){}tabbar.hidden=false;PSync.on(x=>{if(gateOK&&!x.user)location.reload()});return}
     store.set('pv.gate',null);await blockedScreen(em)}};
 addEventListener('hashchange',()=>{if(gateOK)route2()});
 (GATED?gateBoot():Promise.resolve()).then(()=>{gateOK=true;route2()});
