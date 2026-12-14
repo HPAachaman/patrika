@@ -92,19 +92,26 @@ const pdfUnits=async(buf,name)=>{try{const {PDFDocument}=await pdfLibJ();const s
     return out}catch(e){if(buf.byteLength>18e6)throw new Error(name+' could not be split and is too big to send whole');return [{parts:[{inline_data:{mime_type:'application/pdf',data:b64(buf)}}],a:0,b:0,n:0,name}]}};
 const imgB64=f=>new Promise((res,rej)=>{const img=new Image();img.onload=()=>{let w=img.naturalWidth,h=img.naturalHeight;const s=Math.min(1,2200/Math.max(w,h));w=Math.round(w*s);h=Math.round(h*s);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(img.src);res(c.toDataURL('image/jpeg',.88).split(',')[1])};img.onerror=()=>rej(new Error(f.name+' is not a picture the browser can open'));img.src=URL.createObjectURL(f)});
 const TERMS=['.','!','?','’','”','…','***',':','-','॥','।',')'];
-/* files -> text. Text files are used as they are; PDFs and pictures go through Gemini part by part. */
-const readDocs=async(files,prompt,st)=>{const fl=[...files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));let out='',warn=[];
-  const txts=fl.filter(f=>/\.txt$/i.test(f.name)||f.type==='text/plain');for(const f of txts)out+=(out?'\n\n':'')+await f.text();
-  const units=[];for(const f of fl){if(txts.includes(f))continue;if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){st('Opening '+f.name+'…');units.push(...await pdfUnits(await f.arrayBuffer(),f.name))}}
-  const imgs=fl.filter(f=>!txts.includes(f)&&/^image\//.test(f.type));for(let i=0;i<imgs.length;i+=6){const g=imgs.slice(i,i+6);const parts=[];for(const f of g)parts.push({inline_data:{mime_type:'image/jpeg',data:await imgB64(f)}});units.push({parts,a:i+1,b:i+g.length,n:imgs.length,name:'pictures',img:1})}
-  if(units.length&&!gKey())throw new Error('NOKEY');
-  for(let i=0;i<units.length;i++){const u=units[i];const where=u.n?(u.img?`pictures ${u.a}–${u.b} of ${u.n}`:`pages ${u.a}–${u.b} of ${u.n}`):'the whole file';
-    st(`Gemini is reading ${u.name}, ${where}…`);
-    const note=units.length>1?`\n\nThis is part ${i+1} of ${units.length} of the same document (${where}). If it starts in the middle of a piece that began earlier, start directly with that text, without a heading line.`:'';
-    const r=await gGen([...u.parts,{text:prompt+'\nReply with the text only: no explanations and no code blocks.'+note}],st);if(r.cut)warn.push(where);
-    const t=r.txt.trim();if(!t)continue;
-    if(out&&!/^#/.test(t)&&!TERMS.some(x=>out.trimEnd().endsWith(x)))out=out.trimEnd()+' '+t;else out+=(out?'\n\n':'')+t}
-  return {txt:out,warn}};
+/* PDF -> text in the browser (works for PDFs with real Gujarati text; old-font or scanned PDFs are refused) */
+const pdfText=async f=>{const pj=await pdfJs();const doc=await pj.getDocument({data:await f.arrayBuffer()}).promise;const lines=[];
+  for(let p=1;p<=doc.numPages;p++){const tc=await (await doc.getPage(p)).getTextContent();let ln=null;
+    for(const it of tc.items){if(!('str' in it))continue;const y=it.transform[5],h=Math.abs(it.transform[3])||it.height||10;
+      if(!ln||Math.abs(ln.y-y)>h*.5){ln={p,y,h,s:''};lines.push(ln)}ln.s+=it.str;if(it.hasEOL)ln=null}}
+  const L=lines.map(l=>({...l,s:l.s.replace(/\s+/g,' ').trim()})).filter(l=>l.s&&!/^[\d૦-૯\s\-–.|]+$/.test(l.s));
+  const gaps=[];for(let i=1;i<L.length;i++)if(L[i].p===L[i-1].p){const g=L[i-1].y-L[i].y;if(g>0)gaps.push(g)}gaps.sort((a,b)=>a-b);const med=gaps.length?gaps[gaps.length>>1]:14;
+  let out='';for(let i=0;i<L.length;i++){const l=L[i],pv=L[i-1];let brk=!pv;if(pv){if(pv.s.startsWith('###')||l.s.startsWith('###'))brk=true;else if(pv.p===l.p)brk=(pv.y-l.y)>med*1.45;else brk=TERMS.some(t=>pv.s.endsWith(t))}
+    out+=(i?(brk?(pv.s.startsWith('###')?'\n':'\n\n'):' '):'')+l.s}
+  const gu=(out.match(/[઀-૿]/g)||[]).length,la=(out.match(/[A-Za-z]/g)||[]).length;
+  if(out.length<40*doc.numPages||gu<(gu+la)*.5)throw new Error('OLDFONT');return out};
+/* files -> text: .txt files as they are, PDFs through pdfText */
+const readDocs=async(files,prompt,st)=>{const fl=[...files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));let out='';
+  for(const f of fl){let t;if(/\.txt$/i.test(f.name)||f.type==='text/plain')t=await f.text();
+    else if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){st('Reading '+f.name+'…');try{t=await pdfText(f)}catch(e){if(MGERR(e)==='OLDFONT'){const x=new Error('OLDFONT');x.file=f.name;throw x}throw e}}
+    else throw new Error(f.name+' is not a PDF or a .txt file');
+    t=t.replace(/\r/g,'').trim();if(!/^### /m.test(t)){const nm=f.name.replace(/\.(txt|pdf)$/i,''),m=nm.match(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})/);
+      t='### '+(m?`${m[1]}-${m[2]}-${m[3]}`:'')+' | | '+nm.replace(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})/,'').replace(/[-_]+/g,' ').trim()+'\n'+t}
+    out+=(out?'\n\n':'')+t}
+  return {txt:out,warn:[]}};
 const nUnsure=bl=>bl.reduce((n,b)=>n+((b.x||'').match(/\[\?[^\]]*\?\]/g)||[]).length,0);
 const chip=n=>n?`<span class="mgchip warn">${n} word${n===1?'':'s'} to check</span>`:'<span class="mgchip ok">Ready</span>';
 /* blocks <-> editable text */
@@ -164,7 +171,6 @@ const mgOverview=()=>{const cards=[['patrika','Add issue','manage/patrika'],['sv
   <section class="mgstack"><h2>Sections</h2><div class="mggrid4">${cards.map(([c,a,h])=>`<div class="mgcard mgpad mgsc"><div><h3>${esc(MGSEC.find(x=>x[0]===c)[1])}</h3><div class="mgmute">${esc(mgCount(c)[1])}</div></div><div class="mgbtns"><a class="mgbtn s" href="#${open(c)}">Open</a>${a?`<a class="mgbtn s" href="#${h}">${MGI.plus} ${a}</a>`:''}</div></div>`).join('')}</div></section>
   <div class="mggrid3"><section class="mgcard mgpad mgstack mgspan2"><h2>Recent changes</h2><div class="mglog">${MG.ch.length?MG.ch.slice(0,8).map(x=>`<div><span>${esc(x.m)}</span><span class="mgmute">${mgWhen(x.t)}</span></div>`).join(''):'<p class="mgmute">Changes you make here will be listed.</p>'}</div></section>
   <div class="mgstack"><section class="mgcard mgpad mgstack"><h2>Readers</h2><div><b class="mgbig" id="mgrc">…</b> <span class="mgmute">invited readers</span></div><a class="mgbtn s" href="#manage/readers">Manage readers</a></section>
-  <section class="mgcard mgpad mgstack"><h2>Gemini</h2><p class="mgmute">${gKey()?'Connected. PDFs and pictures are read automatically.':'Not set up yet. Needed to read PDFs and pictures.'}</p><button class="mgbtn s" type="button" data-mg="key">${gKey()?'Change key':'Set up Gemini'}</button></section>
   <section class="mgcard mgpad mgstack"><h2>Backup</h2><p class="mgmute">One file with everything you added here. Keep it on your Mac.</p><button class="mgbtn s" type="button" data-mg="backup">Download backup</button></section></div></div>`};
 const mgBackup=async b=>{mgBusy(b,1,'Preparing…');try{let log=[];try{log=JSON.parse(await PSync.content(MGLOG))}catch(x){}const out={};
   for(const p of [...new Set([...log,'paravani/index.json','faxes/index.json','issues/index.json','issues/extras.json','pardarshi/index.json','granths/index.json','sv/index.json'])]){try{out[p]=await PSync.content(p)}catch(x){}}
@@ -265,10 +271,11 @@ const MGA={};
 const mgDrop=(id,acc,label,hint)=>`<label class="mgdrop" id="${id}z">${MGI.up}<b>${label}</b><span class="mgmute">${hint}</span><span class="mgbtn s">Choose file</span><input type="file" id="${id}" accept="${acc}" multiple hidden></label>`;
 const mgDropInit=(id,fn)=>{const z=$(id+'z'),inp=$(id);if(!z)return;inp.onchange=()=>{if(inp.files.length)fn([...inp.files])};
   z.ondragover=e=>{e.preventDefault();z.classList.add('over')};z.ondragleave=()=>z.classList.remove('over');z.ondrop=e=>{e.preventDefault();z.classList.remove('over');if(e.dataTransfer.files.length)fn([...e.dataTransfer.files])}};
-const mgGemRow=()=>`<div class="mgrow2"><span class="mgmute">${gKey()?'Gemini is connected. PDFs and pictures are read automatically.':'PDFs and pictures need Gemini (free, set up once). Text files work without it.'}</span><button class="mgbtn s" type="button" data-mg="key">${gKey()?'Change key':'Set up Gemini'}</button></div>`;
-const mgReadFiles=async(files,prompt,box)=>{const st=t=>{box.innerHTML=`<div class="mgsoft mgpad mgstack"><b>Reading ${esc(files.map(f=>f.name).join(', '))}</b><span>${esc(t)}</span><span class="mgmute mgsmall">A 12-page PDF takes about a minute. Keep this page open.</span></div>`};
-  try{const r=await readDocs(files,prompt,st);box.innerHTML=r.warn.length?`<div class="mgsoft mgpad"><span class="mgchip warn">Check</span> Gemini may have stopped early in ${esc(r.warn.join(', '))}. Check the end of that part.</div>`:'';return r.txt}
-  catch(e){if(MGERR(e)==='NOKEY'){box.innerHTML='<div class="mgsoft mgpad">PDFs and pictures need Gemini. <button class="mgbtn s" type="button" data-mg="key">Set up Gemini</button> then choose the file again.</div>'}else box.innerHTML=`<div class="mgsoft mgpad">Could not read the file: ${esc(MGERR(e))}</div>`;return null}};
+const mgGemRow=k=>`<div class="mgrow2"><span class="mgmute">PDF in an old font or a scan? Convert it with Gemini using this prompt, then drop the .txt here.</span><button class="mgbtn s" type="button" data-mg="gprompt" data-p="${k}">Copy Gemini prompt</button></div>`;
+const mgReadFiles=async(files,prompt,box,k)=>{const st=t=>{box.innerHTML=`<div class="mgsoft mgpad"><span>${esc(t)}</span></div>`};
+  try{const r=await readDocs(files,prompt,st);box.innerHTML='';return r.txt}
+  catch(e){if(MGERR(e)==='OLDFONT')box.innerHTML=`<div class="mgsoft mgpad mgstack"><b>${esc(e.file||'This PDF')} can't be read directly</b><span>It uses an old Gujarati font or is a scan. Give the PDF to Gemini with the prompt, save its answer as a .txt file, and drop that here.</span><button class="mgbtn s" type="button" data-mg="gprompt" data-p="${k}">Copy Gemini prompt</button></div>`;
+    else box.innerHTML=`<div class="mgsoft mgpad">Could not read the file: ${esc(MGERR(e))}</div>`;return null}};
 const mgAddTargets=()=>{const T=[];for(const s of MG.pv.sections)T.push({v:s.id==='akshar'?'akshar':'paravani:'+s.id,c:s.id==='akshar'?'akshar':'paravani',name:s.id==='akshar'?'Akshar Vani':'Paravani › '+s.name,subs:s.subs,sec:s});
   T.push({v:'pardarshi',c:'pardarshi',name:'Pardarshi Paravani',subs:MG.pp.folders});return T};
 const mgAdd=(c,fk)=>{const T=mgAddTargets();let t=T.find(x=>x.c===c&&(!fk||x.subs.some(u=>u.id===fk)))||T.find(x=>x.c===c)||T[0];MGA.t=t;MGA.fk=fk||(t.subs[0]&&t.subs[0].id)||'';MGA.P=[];
@@ -278,12 +285,12 @@ const mgAdd=(c,fk)=>{const T=mgAddTargets();let t=T.find(x=>x.c===c&&(!fk||x.sub
   <label class="mgfld">Folder<select id="mgaf"></select></label></div>
   <label class="mgfld" id="mganl" hidden>New folder name<input id="mgan" placeholder="e.g. Pune Shibir 2023"></label>
   <label class="mgfld" id="mgabl">Spoken by<select id="mgab">${BYS.map(b=>`<option>${b}</option>`).join('')}</select></label></section>
-  <section class="mgcard mgpad mgstack"><div class="mgstep"><b>2</b> Add the PDF or text file</div>${mgDrop('mgaf1','.pdf,.txt,application/pdf,text/plain','Drop a PDF or a .txt file here','Any PDF works, even ones in old Gujarati fonts or scans.')}<div id="mgast"></div>${mgGemRow()}</section>
+  <section class="mgcard mgpad mgstack"><div class="mgstep"><b>2</b> Add the PDF or text file</div>${mgDrop('mgaf1','.pdf,.txt,application/pdf,text/plain','Drop a PDF or a .txt file here','A PDF with normal Gujarati text, or a .txt file (for example from Gemini).')}<div id="mgast"></div>${mgGemRow('pv')}</section>
   <section class="mgcard mgpad mgstack"><div class="mgstep"><b>3</b> Check and publish</div><div id="mgap"><p class="mgmute">The pravachans found in your file will show here.</p></div></section>`};
 const mgAddInit=()=>{const fill=()=>{const t=MGA.t=mgAddTargets().find(x=>x.v===$('mgas').value);$('mgaf').innerHTML=t.subs.map(u=>`<option value="${esc(u.id)}"${u.id===MGA.fk?' selected':''}>${esc(u.name)}</option>`).join('')+'<option value="">+ New folder…</option>';
     if(!t.subs.some(u=>u.id===MGA.fk))$('mgaf').value=t.subs[0]?t.subs[0].id:'';$('mganl').hidden=!!$('mgaf').value;$('mgabl').hidden=t.c==='pardarshi';$('mgab').value=t.c==='akshar'?BYS[1]:BYS[0]};
   fill();$('mgas').onchange=()=>{MGA.fk='';fill()};$('mgaf').onchange=()=>{MGA.fk=$('mgaf').value;$('mganl').hidden=!!$('mgaf').value};
-  mgDropInit('mgaf1',async files=>{MGA.name=files.map(f=>f.name).join(', ');const txt=await mgReadFiles(files,GEMINI,$('mgast'));if(txt==null)return;MGA.P=parseTxt(txt,files[0].name.replace(/\.(txt|pdf)$/i,''));mgAddDraw()})};
+  mgDropInit('mgaf1',async files=>{MGA.name=files.map(f=>f.name).join(', ');const txt=await mgReadFiles(files,GEMINI,$('mgast'),'pv');if(txt==null)return;MGA.P=parseTxt(txt,files[0].name.replace(/\.(txt|pdf)$/i,''));mgAddDraw()})};
 const mgAddDraw=()=>{const P=MGA.P,box=$('mgap');if(!P.length){box.innerHTML='<p class="mgmute">No text found in this file.</p>';return}
   box.innerHTML=`<p class="mgmute">Found ${P.length} pravachan${P.length===1?'':'s'} in <b>${esc(MGA.name)}</b>. Fix a title or date here if needed.</p><div class="mgtw"><table class="mgt"><thead><tr><th scope="col" style="width:20%">Date</th><th scope="col" style="width:50%">Title</th><th scope="col" style="width:18%">Check</th><th scope="col" style="width:12%;text-align:right">Text</th></tr></thead><tbody>
   ${P.map((x,i)=>`<tr><td><input class="mgin" data-pd="${i}" value="${esc(x.dt)}" aria-label="Date" placeholder="23 Apr 2022"></td><td><input class="mgin gu" data-pt="${i}" value="${esc(x.title)}" aria-label="Title"></td><td>${chip(nUnsure(x.blocks))}</td><td style="text-align:right"><button class="mgbtn s" type="button" data-mg="aprev" data-ix="${i}">Preview</button></td></tr>`).join('')}</tbody></table></div>
@@ -306,9 +313,9 @@ const mgAddPub=async b=>{const info=$('mgai');const P=MGA.P,t=MGA.t;for(const x 
     await mgPut(files,`Added ${P.length} pravachan${P.length===1?'':'s'} to ${u.name}`);say('Published');location.hash='manage/sec/'+t.c+'/'+encodeURIComponent(u.id)}catch(e){info.textContent='Could not publish: '+MGERR(e);mgBusy(b,0)}};
 /* ---------- add a granth ---------- */
 const mgBookDlg=()=>{let CH=[];mgDlg(`<form method="dialog" class="mgcard mgpad mgstack mgwide"><h2>Add a book</h2><div class="mggrid2"><label class="mgfld">Book name<input id="mgbn" placeholder="e.g. Amrut Bindu 2"></label><label class="mgfld">By<select id="mgbb">${BYS.map(b=>`<option>${b}</option>`).join('')}</select></label></div>
-  ${mgDrop('mgbf','.pdf,.txt,application/pdf,text/plain','Drop the book PDF or a .txt file','Chapters are found from the headings.')}<div id="mgbst"></div><div id="mgbp"></div><p class="mgmute" id="mgbi"></p>
+  ${mgDrop('mgbf','.pdf,.txt,application/pdf,text/plain','Drop the book PDF or a .txt file','Chapters are found from the headings (lines starting with #).')}${mgGemRow('book')}<div id="mgbst"></div><div id="mgbp"></div><p class="mgmute" id="mgbi"></p>
   <div class="mgbtns end"><button class="mgbtn" value="cancel" formnovalidate>Cancel</button><button class="mgbtn p" id="mgbsave" type="button" disabled>Add book</button></div></form>`);
-  mgDropInit('mgbf',async files=>{$('mgbsave').disabled=true;const txt=await mgReadFiles(files,GEMINI_G,$('mgbst'));if(txt==null)return;CH=parseIssueTxt(txt);if(!$('mgbn').value)$('mgbn').value=files[0].name.replace(/\.(txt|pdf)$/i,'');
+  mgDropInit('mgbf',async files=>{$('mgbsave').disabled=true;const txt=await mgReadFiles(files,GEMINI_G,$('mgbst'),'book');if(txt==null)return;CH=parseIssueTxt(txt);if(!$('mgbn').value)$('mgbn').value=files[0].name.replace(/\.(txt|pdf)$/i,'');
     $('mgbp').innerHTML=CH.length?`<p class="mgmute">${CH.length} chapter${CH.length===1?'':'s'} found:</p><ol class="mgol gu">${CH.map(x=>`<li>${esc(x.title)} ${nUnsure(x.blocks)?chip(nUnsure(x.blocks)):''}</li>`).join('')}</ol>`:'<p class="mgmute">No text found.</p>';$('mgbsave').disabled=!CH.length});
   $('mgbsave').onclick=async e=>{const nm=$('mgbn').value.trim();if(!nm){$('mgbi').textContent='Type the book name.';return}mgBusy(e.target,1,'Saving…');try{let id='bk-g-'+slug(nm);while(MG.gr.books.some(b=>b.id===id))id+='-2';
     MG.gr.books.push({id,name:nm});await mgPut([['books/'+id+'.json',{id,name:nm,vol:nm,by:$('mgbb').value,articles:CH}],['granths/index.json',MG.gr]],'Added book '+nm);mgClose();location.hash='manage/sec/granths/'+id}catch(z){$('mgbi').textContent=MGERR(z);mgBusy(e.target,0)}}};
@@ -321,11 +328,11 @@ const mgPatrika=id=>{const it=MG.pi.find(x=>x.id===id);MGP.id=it?id:'';
   return mgCrumb([['Overview','manage'],['Patrika','manage/patrika'],['New issue','']])+mgHead('Add a Patrika issue','Readers get a “New issue” badge once you publish.')+`<div class="mgsplit">${list}<div class="mgstack mgright">
   <section class="mgcard mgpad mgstack"><div class="mgstep"><b>1</b> Which issue?</div><div class="mggrid3"><label class="mgfld">Month<select id="mgpm">${MON3.slice(1).map((m,i)=>`<option value="${i+1}"${i===(now.getMonth()+1)%12?' selected':''}>${m}</option>`).join('')}</select></label>
   <label class="mgfld">Year<input id="mgpy" inputmode="numeric" value="${now.getMonth()===11?now.getFullYear()+1:now.getFullYear()}"></label><label class="mgfld">Volume line<input id="mgpv" class="gu" placeholder="વર્ષ ૪ · અંક ૧૨"></label></div></section>
-  <section class="mgcard mgpad mgstack"><div class="mgstep"><b>2</b> Add the articles</div>${mgDrop('mgpf','.pdf,.txt,image/*,application/pdf,text/plain','Drop the patrika PDF, page photos, or a .txt','The app reads the pages, keeps only the articles in order, and joins “continued on page…” parts.')}<div id="mgpst"></div>${mgGemRow()}</section>
+  <section class="mgcard mgpad mgstack"><div class="mgstep"><b>2</b> Add the articles</div>${mgDrop('mgpf','.txt,text/plain','Drop the issue’s .txt file here','Make it with Gemini from the patrika pages, using the prompt below. Each article starts with a line beginning with #.')}<div id="mgpst"></div>${mgGemRow('pat')}</section>
   <section class="mgcard mgpad mgstack"><div class="mgstep"><b>3</b> Check and publish</div><div id="mgpa"><p class="mgmute">The articles found will show here.</p></div></section></div></div>`};
 const mgPatrikaInit=async()=>{if(MGP.id){const box=$('mgpi');const is=await rawJ('issues/'+MGP.id+'.json');MGP.is=is;
     box.innerHTML=`<div class="mgtw"><table class="mgt"><thead><tr><th scope="col" style="width:6%">#</th><th scope="col" style="width:64%">Article</th><th scope="col" style="width:30%;text-align:right">Actions</th></tr></thead><tbody>${is.articles.map((a,i)=>`<tr><td class="mgmute">${i+1}</td><td><div class="gu mgtt">${esc(a.title)}</div><div class="mgmute mgsmall gu">${esc((a.subs||[]).join(' · '))}</div></td><td><div class="mgbtns end"><button class="mgbtn s" type="button" data-mg="pedit" data-ix="${i}">Edit</button></div></td></tr>`).join('')}</tbody></table></div>`;return}
-  mgDropInit('mgpf',async files=>{MGP.name=files.length===1?files[0].name:files.length+' files';const txt=await mgReadFiles(files,GEMINI_P,$('mgpst'));if(txt==null)return;MGP.A=parseIssueTxt(txt);MGP.th=[];mgPatrikaDraw()})};
+  mgDropInit('mgpf',async files=>{MGP.name=files.length===1?files[0].name:files.length+' files';const txt=await mgReadFiles(files,GEMINI_P,$('mgpst'),'pat');if(txt==null)return;MGP.A=parseIssueTxt(txt);MGP.th=[];mgPatrikaDraw()})};
 const mgPatrikaDraw=()=>{const A=MGP.A,box=$('mgpa');if(!A.length){box.innerHTML='<p class="mgmute">No articles found.</p>';return}
   const y=+$('mgpy').value,m=+$('mgpm').value,id=`${y}-${pad2(m)}`;
   box.innerHTML=`<p class="mgmute">Found ${A.length} article${A.length===1?'':'s'} in ${esc(MGP.name)}. Open one to read it as readers will, and fix a word if needed.${MG.pi.some(x=>x.id===id)?' <b>'+MON3[m]+' '+y+' already exists and will be replaced.</b>':''}</p>
@@ -425,7 +432,7 @@ const manageView=async h=>{cur=null;if(!GATED||!isAdmin()){location.hash='librar
   app.innerHTML='<div class="mg2"><p class="mgmute" style="padding:40px">Loading…</p></div>';
   await mgRoute();
   app.onclick=async e=>{const b=e.target.closest('[data-mg]');if(!b)return;const a=b.dataset.mg;
-    try{if(a==='key'){mgKeyDlg(()=>mgRoute());return}if(a==='backup'){mgBackup(b);return}
+    try{if(a==='gprompt'){const P={pv:GEMINI,pat:GEMINI_P,book:GEMINI_G}[b.dataset.p]||GEMINI;try{await navigator.clipboard.writeText(P);say('Prompt copied. Paste it into Gemini with the PDF.')}catch(x){mgDlg(`<form method="dialog" class="mgcard mgpad mgstack mgwide"><h2>Gemini prompt</h2><textarea rows="14" readonly>${esc(P)}</textarea><div class="mgbtns end"><button class="mgbtn">Close</button></div></form>`)}return}if(a==='backup'){mgBackup(b);return}
       if(a==='aprev'){const x=MGA.P[+b.dataset.ix];mgEditDlg({head:'Check pravachan',title:x.title,sub:x.dt,subLabel:'Date',text:bl2txt(x.blocks),onSave:async(t,s,tx)=>{x.title=t;x.dt=s;x.blocks=txt2bl(tx,x.blocks);mgAddDraw()}});return}
       if(a==='apub'){await mgAddPub(b);return}
       if(['pread','pthrm','pedit','rmissue','ppub'].includes(a)){await mgPatAct(a,b);return}

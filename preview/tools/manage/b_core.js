@@ -32,19 +32,26 @@ const pdfUnits=async(buf,name)=>{try{const {PDFDocument}=await pdfLibJ();const s
     return out}catch(e){if(buf.byteLength>18e6)throw new Error(name+' could not be split and is too big to send whole');return [{parts:[{inline_data:{mime_type:'application/pdf',data:b64(buf)}}],a:0,b:0,n:0,name}]}};
 const imgB64=f=>new Promise((res,rej)=>{const img=new Image();img.onload=()=>{let w=img.naturalWidth,h=img.naturalHeight;const s=Math.min(1,2200/Math.max(w,h));w=Math.round(w*s);h=Math.round(h*s);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(img.src);res(c.toDataURL('image/jpeg',.88).split(',')[1])};img.onerror=()=>rej(new Error(f.name+' is not a picture the browser can open'));img.src=URL.createObjectURL(f)});
 const TERMS=['.','!','?','’','”','…','***',':','-','॥','।',')'];
-/* files -> text. Text files are used as they are; PDFs and pictures go through Gemini part by part. */
-const readDocs=async(files,prompt,st)=>{const fl=[...files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));let out='',warn=[];
-  const txts=fl.filter(f=>/\.txt$/i.test(f.name)||f.type==='text/plain');for(const f of txts)out+=(out?'\n\n':'')+await f.text();
-  const units=[];for(const f of fl){if(txts.includes(f))continue;if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){st('Opening '+f.name+'…');units.push(...await pdfUnits(await f.arrayBuffer(),f.name))}}
-  const imgs=fl.filter(f=>!txts.includes(f)&&/^image\//.test(f.type));for(let i=0;i<imgs.length;i+=6){const g=imgs.slice(i,i+6);const parts=[];for(const f of g)parts.push({inline_data:{mime_type:'image/jpeg',data:await imgB64(f)}});units.push({parts,a:i+1,b:i+g.length,n:imgs.length,name:'pictures',img:1})}
-  if(units.length&&!gKey())throw new Error('NOKEY');
-  for(let i=0;i<units.length;i++){const u=units[i];const where=u.n?(u.img?`pictures ${u.a}–${u.b} of ${u.n}`:`pages ${u.a}–${u.b} of ${u.n}`):'the whole file';
-    st(`Gemini is reading ${u.name}, ${where}…`);
-    const note=units.length>1?`\n\nThis is part ${i+1} of ${units.length} of the same document (${where}). If it starts in the middle of a piece that began earlier, start directly with that text, without a heading line.`:'';
-    const r=await gGen([...u.parts,{text:prompt+'\nReply with the text only: no explanations and no code blocks.'+note}],st);if(r.cut)warn.push(where);
-    const t=r.txt.trim();if(!t)continue;
-    if(out&&!/^#/.test(t)&&!TERMS.some(x=>out.trimEnd().endsWith(x)))out=out.trimEnd()+' '+t;else out+=(out?'\n\n':'')+t}
-  return {txt:out,warn}};
+/* PDF -> text in the browser (works for PDFs with real Gujarati text; old-font or scanned PDFs are refused) */
+const pdfText=async f=>{const pj=await pdfJs();const doc=await pj.getDocument({data:await f.arrayBuffer()}).promise;const lines=[];
+  for(let p=1;p<=doc.numPages;p++){const tc=await (await doc.getPage(p)).getTextContent();let ln=null;
+    for(const it of tc.items){if(!('str' in it))continue;const y=it.transform[5],h=Math.abs(it.transform[3])||it.height||10;
+      if(!ln||Math.abs(ln.y-y)>h*.5){ln={p,y,h,s:''};lines.push(ln)}ln.s+=it.str;if(it.hasEOL)ln=null}}
+  const L=lines.map(l=>({...l,s:l.s.replace(/\s+/g,' ').trim()})).filter(l=>l.s&&!/^[\d૦-૯\s\-–.|]+$/.test(l.s));
+  const gaps=[];for(let i=1;i<L.length;i++)if(L[i].p===L[i-1].p){const g=L[i-1].y-L[i].y;if(g>0)gaps.push(g)}gaps.sort((a,b)=>a-b);const med=gaps.length?gaps[gaps.length>>1]:14;
+  let out='';for(let i=0;i<L.length;i++){const l=L[i],pv=L[i-1];let brk=!pv;if(pv){if(pv.s.startsWith('###')||l.s.startsWith('###'))brk=true;else if(pv.p===l.p)brk=(pv.y-l.y)>med*1.45;else brk=TERMS.some(t=>pv.s.endsWith(t))}
+    out+=(i?(brk?(pv.s.startsWith('###')?'\n':'\n\n'):' '):'')+l.s}
+  const gu=(out.match(/[઀-૿]/g)||[]).length,la=(out.match(/[A-Za-z]/g)||[]).length;
+  if(out.length<40*doc.numPages||gu<(gu+la)*.5)throw new Error('OLDFONT');return out};
+/* files -> text: .txt files as they are, PDFs through pdfText */
+const readDocs=async(files,prompt,st)=>{const fl=[...files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));let out='';
+  for(const f of fl){let t;if(/\.txt$/i.test(f.name)||f.type==='text/plain')t=await f.text();
+    else if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){st('Reading '+f.name+'…');try{t=await pdfText(f)}catch(e){if(MGERR(e)==='OLDFONT'){const x=new Error('OLDFONT');x.file=f.name;throw x}throw e}}
+    else throw new Error(f.name+' is not a PDF or a .txt file');
+    t=t.replace(/\r/g,'').trim();if(!/^### /m.test(t)){const nm=f.name.replace(/\.(txt|pdf)$/i,''),m=nm.match(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})/);
+      t='### '+(m?`${m[1]}-${m[2]}-${m[3]}`:'')+' | | '+nm.replace(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})/,'').replace(/[-_]+/g,' ').trim()+'\n'+t}
+    out+=(out?'\n\n':'')+t}
+  return {txt:out,warn:[]}};
 const nUnsure=bl=>bl.reduce((n,b)=>n+((b.x||'').match(/\[\?[^\]]*\?\]/g)||[]).length,0);
 const chip=n=>n?`<span class="mgchip warn">${n} word${n===1?'':'s'} to check</span>`:'<span class="mgchip ok">Ready</span>';
 /* blocks <-> editable text */
