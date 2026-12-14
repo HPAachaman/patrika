@@ -67,3 +67,4 @@
 .mgt .mgbtns{flex-wrap:nowrap}
 .mggrid3{align-items:start}
 .mgstack>.mgbtn{align-self:flex-start}
+.mgchk{display:flex;gap:8px;align-items:center;font-size:14px}.mgchk input{width:18px;height:18px}

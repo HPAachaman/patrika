@@ -44,11 +44,11 @@ const pdfText=async f=>{const pj=await pdfJs();const doc=await pj.getDocument({d
   const gu=(out.match(/[઀-૿]/g)||[]).length,la=(out.match(/[A-Za-z]/g)||[]).length;
   if(out.length<40*doc.numPages||gu<(gu+la)*.5)throw new Error('OLDFONT');return out};
 /* files -> text: .txt files as they are, PDFs through pdfText */
-const readDocs=async(files,prompt,st)=>{const fl=[...files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));let out='';
+const readDocs=async(files,prompt,st,hdr)=>{const fl=[...files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));let out='';
   for(const f of fl){let t;if(/\.txt$/i.test(f.name)||f.type==='text/plain')t=await f.text();
     else if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){st('Reading '+f.name+'…');try{t=await pdfText(f)}catch(e){if(MGERR(e)==='OLDFONT'){const x=new Error('OLDFONT');x.file=f.name;throw x}throw e}}
     else throw new Error(f.name+' is not a PDF or a .txt file');
-    t=t.replace(/\r/g,'').trim();if(!/^### /m.test(t)){const nm=f.name.replace(/\.(txt|pdf)$/i,''),m=nm.match(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})/);
+    t=t.replace(/\r/g,'').trim();if(hdr&&!/^### /m.test(t)){const nm=f.name.replace(/\.(txt|pdf)$/i,''),m=nm.match(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})/);
       t='### '+(m?`${m[1]}-${m[2]}-${m[3]}`:'')+' | | '+nm.replace(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})/,'').replace(/[-_]+/g,' ').trim()+'\n'+t}
     out+=(out?'\n\n':'')+t}
   return {txt:out,warn:[]}};
@@ -66,3 +66,20 @@ const pvPack=u=>u.id==='swamishree'?'pk-gs':'pk-pv-'+u.id;
 const pvId=(u,n)=>u.id==='swamishree'?'bk-gs-'+pad2(n):'bk-pv-'+u.id+'-'+pad2(n);
 const itemNo=it=>+((it.id.match(/-(\d+)$/)||[0,0])[1]);
 const ddmm=s=>{const m=String(s||'').trim().match(/^(\d{1,2})[-./ ](\d{1,2})[-./ ](\d{4})$/);return m?`${+m[1]} ${MON3[+m[2]]} ${m[3]}`:''};
+
+/* granth "vat books": sv-91, sv-92 … read one vat per screen */
+const VBK=k=>/^sv-\d\d$/.test(k||'');
+const vbNextId=()=>{let m=90;for(const b of MG.gr.books)if(VBK(b.id))m=Math.max(m,+b.id.slice(3));return 'sv-'+(m+1)};
+const toVat=(arts,name,by,id)=>{const D='૦૧૨૩૪૫૬૭૮૯',gd=k=>String(k).replace(/\d/g,d=>D[d]);
+  const run=strict=>{let n=0,cv=null;const V=[],pre=[];const push=t=>{t=t.trim();if(!t)return;if(cv)cv.x+=(cv.x?' ':'')+t;else pre.push(t)};
+    for(const a of arts)for(const b of a.blocks||[]){let x=(b.x||'').replace(/\{\{pg:\d+\}\}/g,'');if(b.k==='h'){x=x.replace(/^[\s|]+/,'');if(!n&&!/[઀-૿]/.test(x))continue}
+      if(b.k==='h'&&!strict){if(n){V.push({k:'h',x});cv=null}else pre.push(x);continue}
+      if(!strict){n++;cv={k:'p',x:'',n};V.push(cv);push(x);continue}
+      for(;;){const k=n+1;const m=x.match(new RegExp('(^|\\s)\\(?(?:'+gd(k)+'|'+k+')\\s*[.)]\\s*'));if(!m)break;push(x.slice(0,m.index));n=k;cv={k:'p',x:'',n};V.push(cv);x=x.slice(m.index+m[0].length)}
+      push(x)}
+    return {n,V,pre}};
+  let r=run(true);if(r.n<3)r=run(false);
+  let title=(arts[0]&&arts[0].title)||'';if(/^લેખ\s*[૦-૯0-9]+$/.test(title))title='';let subs=[...((arts[0]&&arts[0].subs)||[])];const pre=r.pre;
+  if(!title&&pre.length){const p=pre.shift();const i=p.indexOf(' (');if(i>0){title=p.slice(0,i).trim();subs.push(p.slice(i+1).trim())}else title=p}
+  subs.push(...pre);title=title||name;
+  return {id,book:'sv',n:+id.slice(3),name,theme:title,by:by||'',articles:[{id:'a1',title,subs,pages:[],blocks:r.V.filter(b=>b.k!=='p'||b.x)}]}};
