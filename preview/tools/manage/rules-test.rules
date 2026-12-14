@@ -1,0 +1,34 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner() {
+      return request.auth != null && request.auth.token.email == 'owner@example.com';
+    }
+    function isReader() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/readers/$(request.auth.token.email.lower()));
+    }
+    function isGeneral() {
+      return get(/databases/$(database)/documents/readers/$(request.auth.token.email.lower())).data.get('g', 'full') == 'general';
+    }
+    function isAvm(id) {
+      return exists(/databases/$(database)/documents/content/_acl)
+        && get(/databases/$(database)/documents/content/_acl).data.get('avm', {}).get(id.split('~')[0], false) == true;
+    }
+    match /readers/{email} {
+      allow read: if isOwner() || (request.auth != null && request.auth.token.email.lower() == email);
+      allow write: if isOwner();
+    }
+    match /content/{id} {
+      allow read: if isOwner() || (isReader() && !(isAvm(id) && isGeneral()));
+      allow write: if isOwner();
+    }
+    match /stats/{day} {
+      allow read: if isOwner();
+      allow write: if isOwner() || isReader();
+    }
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
