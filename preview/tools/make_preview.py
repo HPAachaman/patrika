@@ -1021,3 +1021,13 @@ open(p,'w').write(s)
 p=os.path.join(P,'index.html');s=open(p).read()
 s=rep(s,".secs.two{grid-template-columns:1fr 1fr;gap:10px}",".secs.two{grid-template-columns:1fr 1fr;gap:10px}\n.mg .mgl{display:block;margin:10px 0;font-size:14px;color:var(--mute,#666)}.mg .mgl .field{display:block;width:100%;margin-top:4px;color:var(--ink,inherit)}.mg .mgpre{white-space:pre-wrap;font-size:13px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}.mg .mgsub{margin-left:12px}.mg .tdet{margin:8px 0}.mg .mgl[hidden]{display:none}")
 open(p,'w').write(s)
+
+# ---------- round 40: new Manage area (desktop layout, sections, add pravachans/books/issues from PDF via Gemini, faxes, readers)
+p=os.path.join(P,'app.js');s=open(p).read()
+_i=s.index('/* ---------- Manage (owner only, gated app) ---------- */');_j=s.index('const prasangView=async()=>{')
+s=s[:_i]+open('/tmp/mg2/manage2.js').read()+'\n'+s[_j:]
+s=rep(s,"    if(h==='manage'){await manageView();return restore()}","    if(h==='manage'||h.startsWith('manage/')){await manageView(h);return restore()}")
+open(p,'w').write(s)
+p=os.path.join(P,'index.html');s=open(p).read()
+s=rep(s,".secs.two{grid-template-columns:1fr 1fr;gap:10px}",".secs.two{grid-template-columns:1fr 1fr;gap:10px}\n"+open('/tmp/mg2/mg.css').read())
+open(p,'w').write(s)

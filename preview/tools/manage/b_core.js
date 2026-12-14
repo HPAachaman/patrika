@@ -1,0 +1,61 @@
+const MGLOG='manage/log.json',MGCH='manage/changes.json';
+const mgReset=()=>{lib=null;extras=null;pvIdx=null;faxIdx=null;grIdx=null;ppIdx=null;svIdx=null;for(const k in PK)delete PK[k];for(const k in cache)delete cache[k];};
+const mgPut=async(files,msg)=>{const meta=await PSync.meta();let log=[],ch=[];try{log=JSON.parse(await PSync.content(MGLOG))}catch(e){}try{ch=JSON.parse(await PSync.content(MGCH))}catch(e){}
+  for(const [path,obj] of files){const str=typeof obj==='string'?obj:JSON.stringify(obj);const h=await sha8(str);
+    let err=null;for(let t=0;t<3;t++){try{await PSync.putContent(path,str,h);err=null;break}catch(e){err=e;try{await PSync.refresh()}catch(x){}await new Promise(r=>setTimeout(r,2000*(t+1)))}}if(err)throw err;
+    meta[path]=h;if(!log.includes(path))log.push(path)}
+  await PSync.putContent(MGLOG,JSON.stringify(log),'');if(msg){ch.unshift({t:Date.now(),m:msg});await PSync.putContent(MGCH,JSON.stringify(ch.slice(0,40)),'')}
+  await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);mgReset()};
+const MGERR=x=>(x&&(x.code||x.message))||String(x);
+/* --- Gemini --- */
+const GK='hpa.gkey',GMD='hpa.gmodel',GAPI='https://generativelanguage.googleapis.com/v1beta/';
+const gKey=()=>localStorage.getItem(GK)||'';
+const gModels=async key=>{const r=await fetch(GAPI+'models?pageSize=200',{headers:{'x-goog-api-key':key}});if(!r.ok)throw new Error(r.status===400||r.status===403?'Google did not accept this key':'Gemini error '+r.status);
+  const d=await r.json();return (d.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace(/^models\//,''))};
+const gPick=L=>{const c=L.map(n=>{const m=n.match(/^gemini-(\d+(?:\.\d+)?)-(flash|pro)$/);return m?{n,v:+m[1],f:m[2]==='flash'}:null}).filter(Boolean);c.sort((a,b)=>(b.f-a.f)||(b.v-a.v));return c.length?c[0].n:'gemini-2.5-flash'};
+const gGen=async(parts,st)=>{const key=gKey();if(!key)throw new Error('Set up Gemini first');const model=localStorage.getItem(GMD)||'gemini-2.5-flash';
+  const cfgs=[{temperature:0,maxOutputTokens:65536,thinkingConfig:{thinkingBudget:0}},{temperature:0,maxOutputTokens:65536},{temperature:0}];
+  let ci=0;for(let t=0;t<6;t++){let r;try{r=await fetch(GAPI+'models/'+model+':generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:cfgs[ci]})})}catch(e){if(t<5){await new Promise(z=>setTimeout(z,5000));continue}throw new Error('No connection to Gemini')}
+    if(r.ok){const d=await r.json();const c=(d.candidates||[])[0];if(!c||!c.content)throw new Error('Gemini returned nothing'+(d.promptFeedback&&d.promptFeedback.blockReason?' ('+d.promptFeedback.blockReason+')':''));
+      let txt=(c.content.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');txt=txt.replace(/^\s*```[a-z]*\n/,'').replace(/\n```\s*$/,'');return {txt,cut:c.finishReason==='MAX_TOKENS'}}
+    if(r.status===400&&ci<cfgs.length-1){ci++;t--;continue}
+    if(r.status===429||r.status>=500){if(st)st(`Gemini is busy, trying again in ${20*(t+1)} seconds…`);await new Promise(z=>setTimeout(z,20000*(t+1)));continue}
+    let m='';try{m=(await r.json()).error.message}catch(e){}throw new Error('Gemini error '+r.status+(m?': '+m:''))}
+  throw new Error('Gemini is too busy right now. Try again in a few minutes.')};
+const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load '+src));document.head.appendChild(s)});
+const pdfLibJ=async()=>window.PDFLib||(await loadScript('lib/pdf-lib.min.js'),window.PDFLib);
+const pdfJs=async()=>{const m=await import(new URL('lib/pdf.min.mjs',location.href).href);m.GlobalWorkerOptions.workerSrc=new URL('lib/pdf.worker.min.mjs',location.href).href;return m};
+const b64=buf=>{let s='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
+const PER=6;
+const pdfUnits=async(buf,name)=>{try{const {PDFDocument}=await pdfLibJ();const src=await PDFDocument.load(buf,{ignoreEncryption:true});const n=src.getPageCount();const out=[];
+    for(let a=0;a<n;a+=PER){const d=await PDFDocument.create();const idx=[...Array(Math.min(PER,n-a)).keys()].map(i=>a+i);(await d.copyPages(src,idx)).forEach(p=>d.addPage(p));out.push({parts:[{inline_data:{mime_type:'application/pdf',data:b64(await d.save())}}],a:a+1,b:a+idx.length,n,name})}
+    return out}catch(e){if(buf.byteLength>18e6)throw new Error(name+' could not be split and is too big to send whole');return [{parts:[{inline_data:{mime_type:'application/pdf',data:b64(buf)}}],a:0,b:0,n:0,name}]}};
+const imgB64=f=>new Promise((res,rej)=>{const img=new Image();img.onload=()=>{let w=img.naturalWidth,h=img.naturalHeight;const s=Math.min(1,2200/Math.max(w,h));w=Math.round(w*s);h=Math.round(h*s);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(img.src);res(c.toDataURL('image/jpeg',.88).split(',')[1])};img.onerror=()=>rej(new Error(f.name+' is not a picture the browser can open'));img.src=URL.createObjectURL(f)});
+const TERMS=['.','!','?','’','”','…','***',':','-','॥','।',')'];
+/* files -> text. Text files are used as they are; PDFs and pictures go through Gemini part by part. */
+const readDocs=async(files,prompt,st)=>{const fl=[...files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));let out='',warn=[];
+  const txts=fl.filter(f=>/\.txt$/i.test(f.name)||f.type==='text/plain');for(const f of txts)out+=(out?'\n\n':'')+await f.text();
+  const units=[];for(const f of fl){if(txts.includes(f))continue;if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){st('Opening '+f.name+'…');units.push(...await pdfUnits(await f.arrayBuffer(),f.name))}}
+  const imgs=fl.filter(f=>!txts.includes(f)&&/^image\//.test(f.type));for(let i=0;i<imgs.length;i+=6){const g=imgs.slice(i,i+6);const parts=[];for(const f of g)parts.push({inline_data:{mime_type:'image/jpeg',data:await imgB64(f)}});units.push({parts,a:i+1,b:i+g.length,n:imgs.length,name:'pictures',img:1})}
+  if(units.length&&!gKey())throw new Error('NOKEY');
+  for(let i=0;i<units.length;i++){const u=units[i];const where=u.n?(u.img?`pictures ${u.a}–${u.b} of ${u.n}`:`pages ${u.a}–${u.b} of ${u.n}`):'the whole file';
+    st(`Gemini is reading ${u.name}, ${where}…`);
+    const note=units.length>1?`\n\nThis is part ${i+1} of ${units.length} of the same document (${where}). If it starts in the middle of a piece that began earlier, start directly with that text, without a heading line.`:'';
+    const r=await gGen([...u.parts,{text:prompt+'\nReply with the text only: no explanations and no code blocks.'+note}],st);if(r.cut)warn.push(where);
+    const t=r.txt.trim();if(!t)continue;
+    if(out&&!/^#/.test(t)&&!TERMS.some(x=>out.trimEnd().endsWith(x)))out=out.trimEnd()+' '+t;else out+=(out?'\n\n':'')+t}
+  return {txt:out,warn}};
+const nUnsure=bl=>bl.reduce((n,b)=>n+((b.x||'').match(/\[\?[^\]]*\?\]/g)||[]).length,0);
+const chip=n=>n?`<span class="mgchip warn">${n} word${n===1?'':'s'} to check</span>`:'<span class="mgchip ok">Ready</span>';
+/* blocks <-> editable text */
+const bl2txt=bl=>bl.map(b=>b.k==='h'?'### '+b.x:b.k==='v'?b.x.split('\n').map(l=>'> '+l).join('\n'):b.k==='b'?'- '+b.x:b.x).join('\n\n');
+const txt2bl=(t,old=[])=>{const out=t.replace(/\r/g,'').split(/\n\s*\n/).map(c=>c.trim()).filter(Boolean).map(c=>{const L=c.split('\n').map(x=>x.trim());
+    if(c.startsWith('### '))return {k:'h',x:c.slice(4).replace(/\n/g,' ')};if(L.every(x=>x.startsWith('>')))return {k:'v',x:L.map(x=>x.replace(/^>\s?/,'')).join('\n')};
+    if(c.startsWith('- '))return {k:'b',x:c.slice(2).replace(/\n/g,' ')};return {k:'p',x:L.join(' ')}});
+  if(out.length===old.length)out.forEach((b,i)=>{if(old[i].k===b.k)for(const k in old[i])if(!(k in b))b[k]=old[i][k]});return out};
+const dkey=s=>{const m=String(s||'').match(/(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})/);return m?m[3]+String(MON3.indexOf(m[2])).padStart(2,'0')+m[1].padStart(2,'0'):''};
+const pad2=n=>String(n).padStart(2,'0');
+const pvPack=u=>u.id==='swamishree'?'pk-gs':'pk-pv-'+u.id;
+const pvId=(u,n)=>u.id==='swamishree'?'bk-gs-'+pad2(n):'bk-pv-'+u.id+'-'+pad2(n);
+const itemNo=it=>+((it.id.match(/-(\d+)$/)||[0,0])[1]);
+const ddmm=s=>{const m=String(s||'').trim().match(/^(\d{1,2})[-./ ](\d{1,2})[-./ ](\d{4})$/);return m?`${+m[1]} ${MON3[+m[2]]} ${m[3]}`:''};

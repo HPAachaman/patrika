@@ -1,0 +1,25 @@
+const mgNavCounts=async()=>{try{const L=MGR.L||(MGR.L=await PSync.readers());const n=L.length;if($('mgnr'))$('mgnr').textContent=n;if($('mgrc'))$('mgrc').textContent=n}catch(e){}};
+let mgH='';
+const mgRoute=async()=>{const h=mgH;const p=h.split('/').map(decodeURIComponent);await mgLoad();const v=p[1]||'';let act='overview',main;
+  if(v==='sec'&&MGSEC.some(x=>x[0]===p[2])){act=p[2];main=await mgSection(p[2],p[3])}
+  else if(v==='add'){act=p[2]||'akshar';main=mgAdd(p[2]||'akshar',p[3])}
+  else if(v==='patrika'){act='patrika';main=mgPatrika(p[2])}
+  else if(v==='faxes'){act='faxes';main=mgFaxes(p[2])}
+  else if(v==='readers'){act='readers';main=mgReaders()}
+  else main=mgOverview();
+  app.innerHTML=mgShell(act,main);
+  try{const w=await PSync.who();if(w&&$('mgwho'))$('mgwho').textContent='Signed in'}catch(e){}
+  if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();
+  mgNavCounts()};
+const manageView=async h=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';return}mgH=h;document.body.classList.add('mgmode');tabbar.hidden=true;document.title='Manage · HP Aachaman';MGR.L=null;
+  app.innerHTML='<div class="mg2"><p class="mgmute" style="padding:40px">Loading…</p></div>';
+  await mgRoute();
+  app.onclick=async e=>{const b=e.target.closest('[data-mg]');if(!b)return;const a=b.dataset.mg;
+    try{if(a==='key'){mgKeyDlg(()=>mgRoute());return}if(a==='backup'){mgBackup(b);return}
+      if(a==='aprev'){const x=MGA.P[+b.dataset.ix];mgEditDlg({head:'Check pravachan',title:x.title,sub:x.dt,subLabel:'Date',text:bl2txt(x.blocks),onSave:async(t,s,tx)=>{x.title=t;x.dt=s;x.blocks=txt2bl(tx,x.blocks);mgAddDraw()}});return}
+      if(a==='apub'){await mgAddPub(b);return}
+      if(['pread','pthrm','pedit','rmissue','ppub'].includes(a)){await mgPatAct(a,b);return}
+      if(a.startsWith('fax')||a==='newcat'){await mgFaxAct(a,b);return}
+      if(['rchk','radd','rrm'].includes(a)){await mgRAct(a,b);return}
+      await mgSecAct(a,b)}catch(x){say('Something went wrong: '+MGERR(x))}};
+  window.addEventListener('hashchange',()=>{app.onclick=null;if(!location.hash.startsWith('#manage')){document.body.classList.remove('mgmode');tabbar.hidden=false}},{once:true})};
