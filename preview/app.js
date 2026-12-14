@@ -1166,7 +1166,7 @@ const route=async()=>{
     }
     if(h==='library'||!h){
       const last=store.get(K.last,null);
-      if(!h&&last&&!stack.slice(0,-1).length){history.replaceState(null,'','#issue-'+last);stack[stack.length-1]='issue-'+last;curHash='issue-'+last;saveNav();await issueView(last);return await restoreReading(last)}
+      
       await libraryView();return restore();
     }
     await libraryView();restore();
