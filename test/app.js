@@ -5,7 +5,7 @@ const app=$('app'),act=$('act'),sheet=$('sheet'),panel=$('panel'),toast=$('toast
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}if(window.PSync&&SYNCED.includes(k))window.PSync.touch()}};
 const GATED=/(^|\.)hpaachaman\.github\.io$/.test(location.hostname)||localStorage.getItem('hpa.gate')==='1';
-const SYNCED_LIVE=['pv.hl','pv.tags','pv.pos','pv.seen','pv.last','pv.hldel'];
+const SYNCED_LIVE=['pv.hl','pv.tags','pv.pos','pv.seen','pv.last','pv.hldel','pv.likes','pv.likedel','pv.favs','pv.favdel'];
 const SYNCED=GATED?SYNCED_LIVE:[];
 if(GATED)for(const k of ['hl','hldel','pos','seen','last','tags','hlsort','lastq','nav']){try{const o=localStorage.getItem('patrika.'+k);if(o!=null&&localStorage.getItem('pv.'+k)==null)localStorage.setItem('pv.'+k,o)}catch(e){}}
 const K={seen:'pv.seen',theme:'patrika.theme',fs:'patrika.fs',pos:'pv.pos',last:'pv.last',hl:'pv.hl',tags:'pv.tags'};
@@ -31,7 +31,7 @@ const cget=async u=>{const k=u.replace(/^(\.\.\/)+/,'');const key='/c/'+k+'?h='+
 const getJSON=async u=>{if(GATED&&CPATH.test(u))return JSON.parse(await cget(u));const r=await fetch(u,{cache:'no-cache'});if(!r.ok)throw new Error(u+' '+r.status);return r.json()};
 const loadLib=async(force)=>{if(force||!lib){lib=await getJSON('../issues/index.json');
   let seen=store.get(K.seen,null);
-  if(!seen){seen=lib.slice(1).map(x=>x.id);store.set(K.seen,seen)} // first visit: only the newest issue counts as new
+  if(!seen||!seen.length){seen=lib.slice(1).map(x=>x.id);store.set(K.seen,seen)} // first visit: only the newest issue counts as new
 }return lib};
 let extras=null;
 const loadExtras=async()=>{if(!extras){try{extras=await getJSON('../issues/extras.json')}catch(e){extras={thoughts:[],prasangs:[]}}}return extras};
@@ -101,21 +101,23 @@ const hlGroup=h=>HL.filter(x=>x.issue===h.issue&&x.ts===h.ts).sort((a,b)=>a.b.lo
 const hlGroups=()=>{const m=new Map();for(const h of HL){const k=h.issue+'|'+h.ts;if(!m.has(k))m.set(k,[]);m.get(k).push(h)}
   return [...m.values()].map(g=>{g.sort((a,b)=>a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s);const f=g[0];return{...f,t:g.map(x=>x.t).join('\n'),tags:[...new Set(g.flatMap(x=>x.tags||[]))],parts:g}})};
 /* ---------- my data: snapshot + merge (used by backup/restore and sync) ---------- */
-const snapshot=()=>({app:'patrika',v:1,at:Date.now(),hl:HL,hldel:store.get('pv.hldel',{}),tags:store.get(K.tags,[]),pos:store.get(K.pos,{}),seen:store.get(K.seen,[]),last:store.get(K.last,null)});
+const snapshot=()=>({app:'patrika',v:1,at:Date.now(),hl:HL,hldel:store.get('pv.hldel',{}),tags:store.get(K.tags,[]),pos:store.get(K.pos,{}),seen:store.get(K.seen,[]),last:store.get(K.last,null),likes:store.get('pv.likes',[]),likedel:store.get('pv.likedel',{}),favs:store.get('pv.favs',[]),favdel:store.get('pv.favdel',{})});
 const mergeData=(a,b)=>{const del={...(a.hldel||{})};for(const[k,v]of Object.entries(b.hldel||{}))del[k]=Math.max(del[k]||0,v);
   const m=new Map();for(const h of [...(a.hl||[]),...(b.hl||[])]){const o=m.get(h.id);if(!o||(h.u||h.ts)>(o.u||o.ts))m.set(h.id,h)}
   const hl=[...m.values()].filter(h=>!(del[h.id]&&del[h.id]>=(h.u||h.ts)));
   const pos={...(a.pos||{})};for(const[k,p]of Object.entries(b.pos||{})){const o=pos[k];if(!o||(p.t||0)>(o.t||0))pos[k]={...p,done:!!(p.done||o&&o.done)};else if(p.done)pos[k]={...o,done:true}}
-  return{hl,hldel:del,tags:[...new Set([...(a.tags||[]),...(b.tags||[])])],pos,seen:[...new Set([...(a.seen||[]),...(b.seen||[])])],last:a.last||b.last}};
-const applyData=d=>{HL=d.hl;store.set(K.hl,HL);store.set('pv.hldel',d.hldel);store.set(K.tags,d.tags);store.set(K.pos,d.pos);store.set(K.seen,d.seen);if(d.last)store.set(K.last,d.last)};
+  return{hl,hldel:del,tags:[...new Set([...(a.tags||[]),...(b.tags||[])])],pos,seen:[...new Set([...(a.seen||[]),...(b.seen||[])])],last:a.last||b.last,...mergeKeep(a,b)}};
+const mergeKeep=(a,b)=>{const mx=(x,y)=>{const o={...(x||{})};for(const[k,v]of Object.entries(y||{}))o[k]=Math.max(o[k]||0,v);return o};const one=(A,B,del,key,cap)=>{const m=new Map();for(const x of [...(A||[]),...(B||[])]){const k=key(x),o=m.get(k);if(!o||(x.u||x.ts||0)>(o.u||o.ts||0))m.set(k,x)}let L=[...m.values()].filter(x=>!(del[key(x)]&&del[key(x)]>=(x.u||x.ts||0)));if(cap)L=L.sort((p,q)=>(q.ts||0)-(p.ts||0)).slice(0,cap);return L};
+  const likedel=mx(a.likedel,b.likedel),favdel=mx(a.favdel,b.favdel);return{likes:one(a.likes,b.likes,likedel,x=>x.id),likedel,favs:one(a.favs,b.favs,favdel,x=>x.issue+'|'+x.a,10),favdel}};
+const applyData=d=>{HL=d.hl;store.set(K.hl,HL);store.set('pv.hldel',d.hldel);store.set(K.tags,d.tags);store.set(K.pos,d.pos);store.set(K.seen,d.seen);if(d.last)store.set(K.last,d.last);if(d.likes){LIKES=d.likes;LIKES0=LIKES.map(x=>x.id);store.set('pv.likes',LIKES);store.set('pv.likedel',d.likedel||{})}if(d.favs){FAVS=d.favs;FAVS0=FAVS.map(x=>x.issue+'|'+x.a);store.set('pv.favs',FAVS);store.set('pv.favdel',d.favdel||{})}};
 const saveBackup=async()=>{const blob=new Blob([JSON.stringify(snapshot())],{type:'application/json'});const name='patrika-backup-'+new Date().toISOString().slice(0,10)+'.json';const file=new File([blob],name,{type:'application/json'});
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e&&e.name==='AbortError')return}
   const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);say('Backup saved to Downloads')};
 const restoreBackup=f=>{const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.app!=='patrika'||!Array.isArray(d.hl))throw 0;const before=HL.length;applyData(mergeData(snapshot(),d));say(`Restored · ${HL.length-before} highlights added`);route()}catch(e){say("That file isn't a backup from this app")}};r.readAsText(f)};
-let LIKES=store.get('pv.likes',[]);const saveLikes=()=>store.set('pv.likes',LIKES);
+let LIKES=store.get('pv.likes',[]);let LIKES0=LIKES.map(x=>x.id);const tomb=(k,before,now)=>{const d=store.get(k,{});const t=Date.now();let ch=0;for(const x of before)if(!now.includes(x)){d[x]=t;ch=1}if(ch)store.set(k,d)};const saveLikes=()=>{const ids=LIKES.map(x=>x.id);tomb('pv.likedel',LIKES0,ids);LIKES0=ids;store.set('pv.likes',LIKES)};
 let pvIdx=null;const bkReg=d=>{for(const s of d.sections||[])for(const u of s.subs||[]){if(u.book)BKN[u.book]=u.name;for(const it of u.items||[])BKN[it.id]=it.name}for(const b of d.books||[])BKN[b.id]=b.name;return d};
 const loadPV=async()=>pvIdx||(pvIdx=bkReg(await getJSON('paravani/index.json')));
-let grIdx=null;const loadGR=async()=>grIdx||(grIdx=bkReg(await getJSON('granths/index.json')));
+let grIdx=null;const loadGR=async()=>grIdx||(grIdx=(d=>({...d,books:(d.books||[]).filter(b=>b.id!=='bk-g-nididhyaas-vaato')}))(bkReg(await getJSON('granths/index.json'))));
 let ppIdx=null;const loadPP=async()=>ppIdx||(ppIdx=bkReg(await getJSON('pardarshi/index.json')));
 const isGS=x=>/^bk-(gs|pv-[a-z0-9-]+)-\d\d$/.test(typeof x==='string'?x:x&&x.id);
 const isPP=x=>/^bk-(pp-\d\d-\d{3}|gs-\d\d|pv-[a-z0-9-]+-\d\d)$/.test(typeof x==='string'?x:x&&x.id);
@@ -123,14 +125,14 @@ const crumbs=l=>l.length?`<nav class="crumbs" aria-label="You are here">${l.map(
 const crumbFor=is=>{const id=is.id;const H=['Home','library'];
   if(isVB(id))return [H,['Granths','granths']];if(isND(id))return [H];if(isSV(id))return [H,['Swamini Vato','sv']];
   if(/^bk-pp-/.test(id)){const f=ppIdx&&ppIdx.folders&&ppIdx.folders.find(f=>f.items.some(x=>x.id===id));return [H,['Pardarshi Paravani','pardarshi'],...(f?[[f.name,'pardarshi-'+f.id.slice(3)]]:[])]}
-  if(isGS(id)&&pvIdx){for(const x of pvIdx.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id))return [H,...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani PDFs','paravani'],[x.name,'']]),...(u.items.length>1?[[u.name,'pvs-'+x.id+'-'+u.id]]:[])]}
-  if(/^bk-g-/.test(id))return [H,['Granths','granths']];if(isBK(id))return [H,['Paravani PDFs','paravani']];return [H,['Patrika','patrika']]};
+  if(isGS(id)&&pvIdx){for(const x of pvIdx.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id))return [H,...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani','paravani'],[x.name,'']]),...(u.items.length>1?[[u.name,'pvs-'+x.id+'-'+u.id]]:[])]}
+  if(/^bk-g-/.test(id))return [H,['Granths','granths']];if(isBK(id))return [H,['Paravani','paravani']];return [H,['Patrika','patrika']]};
 const ppFolderView=async fid=>{cur=null;const d=await loadPP();const f=d.folders.find(x=>x.id===fid);if(!f){location.hash='pardarshi';return}
   app.innerHTML=bar(f.name)+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],['Pardarshi Paravani','pardarshi']])}<h1>${esc(f.name)}</h1>${f.sub?`<p>${esc(f.sub)}</p>`:''}</div>
   <div class="issues">${f.items.map(b=>`<a class="row" href="#issue-${esc(b.id)}"><span style="flex:1"><b class="gu">${esc(b.title)}</b><small>${esc(b.sub)}${likeOf(b.id,1)?' · ♥':''}</small>${libPct(b.id)?`<span class="mini"><i style="width:${libPct(b.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join('')}</div><div class="foot"></div></div>`;
   document.title=f.name+' · HP Aachaman'};
 const ppLikeHTML=id=>{const L=likeOf(id,1);return `<button class="vb${L?' on':''}" data-pplike="1" aria-pressed="${!!L}">${L?'♥ Liked':'♡ Like'}</button><button class="vb" data-pptag="1">Tags${L&&L.tags.length?' ('+L.tags.length+')':''}</button>`};
-const FAVMAX=10;let FAVS=store.get('pv.favs',[]);const saveFavs=()=>store.set('pv.favs',FAVS);
+const FAVMAX=10;let FAVS=store.get('pv.favs',[]);const fk=f=>f.issue+'|'+f.a;let FAVS0=FAVS.map(fk);const saveFavs=()=>{const ks=FAVS.map(fk);tomb('pv.favdel',FAVS0,ks);FAVS0=ks;store.set('pv.favs',FAVS)};
 const favOf=(iid,aid)=>FAVS.find(f=>f.issue===iid&&f.a===aid);
 const favHref=f=>'#issue-'+f.issue+(isPP(f.issue)?'':'--'+f.a);
 const canFav=x=>{const i=typeof x==='string'?x:x&&x.id;return !!i&&!isSV(i)&&!/^bk-g-/.test(i)};
@@ -161,7 +163,7 @@ const granthsView=async()=>{cur=null;const d=await loadGR();
   <div class="issues">${d.books.length?d.books.map(b=>`<a class="row" href="#issue-${esc(b.id)}"><span class="cover grc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b>${libPct(b.id)?`<span class="mini"><i style="width:${libPct(b.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):'<p class="empty">Granths will appear here once you add them.</p>'}</div><div class="foot"></div></div>`;
   document.title='Granths · HP Aachaman'};
 const pvCount=d=>d.sections.reduce((t,s)=>t+s.subs.reduce((u,b)=>u+(b.items?b.items.length:b.book?b.n||0:(b.pdfs||[]).length),0),0);
-const paravaniView=async(only)=>{cur=null;const d0=await loadPV();const AK=only==='akshar',d={...d0,sections:d0.sections.filter(x=>AK?x.id==='akshar':x.id!=='akshar')},TT=AK?'Akshar Vani':'Paravani PDFs';
+const paravaniView=async(only)=>{cur=null;const d0=await loadPV();const AK=only==='akshar',d={...d0,sections:d0.sections.filter(x=>AK?x.id==='akshar':x.id!=='akshar')},TT=AK?'Akshar Vani':'Paravani';
   app.innerHTML=bar(TT)+`<div class="wrap"><div class="ihead"><h1>${TT}</h1>${AK?'':`<p>${d.sections.length} sections · ${pvCount(d)} pravachans</p>`}</div>
   ${d.sections.map(x=>(AK?'':`<div class="yr">${esc(x.name)}</div>`)+`<div class="issues">${x.subs.filter(hasC).length?x.subs.filter(hasC).map(b=>`<a class="row" href="${b.items&&b.items.length===1?'#issue-'+esc(b.items[0].id):b.book?'#issue-'+esc(b.book):'#pvs-'+esc(x.id)+'-'+esc(b.id)}"><span class="cover pvc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b>${b.book&&libPct(b.book)?`<span class="mini"><i style="width:${libPct(b.book)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):(AK?'<p class="empty">Pravachans coming soon.</p>':'<p class="empty">Sub-sections coming soon.</p>')}</div>`).join('')}<div class="foot"></div></div>`;
   document.title=TT+' · HP Aachaman'};
@@ -169,17 +171,17 @@ const pvDocView=async key=>{cur=null;const [k,id]=key.split('--');const d=await 
   const L=b?b.pdfs||[]:[],i=L.findIndex(p=>p.id===id),p=L[i];if(!p){app.innerHTML=bar('Paravani')+'<div class="wrap"><p class="empty">Not found.</p></div>';return}
   const doc=await getJSON('paravani/'+p.text);const prev=L[i-1],next=L[i+1];
   const para=t=>esc(t).replace(/\[\?(.+?)\?\]/g,'<mark class="unsure" title="Please check this word">$1</mark>');
-  app.innerHTML=bar(p.title,{sub:b.name+' · '+(i+1)+' of '+L.length})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani PDFs','paravani'],[x.name,'']]),[b.name,'pvs-'+k]])}<h1>${esc(p.title)}</h1><p>${esc(x.name)} · ${esc(b.name)}${p.date?' · '+esc(p.date):''}</p></div>
+  app.innerHTML=bar(p.title,{sub:b.name+' · '+(i+1)+' of '+L.length})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani','paravani'],[x.name,'']]),[b.name,'pvs-'+k]])}<h1>${esc(p.title)}</h1><p>${esc(x.name)} · ${esc(b.name)}${p.date?' · '+esc(p.date):''}</p></div>
   ${p.doubt?`<p class="hint">${p.doubt} word${p.doubt>1?'s':''} marked <mark class="unsure">like this</mark> may be wrongly converted from the old font. Please check.</p>`:''}
   <div class="txt">${doc.paras.map(t=>`<p>${para(t)}</p>`).join('')}</div>
   <div class="vnav"><button class="ib${prev?'':' edge'}" data-pvgo="${prev?esc(k+'--'+prev.id):''}" aria-label="Previous">←</button><a class="vmid" href="#pvs-${esc(k)}">${esc(b.name)}</a><button class="ib${next?'':' edge'}" data-pvgo="${next?esc(k+'--'+next.id):''}" aria-label="Next">→</button></div><div class="foot"></div></div>`;
   app.querySelectorAll('[data-pvgo]').forEach(e=>e.onclick=()=>{if(e.dataset.pvgo)location.replace('#pvd-'+e.dataset.pvgo)});
   document.title=p.title+' · HP Aachaman'};
 const pvSubView=async k=>{cur=null;const d=await loadPV();let x,b;for(const s of d.sections)for(const u of s.subs)if(s.id+'-'+u.id===k){x=s;b=u}
-  if(!b){app.innerHTML=bar('Paravani PDFs')+'<div class="wrap"><p class="empty">Not found.</p></div>';return}const L=b.pdfs||[];
-  if(b.items){app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani PDFs','paravani'],[x.name,'']])])}<h1>${esc(b.name)}</h1><p>${esc(x.name)}${b.sub?' · '+esc(b.sub):''}</p></div>
+  if(!b){app.innerHTML=bar('Paravani')+'<div class="wrap"><p class="empty">Not found.</p></div>';return}const L=b.pdfs||[];
+  if(b.items){app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani','paravani'],[x.name,'']])])}<h1>${esc(b.name)}</h1><p>${esc(x.name)}${b.sub?' · '+esc(b.sub):''}</p></div>
   <div class="issues">${b.items.map(it=>`<a class="row" href="#issue-${esc(it.id)}"><span style="flex:1"><b>${esc(it.title)}</b><small>${esc(it.sub)}${likeOf(it.id,1)?' · ♥':''}${FAVS.some(f=>f.issue===it.id)?' · ★':''}</small>${libPct(it.id)?`<span class="mini"><i style="width:${libPct(it.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join('')}</div><div class="foot"></div></div>`;document.title=b.name+' · HP Aachaman';return}
-  app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani PDFs','paravani'],[x.name,'']])])}<h1>${esc(b.name)}</h1><p>${esc(x.name)} · ${L.length} PDFs</p></div>
+  app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani','paravani'],[x.name,'']])])}<h1>${esc(b.name)}</h1><p>${esc(x.name)} · ${L.length} PDFs</p></div>
   <div class="issues">${L.length?L.map((p,i)=>`${p.text?`<a class="row" href="#pvd-${esc(k)}--${esc(p.id)}">`:`<a class="row" href="${esc('paravani/'+p.file)}" target="_blank" rel="noopener">`}<span class="pnum">${i+1}</span><span style="flex:1"><b>${esc(p.title||p.file)}</b>${p.date?`<small>${esc(p.date)}</small>`:''}</span><span aria-hidden="true">${p.text?'→':'PDF'}</span></a>`).join(''):'<p class="empty">No PDFs here yet.</p>'}</div><div class="foot"></div></div>`;
   document.title=b.name+' · HP Aachaman'};
 let faxIdx=null;const loadFax=async()=>{if(faxIdx)return faxIdx;const d=await getJSON('faxes/index.json');
@@ -286,20 +288,20 @@ const libraryView=async(mode)=>{
     app.innerHTML=bar('Patrika')+`<div class="wrap"><div class="ihead"><h1>Patrika</h1><p>Monthly issues, newest first.</p></div>${offlineNote()}${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.</div></div>`;
     document.title='Patrika · HP Aachaman';return}
   const newest=l[0];let svx=null,fx=null,pvx=null,grx=null;try{pvx=await loadPV()}catch(e){}try{grx=await loadGR()}catch(e){}let ppx=null;try{ppx=await loadPP()}catch(e){}try{svx=await loadSV()}catch(e){}try{fx=await loadFax()}catch(e){}
-  const secs=`<div class="secs two"><a class="sec" href="#favs"><span class="cover ti fvc" aria-hidden="true">${tsvg('favs')}</span><span style="flex:1"><b>Favourites</b></span><span class="arr" aria-hidden="true">→</span></a><a class="sec" data-sec="patrika" href="#patrika"><span class="cover ti" aria-hidden="true">${tsvg('patrika')}</span><span style="flex:1"><b>Patrika</b><small>Monthly issues${newest?' · latest '+esc(issueName(newest)):''}</small>${fresh.length?'<span class="new">New</span>':''}</span><span class="arr" aria-hidden="true">→</span></a>
+  const secs=`<div class="secs two"><a class="sec" data-sec="patrika" href="#patrika"><span class="cover ti" aria-hidden="true">${tsvg('patrika')}</span><span style="flex:1"><b>Patrika</b><small>Monthly issues${newest?' · latest '+esc(issueName(newest)):''}</small>${fresh.length?'<span class="new">New</span>':''}</span><span class="arr" aria-hidden="true">→</span></a>
     ${svx?`<a class="sec" data-sec="sv" href="#sv"><span class="cover ti svc" aria-hidden="true">${tsvg('sv')}</span><span style="flex:1"><b>Swamini Vato</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${svx&&svx.nd?`<a class="sec" href="#issue-sv-90"><span class="cover ti ndc" aria-hidden="true">${tsvg('nd')}</span><span style="flex:1"><b>Nididhyaas Vaato</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${fx?`<a class="sec" data-sec="faxes" href="#faxes"><span class="cover ti fxc" aria-hidden="true">${tsvg('faxes')}</span><span style="flex:1"><b>Faxes</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
-    ${pvx?`<a class="sec" data-sec="paravani" href="#paravani"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>Paravani PDFs</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
+    ${pvx?`<a class="sec" data-sec="paravani" href="#paravani"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>Paravani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${ppx?`<a class="sec" data-sec="pardarshi" href="#pardarshi"><span class="cover ti ppc" aria-hidden="true">${tsvg('pardarshi')}</span><span style="flex:1"><b>Pardarshi Paravani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${pvx&&pvx.sections.some(x=>x.id==='akshar')?`<a class="sec" data-sec="akshar" href="#akshar"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>Akshar Vani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     <a class="sec" data-sec="granths" href="#granths"><span class="cover ti grc" aria-hidden="true">${tsvg('granths')}</span><span style="flex:1"><b>Granths</b></span><span class="arr" aria-hidden="true">→</span></a></div>`;
   const svlast=store.get('pv.svlast',null),svlp=svx&&svlast&&svx.prakarans.find(p=>p.id===svlast);
   const svc=svlp?`<a class="row svcont" href="#issue-${esc(svlp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(svlp.id)}% read</small><b class="en">${esc(svlp.name)}</b></span><span aria-hidden="true">→</span></a>`:'';
   app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><i></i></div></div>
-  <div class="wrap">${offlineNote()}${tod}${secs}${main}${installCard()}
-  <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${(hlGroups().length+LIKES.length)||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>All issues</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
-  <div class="foot"><a href="#sync">Sync across devices</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#manage"><b>Manage</b></a>':''):''}</div></div>`;
+  <div class="wrap">${offlineNote()}${tod}${main}${secs}${installCard()}
+  <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${(hlGroups().length+LIKES.length)||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>Everything</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
+  <div class="foot"><a href="#sync">${GATED?'Your account':'Sync across devices'}</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#manage"><b>Manage</b></a>':''):''}</div></div>`;
   document.title='HP Aachaman';
 };
 
@@ -359,11 +361,12 @@ const issueView=async(id,opt={})=>{
   const is=await loadIssue(id);if(isSV(is)&&!isND(is))try{await loadSVI()}catch(e){}const ex=await loadExtras();cur=is;if(!opt.jump){store.set(K.last,id)}markSeen(id);
   if(isSV(id)&&!isND(id))store.set('pv.svlast',id);
   if(isGS(id))await loadPV();const sv=isSV(id),pp=isPP(id);let l=sv?(await loadSV()).prakarans:pp?(isGS(id)?(()=>{for(const x of pvIdx.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id))return [...u.items].reverse();return []})():[...(await loadPP()).books].reverse()):await loadLib();if(sv)l=[...l].reverse();const ix=l.findIndex(x=>x.id===id);const newer=ix>0?l[ix-1]:null,older=ix>=0?l[ix+1]:null;
-  const arts=sv?svArts(is):is.articles.map((a,k)=>{const nx=is.articles[k+1];return `<section class="art" id="${esc(a.id)}"><h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}${isSV(is)?'':isPP(is)?`<div class="vtools"><span id="pplk" style="display:contents">${ppLikeHTML(is.id)}</span>${favBtn(a.id)}</div><button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this pravachan</button>`:`${canFav(is)?`<div class="vtools favl">${favBtn(a.id)}</div>`:''}<button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this article</button>`}
+  const arts=sv?svArts(is):is.articles.map((a,k)=>{const nx=is.articles[k+1];return `<section class="art" id="${esc(a.id)}">${pp?'':`<h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}`}${isSV(is)?'':isPP(is)?`<div class="vtools"><span id="pplk" style="display:contents">${ppLikeHTML(is.id)}</span>${favBtn(a.id)}</div><button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this pravachan</button>`:`${canFav(is)?`<div class="vtools favl">${favBtn(a.id)}</div>`:''}<button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this article</button>`}
     <div class="txt">${a.blocks.map((b,i)=>blockHTML(b,a.id+'-'+i)).join('')}</div>
     ${nx&&!isSV(is)?`<button class="nextart" data-goto="${esc(nx.id)}"><small>Next article</small><b>${esc(nx.title)}</b><span aria-hidden="true">→</span></button>`:''}</section>`}).join('');
   const extra=`<button class="ib" data-do="index" aria-label="Contents">${I.list}</button><button class="ib" data-do="speak" aria-label="Read aloud">${I.speak}</button><button class="ib" data-do="look" aria-label="Text size and theme">Aa</button>`;
-  app.innerHTML=bar(issueName(is),{sub:'',extra,prog:true})+`<div class="wrap"><div class="ihead">${crumbs(crumbFor(is))}<h1 class="en">${esc(issueName(is))}</h1>${is.vol?`<p>${esc(volText(is.vol))}</p>`:''}</div>
+  const pa=pp&&is.articles[0],pcr=crumbFor(is),pcoll=pcr.length>1?pcr[pcr.length-1][0]:'';
+  app.innerHTML=bar(issueName(is),{sub:'',extra:pp?extra.replace(/<button class="ib" data-do="index"[^>]*>.*?<\/button>/,''):extra,prog:true})+`<div class="wrap"><div class="ihead">${crumbs(pcr)}${pa?`<h1 class="gu pph">${esc(pa.title)}</h1><p>${esc([pcoll,...(pa.subs||[])].filter(Boolean).filter((x,k,A)=>A.indexOf(x)===k).join(' · '))}</p>`:`<h1 class="en">${esc(issueName(is))}</h1>${is.vol?`<p>${esc(volText(is.vol))}</p>`:''}`}</div>
     ${isSV(is)?svHead(is):isPP(is)?'':`<h3 class="cap">Contents</h3><ol class="toc" id="toc">${tocHTML(is,ex,null)}</ol>`}${arts}
     <div class="end">End of ${esc(sv&&!isND(is)?'Prakaran '+svNum(is):issueName(is))}</div>
     <div class="issnav">${older?`<a data-nav="prev" href="#issue-${esc(older.id)}"><small>${sv||pp?'← Previous':'← Older issue'}</small><b>${esc(issueName(older))}</b></a>`:'<span></span>'}${newer?`<a data-nav="next" href="#issue-${esc(newer.id)}" style="text-align:end"><small>${sv||pp?'Next →':'Newer issue →'}</small><b>${esc(issueName(newer))}</b></a>`:'<span></span>'}</div></div>`;
@@ -426,26 +429,27 @@ const qDate=q=>{const t=toAsc(q).trim();let m;
   if((m=t.match(/^((?:19|20)\d\d)[-/](\d{1,2})$/)))return {y1:+m[1],y2:+m[1],m:+m[2]};
   if((m=t.match(/^(\d{1,2})?\s*([A-Za-z]{3,9}|[઀-૿]{2,9})\.?,?\s+((?:19|20)\d\d)$/))&&monOf(m[2]))return {y1:+m[3],y2:+m[3],m:monOf(m[2]),d:m[1]?+m[1]:0};
   return null};
-const SEX={pat:['સુહૃદભાવ','ભક્તિ','2024'],sv:['માહાત્મ્ય','મોક્ષ','અક્ષરધામ'],pv:['સુહૃદભાવ','1984','Dec 1978','Ukai','Chhavani'],gr:['નિષ્ઠા','આજ્ઞા','સુહૃદભાવ']};
+const SEX={all:['સુહૃદભાવ','ગોપીભાવ','1984','Ukai'],pat:['સુહૃદભાવ','ભક્તિ','2024'],sv:['માહાત્મ્ય','મોક્ષ','અક્ષરધામ'],pv:['સુહૃદભાવ','1984','Dec 1978','Ukai','Chhavani'],gr:['નિષ્ઠા','આજ્ઞા','સુહૃદભાવ']};
 const searchView=async()=>{
   cur=null;
   app.innerHTML=bar('Search')+`<div class="wrap"><div class="ihead"><h1>Search</h1></div>
-    <div class="seg" role="group" aria-label="Search in"><button data-scope="pat">Patrika</button><button data-scope="sv">Swamini Vato</button><button data-scope="pv">Paravani</button><button data-scope="gr">Granths</button></div>
+    <div class="seg sseg" role="group" aria-label="Search in"><button data-scope="all">All</button><button data-scope="pat">Patrika</button><button data-scope="sv">Swamini Vato</button><button data-scope="pv">Paravani</button><button data-scope="gr">Granths</button></div>
     <input id="sq" type="search" placeholder="A word, a year (1984) or a place (Ukai)" autocomplete="off" class="field">
-    <div class="sfilt" id="sfilt"></div><div id="shint"></div>
+    <p class="hint snote" id="snote"></p><div class="sfilt" id="sfilt"></div><div id="shint"></div>
     <p class="hint" id="sinfo"></p><div id="sres"></div></div>`;
-  let t,scope=store.get('pv.sscope','pat');const IX={};let F={c:'',y1:'',y2:''};
-  const drawScope=()=>app.querySelectorAll('[data-scope]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scope===scope));drawScope();
-  app.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-scope]');if(!b)return;scope=b.dataset.scope;store.set('pv.sscope',scope);F={c:'',y1:'',y2:''};drawScope();setup()});
+  let t,scope=store.get('pv.sscope2','all');const NOTE={all:'Searches Patrika, Swamini Vato, Paravani, Pardarshi Paravani, Akshar Vani and Granths.',pv:'Includes Paravani, Pardarshi Paravani and Akshar Vani.'};const IX={};let F={c:'',y1:'',y2:''};
+  const drawScope=()=>{app.querySelectorAll('[data-scope]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scope===scope));const n=$('snote');if(n)n.textContent=NOTE[scope]||''};drawScope();
+  app.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-scope]');if(!b)return;scope=b.dataset.scope;store.set('pv.sscope2',scope);F={c:'',y1:'',y2:''};drawScope();setup()});
   const collOf=async id=>{if(isSV(id))return issueName(id);if(/^bk-pp-/.test(id)){const d=await loadPP();const f=(d.folders||[]).find(f=>f.items.some(x=>x.id===id));return f?f.name:'Pardarshi Paravani'}
     if(isBK(id)){const d=await loadPV().catch(()=>null);if(d)for(const x of d.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id)||u.book===id)return u.name;return BKN[id]||''}return ''};
-  const load=async()=>{if(IX[scope])return IX[scope];const l=scope==='sv'?(await loadSV()).prakarans:scope==='pv'?[...pvBooks(await loadPV()),...(await loadPP().catch(()=>({books:[]}))).books]:scope==='gr'?(await loadGR()).books:await loadLib();
-    const docs=[],paras=[];if(scope!=='pat')$('sinfo').textContent='Loading (first time takes a moment)…';
-    for(const x of l){try{const is=await loadIssue(x.id);const coll=scope==='pat'?'':await collOf(is.id);
-      for(const a of is.articles){const one=isPP(is)||isSV(is);const dt=dateOf((a.subs||[]).join(' ')+' '+a.title)||(scope==='pat'?{y:is.year,m:is.month}:dateOf(is.vol||''));
-        const d={is,a,coll,dt,href:'#issue-'+is.id+(one?'':'--'+a.id),title:a.title,ctx:issueName(is)+((a.subs||[]).find(x=>/\d/.test(toAsc(x)))?' · '+(a.subs||[]).find(x=>/\d/.test(toAsc(x))).replace(/^(Pravachan|Gosthi) \d+ · /,''):'')};docs.push(d);
+  const load=async(sc=scope)=>{if(sc==='all')return loadAll();if(IX[sc])return IX[sc];const l=sc==='sv'?(await loadSV()).prakarans:sc==='pv'?[...pvBooks(await loadPV()),...(await loadPP().catch(()=>({books:[]}))).books]:sc==='gr'?(await loadGR()).books:await loadLib();
+    const docs=[],paras=[];if(sc!=='pat')$('sinfo').textContent='Loading (first time takes a moment)…';
+    for(const x of l){try{const is=await loadIssue(x.id);const coll=sc==='pat'?'':await collOf(is.id);
+      for(const a of is.articles){const one=isPP(is)||isSV(is);const dt=dateOf((a.subs||[]).join(' ')+' '+a.title)||(sc==='pat'?{y:is.year,m:is.month}:dateOf(is.vol||''));
+        const d={is,a,coll:coll||(sc==='pat'?'Patrika':sc==='sv'?'Swamini Vato':sc==='gr'?'Granths':''),dt,href:'#issue-'+is.id+(one?'':'--'+a.id),title:a.title,ctx:issueName(is)+((a.subs||[]).find(x=>/\d/.test(toAsc(x)))?' · '+(a.subs||[]).find(x=>/\d/.test(toAsc(x))).replace(/^(Pravachan|Gosthi) \d+ · /,''):'')};docs.push(d);
         a.blocks.forEach((b,k)=>paras.push({d,b:a.id+'-'+k,x:plain(b.x)}))}}catch(e){}}
-    return IX[scope]={docs,paras}};
+    return IX[sc]={docs,paras}};
+  const loadAll=()=>{if(!IX.all){IX.all={docs:[],paras:[],done:0};(async()=>{for(const p of ['pat','sv','pv','gr']){try{const r=await load(p);IX.all.docs.push(...r.docs);IX.all.paras.push(...r.paras)}catch(e){}IX.all.done++;if(scope==='all'&&$('sq')){if(IX.all.done===4)setup();else run()}}})()}return IX.all};
   const passF=d=>(!F.c||d.coll===F.c)&&(!F.y1||(d.dt&&d.dt.y>=+F.y1))&&(!F.y2||(d.dt&&d.dt.y<=+F.y2));
   const setup=async()=>{const sf=$('sfilt');sf.innerHTML='';$('shint').innerHTML='';const {docs}=await load();
     const colls=[...new Set(docs.map(d=>d.coll).filter(Boolean))];const yrs=[...new Set(docs.map(d=>d.dt&&d.dt.y).filter(Boolean))].sort();
@@ -466,7 +470,7 @@ const searchView=async()=>{
       info.textContent=L.length?`${L.length} from ${q}`:`Nothing dated ${q} here. Try another section or just the year.`;res.innerHTML=`<div class="tlist">${L.slice(0,300).map(row).join('')}</div>`;return}
     const ql=q.toLowerCase();const th=docs.filter(d=>passF(d)&&(d.title+' '+d.ctx+' '+d.coll).toLowerCase().includes(ql));
     const hits=[];let total=0;for(const r of paras){if(!passF(r.d))continue;const xl=r.x.toLowerCase();let i=xl.indexOf(ql);if(i<0)continue;let c=0;while(i>=0){c++;i=xl.indexOf(ql,i+ql.length)}total+=c;hits.push(r)}
-    info.textContent=th.length||hits.length?`${th.length} in titles · ${total} times in the text`:'Nothing found. Try a shorter word, or another section.';
+    const still=scope==='all'&&IX.all&&IX.all.done<4?' · still searching…':'';info.textContent=th.length||hits.length?`${th.length} in titles · ${total} times in the text${still}`:still?'Searching…':'Nothing found. Try a shorter word, or another section.';
     const snipOf=r=>{const i=r.x.toLowerCase().indexOf(ql);let st=Math.max(0,i-70),en=Math.min(r.x.length,i+q.length+110);if(st>0){const k=r.x.lastIndexOf(' ',st);st=k<0?0:k+1}if(en<r.x.length){const k=r.x.indexOf(' ',en);en=k<0?r.x.length:k}
       return (st?'…':'')+esc(r.x.slice(st,i))+'<mark class="hl">'+esc(r.x.slice(i,i+q.length))+'</mark>'+esc(r.x.slice(i+q.length,en))+(en<r.x.length?'…':'')};
     const txt=hits.slice(0,200).map(r=>`<a class="row hit" href="#issue-${esc(r.d.is.id)}--${esc(r.b)}"><span><small>${isSV(r.d.is)?esc(issueName(r.d.is))+(vatOf(r.d.is,r.b)?' · Vat '+vatOf(r.d.is,r.b):''):esc(r.d.title)+' · '+esc(r.d.ctx)}</small><span class="snip">${snipOf(r)}</span></span></a>`).join('')+(hits.length>200?'<p class="empty">Showing the first 200. Add another word to narrow it down.</p>':'');
@@ -490,12 +494,12 @@ const readersView=async()=>{cur=null;if(!GATED||!isAdmin()){location.hash='libra
 const uploadView=()=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';return}
   app.innerHTML=bar('Upload content')+`<div class="wrap"><div class="ihead"><h1>Upload content</h1><p>Choose the content files (hpa-content-*.json). Only changed files are uploaded.</p></div>
   <input type="file" id="upf" accept=".json,application/json" multiple class="field" style="padding:10px"><p class="hint" id="upi"></p><div class="foot"></div></div>`;
-  $('upf').onchange=async()=>{const fs=[...$('upf').files];const info=$('upi');let up=0,skip=0;let meta={};try{meta=await PSync.meta()}catch(e){}
+  $('upf').onchange=async()=>{const fs=[...$('upf').files];const info=$('upi');let up=0,skip=0;$('upf').disabled=true;let meta={};try{meta=await PSync.meta()}catch(e){}
     for(const f of fs){let obj;try{obj=JSON.parse(await f.text())}catch(e){info.textContent=f.name+' is not a content file';return}const E=Object.entries(obj);let k=0;
       for(const [path,str] of E){k++;const h=[...new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(str)))].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
         if(meta[path]===h){skip++;continue}info.textContent=`${f.name}: ${k} of ${E.length} · ${path}`;
         {let err=null;for(let t=0;t<3;t++){try{await PSync.putContent(path,str,h);err=null;break}catch(e){err=e;try{await PSync.refresh()}catch(x){}await new Promise(r=>setTimeout(r,2500*(t+1)))}}if(err){let w=null,pg='';try{w=PSync.who&&PSync.who()}catch(x){}try{pg=await PSync.ping()}catch(x){pg=x&&x.code||String(x)}info.textContent='Upload stopped at '+path+': '+(err&&err.code||err)+'. Signed in as '+(w?w.email:'nobody')+'. Small test write: '+pg+'. Run it again; finished files are skipped.';try{await PSync.setMeta(meta)}catch(x){}return}}meta[path]=h;up++;if(up%25===0)await PSync.setMeta(meta)}}
-    await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);info.textContent=`Done · ${up} uploaded, ${skip} unchanged.`};
+    await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);info.textContent=`Done · ${up} uploaded, ${skip} unchanged.`;$('upf').disabled=false};
   document.title='Upload · HP Aachaman'};
 const sha8=async str=>[...new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(str)))].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
 const rawJ=async p=>JSON.parse(await cget(p));
@@ -687,10 +691,11 @@ const mgOverview=()=>{const cards=[['patrika','Add issue','manage/patrika'],['sv
   <section class="mgstack"><h2>Sections</h2><div class="mggrid4">${cards.map(([c,a,h])=>`<div class="mgcard mgpad mgsc"><div><h3>${esc(MGSEC.find(x=>x[0]===c)[1])}</h3><div class="mgmute">${esc(mgCount(c)[1])}</div></div><div class="mgbtns"><a class="mgbtn s" href="#${open(c)}">Open</a>${a?`<a class="mgbtn s" href="#${h}">${MGI.plus} ${a}</a>`:''}</div></div>`).join('')}</div></section>
   <div class="mggrid3"><section class="mgcard mgpad mgstack mgspan2"><h2>Recent changes</h2><div class="mglog">${MG.ch.length?MG.ch.slice(0,8).map(x=>`<div><span>${esc(x.m)}</span><span class="mgmute">${mgWhen(x.t)}</span></div>`).join(''):'<p class="mgmute">Changes you make here will be listed.</p>'}</div></section>
   <div class="mgstack"><section class="mgcard mgpad mgstack"><h2>Readers</h2><div><b class="mgbig" id="mgrc">…</b> <span class="mgmute">invited readers</span></div><a class="mgbtn s" href="#manage/readers">Manage readers</a></section>
-  <section class="mgcard mgpad mgstack"><h2>Backup</h2><p class="mgmute">One file with everything you added here. Keep it on your Mac.</p><button class="mgbtn s" type="button" data-mg="backup">Download backup</button></section></div></div>`};
-const mgBackup=async b=>{mgBusy(b,1,'Preparing…');try{let log=[];try{log=JSON.parse(await PSync.content(MGLOG))}catch(x){}const out={};
-  for(const p of [...new Set([...log,'paravani/index.json','faxes/index.json','issues/index.json','issues/extras.json','pardarshi/index.json','granths/index.json','sv/index.json'])]){try{out[p]=await PSync.content(p)}catch(x){}}
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a.download='hpa-content-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();say('Backup downloaded')}catch(x){say('Backup failed: '+MGERR(x))}mgBusy(b,0)};
+  <section class="mgcard mgpad mgstack"><h2>Backup</h2><p class="mgmute">One file with all the app\'s content: every issue, book, pravachan, fax and list. Keep it on your Mac. If anything is ever lost, upload it again on the Upload page. Do this once a month.</p><button class="mgbtn s" type="button" data-mg="backup">Download full backup</button></section></div></div>`};
+const mgBackup=async b=>{mgBusy(b,1,'Preparing…');try{let log=[];try{log=JSON.parse(await PSync.content(MGLOG))}catch(x){}const out={};let meta={};try{meta=await PSync.meta()}catch(x){}
+  const P=[...new Set([...Object.keys(meta),...log,'paravani/index.json','faxes/index.json','issues/index.json','issues/extras.json','pardarshi/index.json','granths/index.json','sv/index.json'])];let k=0,bad=0;
+  for(const p of P){k++;if(k%10===0&&b)b.textContent='Preparing '+k+' of '+P.length+'…';try{out[p]=await PSync.content(p)}catch(x){bad++}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a.download='hpa-content-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();say('Backup downloaded · '+Object.keys(out).length+' files'+(bad?' · '+bad+' could not be read':''))}catch(x){say('Backup failed: '+MGERR(x))}mgBusy(b,0)};
 /* ---------- one section: folders + items ---------- */
 const mgFolders=c=>{if(c==='paravani'||c==='akshar')return pvSecs(c).flatMap(s=>s.subs.map(u=>({key:u.id,name:u.name,n:(u.items||[]).length,group:c==='paravani'?s.name:'',arr:s.subs,obj:u,sec:s})));
   if(c==='pardarshi')return MG.pp.folders.map(f=>({key:f.id,name:f.name,n:(f.items||[]).length,arr:MG.pp.folders,obj:f}));
@@ -978,8 +983,8 @@ const hlView=async()=>{
     <input id="q" type="search" placeholder="Search your highlights…" class="field">
     <div class="seg" role="group" aria-label="Sort"><button data-sort="new">Newest first</button><button data-sort="issue">By issue</button></div> <div class="seg"><button data-liked="1" aria-pressed="false">♥ Liked only</button></div>
     <div class="chips tagf" id="tf">${tags.map(t=>`<a href="#highlights" data-tag="${esc(t)}">${esc(t)}</a>`).join('')}</div><div id="hlist"></div>
-    <div class="backup"><h3>Keep a copy</h3><p>Your highlights, topics and reading progress are saved on this phone only. Save a backup file to keep them safe or move them to another phone or computer.</p>
-    <a class="syncbtn" href="#sync">Sync across devices (optional sign-in) →</a>
+    <div class="backup"><h3>Keep a copy</h3><p>${GATED?'Your highlights, likes, favourites and reading place are saved with your sign-in, so they are the same on every phone and computer you use. You can also save a backup file.':'Your highlights, topics and reading progress are saved on this phone only. Save a backup file to keep them safe or move them to another phone or computer.'}</p>
+    ${GATED?'':'<a class="syncbtn" href="#sync">Sync across devices (optional sign-in) →</a>'}
     <div class="btns"><button data-bk="save">Save a backup</button><label class="bkin">Restore from backup<input type="file" accept="application/json,.json" hidden></label></div></div></div>`;
   app.querySelector('[data-bk=save]').onclick=saveBackup;app.querySelector('.bkin input').onchange=e=>{const f=e.target.files[0];if(f)restoreBackup(f)};
   const order=(a,b)=>sort==='issue'?(b.issue.localeCompare(a.issue)||a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s):b.ts-a.ts;
@@ -1038,8 +1043,9 @@ const drawSync=()=>{const box=$('syncbox');if(!box||!window.PSync)return;const s
     ${wantEmail?`<p class="hint" style="margin-top:14px">We sent a link to <b>${esc(wantEmail)}</b>. Open it on this device. ${standalone()?'If it opens in Safari or Chrome instead of this app, copy the link from the email (press and hold › Copy) and paste it here:':'If the link opened somewhere else, paste it here:'}</p>
     <form id="syl" style="display:flex;gap:8px"><input id="sylink" placeholder="Paste the link" class="field" style="margin:0;flex:1"><button class="pri" style="min-width:80px">Sign in</button></form>`:''}`};
 const syncView=async()=>{
-  cur=null;app.innerHTML=bar('Sync across devices')+`<div class="wrap"><div class="ihead"><h1>Sync across devices</h1><p>Optional. Sign in only if you read on more than one phone, tablet or computer, and your highlights, topics and reading progress will follow you.</p></div>
-    <p class="hint">Only your highlights, topics and reading progress are stored with your sign-in. Nothing is shared with anyone. You can keep using the app without signing in.</p>
+  cur=null;app.innerHTML=(GATED?bar('Your account')+`<div class="wrap"><div class="ihead"><h1>Your account</h1><p>Your highlights, likes, favourites and reading place are saved with your sign-in, so they are the same on every phone and computer you use.</p></div>
+    <p class="hint">Only you can see them. Nothing is shared with anyone.</p>`:bar('Sync across devices')+`<div class="wrap"><div class="ihead"><h1>Sync across devices</h1><p>Optional. Sign in only if you read on more than one phone, tablet or computer, and your highlights, topics and reading progress will follow you.</p></div>
+    <p class="hint">Only your highlights, topics and reading progress are stored with your sign-in. Nothing is shared with anyone. You can keep using the app without signing in.</p>`)+`
     <div id="syncbox"><p class="hint">Loading…</p></div></div>`;
   document.title='Sync · HP Aachaman';
   try{await loadSync()}catch(e){$('syncbox').innerHTML='<p class="empty">Sync is turned off in this preview, so nothing here mixes with the main app.</p>';return}
@@ -1073,16 +1079,17 @@ const statsView=async()=>{cur=null;app.innerHTML=bar('Stats')+`<div class="wrap"
     ${tbl('App opens per day',rows.slice(0,14).map(r=>[r.id,r.opens||0]))}`};
 const helpView=()=>{
   cur=null;
-  app.innerHTML=bar('Help')+`<div class="wrap help"><div class="ihead"><h1>How to use this app</h1></div><p><a class="ib pri" href="#tour" style="display:inline-flex;padding:0 16px;text-decoration:none">Show the 3-step tour</a></p>
-  <h3>Add it to your home screen</h3><p><b>iPhone:</b> open the link in Safari, tap Share ${I.ios}, then <b>Add to Home Screen</b>.<br><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.<br>After that it opens like an app and works without internet.</p>
-  <h3>Reading</h3><p>Each issue reads top to bottom in one column. The app remembers where you stopped. Tap ${I.list} for the contents. The line under the month shows which article you're in and how much you've read.</p>
-  <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, choose a font (Standard, Shrikhand, and on iPhone, iPad or Mac also Kohinoor and Gujarati MT), and pick Light, Sepia or Night.</p>
-  <h3>Highlights and topics</h3><p>Press and hold a word, drag to select the lines you want, then tap <b>Highlight</b>. Pick or type a topic so you can find it later in <b>My highlights</b>. Tap a highlight to change its topics or remove it.</p>
-  <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos.</p>
-  <h3>Read aloud</h3><p>Tap ${I.speak} to have the issue read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. Tap <b>Voice</b> in the player to pick another voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
-  <h3>Swamini Vato</h3><p>On Home, tap <b>Swamini Vato</b> to see all Prakarans. Open one to read it; the app remembers your place in each Prakaran. Each vat shows on its own screen: tap ← → at the bottom, swipe left or right, or use the arrow keys. Tap the vat number to jump to any vat. Tap <b>♡ Like</b> to keep a vat, and <b>Tags</b> to give it topics; liked vato appear in <b>My highlights</b>. Highlights, Share quote and Read aloud work the same as in the patrika.</p>
-  <h3>Faxes</h3><p>Tap <b>Faxes</b> on Home, pick a category (AVM Team, Staff, Others) and open a fax. Pinch or double-tap to zoom, ← → for the next fax. <b>♡ Like</b> and <b>Tags</b> work like in Swamini Vato; liked faxes appear in <b>My highlights</b>.</p>
-  <h3>Search and prasangs</h3><p><b>Search</b> looks through every issue. <b>Prasangs</b> lists all the stories. Open one to read it, then tap ← to go back to the list. Your own reading place in the issue stays where it was.</p>
+  app.innerHTML=bar('Help')+`<div class="wrap help"><div class="ihead"><h1>How to use this app</h1></div><p><a class="ib pri" href="#tour" style="display:inline-flex;padding:0 16px;text-decoration:none">Show the short tour</a></p>
+  <h3>What's inside</h3><p><b>Patrika</b>: the monthly issues. <b>Swamini Vato</b>: all 16 Prakarans, with word meanings and an Index. <b>Nididhyaas Vaato</b>. <b>Faxes</b> from Swamishree. <b>Paravani</b>: gosthis and Sadhak Shibirs. <b>Pardarshi Paravani</b>. <b>Akshar Vani</b>: Guruhari's pravachans. <b>Granths</b>: the books.</p>
+  <h3>Add it to your home screen</h3><p><b>iPhone:</b> open the link in Safari, tap Share ${I.ios}, then <b>Add to Home Screen</b>.<br><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.<br>After that it opens like an app. Anything you have opened once can be read again without internet.</p>
+  <h3>Reading</h3><p>Everything reads top to bottom in one column, and the app remembers where you stopped. The <b>Continue</b> card on Home takes you back to the last thing you read. In an issue or a book, tap ${I.list} for the contents. A pravachan has ← Previous and Next → at the end.</p>
+  <h3>Swamini Vato and Nididhyaas</h3><p>Each vat shows on its own screen: tap ← → at the bottom, swipe, or use the arrow keys. Tap the vat number to jump to any vat. In Swamini Vato, words with a dotted line under them have a meaning: tap one to read it. The <b>Index</b> at the top of the Swamini Vato list has the word meanings, people, prasangs, topics, Swami's words about himself, Yogi Vani and lists.</p>
+  <h3>Like, Favourite, Highlight and Tags</h3><p><b>♡ Like</b> keeps a vat, a pravachan or a fax. <b>☆ Favourite</b> is for up to 10 things you are studying now; the Favourites tab opens them in one tap. <b>Highlight</b>: press and hold a word, drag over the lines you want, then tap Highlight. <b>Tags</b> are your own topics, so you can find things later. Likes, highlights and tags all show under <b>Highlights</b>.</p>
+  <h3>Search</h3><p>Search looks through everything, or pick one section. Type a word, a year (1984), a month (Dec 1978) or a place (Ukai). Common words like સ્વામીજી appear almost everywhere, so add a second word.</p>
+  <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos. Faxes can't be shared as quotes.</p>
+  <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, choose a font, and pick Light, Sepia or Night.</p>
+  <h3>Read aloud</h3><p>Tap ${I.speak} to have the text read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
+  <h3>Your account</h3><p>Your highlights, likes, favourites and reading place follow your sign-in on every device. <a href="#sync">Your account</a> shows who is signed in, and lets you sign out.</p>
   <div class="foot">HP Aachaman</div></div>`;
   document.title='Help · HP Aachaman';
 };
@@ -1422,7 +1429,7 @@ document.addEventListener('click',e=>{
     panel.querySelector('[data-x="close"]').addEventListener('click',closeSheet);
     const h=panel.querySelector('li.here');if(h)h.scrollIntoView({block:'start'})}
 });
-const SECN={patrika:'Patrika',sv:'Swamini Vato',nd:'Nididhyaas Vaato',faxes:'Faxes',paravani:'Paravani PDFs',akshar:'Akshar Vani',pardarshi:'Pardarshi Paravani',granths:'Granths'};
+const SECN={patrika:'Patrika',sv:'Swamini Vato',nd:'Nididhyaas Vaato',faxes:'Faxes',paravani:'Paravani',akshar:'Akshar Vani',pardarshi:'Pardarshi Paravani',granths:'Granths'};
 const inAK=id=>!!(pvIdx&&pvIdx.sections.some(x=>x.id==='akshar'&&x.subs.some(u=>(u.items||[]).some(i=>i.id===id))));
 const recordLast=()=>{const h=location.hash.slice(1);let sec=null,id=null;const m=h.match(/^issue-(.+?)(?:--.*)?$/);
   if(m){id=m[1];sec=isVB(id)?'granths':isND(id)?'nd':isSV(id)?'sv':/^bk-pp-/.test(id)?'pardarshi':/^bk-g-/.test(id)?'granths':inAK(id)?'akshar':/^bk-/.test(id)?'paravani':'patrika'}
@@ -1436,6 +1443,7 @@ tabbar.addEventListener('click',e=>{const a=e.target.closest('[data-tab]');if(!a
 const markTab=()=>{const h=location.hash.slice(1)||'library';for(const a of tabbar.children){const on=a.dataset.tab===h;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}};
 const TOUR=[['favs','Favourites','Tap ☆ Favourite on a Patrika article or a pravachan you are studying. You can keep up to 10, and the Favourites tab opens them in one tap.'],
  ['hl','Like and Tags','Tap ♡ Like on a vat or a pravachan, and add Tags (topics) to group them. Select any text to highlight it. Everything you keep shows under Highlights, where you can filter by topic.'],
+ ['sv','Word meanings','In Swamini Vato, words with a dotted line under them have a meaning. Tap one to read it. The Index at the top of the Swamini Vato list has all meanings, people, prasangs and topics.'],
  ['share','Share','Use “Share link” to send a pravachan or article to someone. Select a few lines and tap Share to send them as a quote image.']];
 const tour=(k=0)=>{const [ic,t,x]=TOUR[k];openSheet(`<div class="tour"><div class="tico">${ic==='share'?I.share.replace(/width="18" height="18"/,'width="34" height="34"'):tsvg(ic,34)}</div><h3>${t}</h3><p>${x}</p><div class="dots">${TOUR.map((_,i)=>`<i${i===k?' class="on"':''}></i>`).join('')}</div>
   <div class="btns"><button data-tour="skip">${k<TOUR.length-1?'Skip':'Close'}</button><button class="pri" data-tour="${k<TOUR.length-1?k+1:'done'}">${k<TOUR.length-1?'Next':'Start reading'}</button></div></div>`);
