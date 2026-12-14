@@ -49,7 +49,7 @@ rep("    if(h==='sv'){await svView();return restore()}","    if(h==='sv'){await 
 rep("""<div class="ihead"><h1 class="gu">સ્વામીની વાતો</h1><p>Talks of Gunatitanand Swami · ${ps.length} Prakarans</p></div>""","""<div class="ihead"><h1 class="gu">સ્વામીની વાતો</h1><p>Talks of Gunatitanand Swami · ${ps.length} Prakarans</p></div>${ix.idx?`<a class="row gidx" href="#sv-index"><span class="cover svc" aria-hidden="true"></span><span style="flex:1"><b>Index</b><small>Shabdarth · People · Prasangs · Topics</small></span><span class="arr" aria-hidden="true">→</span></a>`:''}""")
 open(p,'w').write(s)
 q=os.path.join(sys.argv[1],'preview','index.html');h=open(q).read()
-css='''.gw{all:unset;cursor:pointer;text-decoration:underline dotted var(--deep);text-decoration-thickness:2px;text-underline-offset:5px}.gw:focus-visible{outline:2px solid var(--deep);border-radius:4px}
+css='''.gw{all:unset;cursor:pointer;display:inline;border-bottom:2px dotted var(--deep);padding-bottom:1px;-webkit-tap-highlight-color:transparent}.gw:focus-visible{outline:2px solid var(--deep);outline-offset:2px}.gw:focus-visible{outline:2px solid var(--deep);border-radius:4px}
 .gxr{display:block;margin-top:10px;font-size:15px;color:var(--mute)}
 .gcard{display:flex;flex-direction:column;gap:12px}.ghead{display:flex;gap:10px;align-items:flex-start}.ghead h3{flex:1;margin:0;font-size:24px;color:var(--deep)}
 .gpart{border-top:1px solid var(--line);padding-top:10px}.gpart:first-of-type{border-top:0;padding-top:0}.gpart p{margin:4px 0;font-size:18px;line-height:1.65}.gpart small{color:var(--mute);font-size:14px}
