@@ -4,8 +4,8 @@ const $=id=>document.getElementById(id);
 const app=$('app'),act=$('act'),sheet=$('sheet'),panel=$('panel'),toast=$('toast');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}if(window.PSync&&SYNCED.includes(k))window.PSync.touch()}};
-const GATED=/(^|\.)hpaachaman\.github\.io$/.test(location.hostname)||localStorage.getItem('hpa.gate')==='1';let GEN=GATED&&store.get('pv.gen',false);
-const SYNCED_LIVE=['pv.hl','pv.tags','pv.pos','pv.seen','pv.last','pv.hldel','pv.likes','pv.likedel','pv.favs','pv.favdel'];
+const GATED=/(^|\.)hpaachaman\.github\.io$/.test(location.hostname)||localStorage.getItem('hpa.gate')==='1';
+const SYNCED_LIVE=['pv.hl','pv.tags','pv.pos','pv.seen','pv.last','pv.hldel'];
 const SYNCED=GATED?SYNCED_LIVE:[];
 if(GATED)for(const k of ['hl','hldel','pos','seen','last','tags','hlsort','lastq','nav']){try{const o=localStorage.getItem('patrika.'+k);if(o!=null&&localStorage.getItem('pv.'+k)==null)localStorage.setItem('pv.'+k,o)}catch(e){}}
 const K={seen:'pv.seen',theme:'patrika.theme',fs:'patrika.fs',pos:'pv.pos',last:'pv.last',hl:'pv.hl',tags:'pv.tags'};
@@ -31,7 +31,7 @@ const cget=async u=>{const k=u.replace(/^(\.\.\/)+/,'');const key='/c/'+k+'?h='+
 const getJSON=async u=>{if(GATED&&CPATH.test(u))return JSON.parse(await cget(u));const r=await fetch(u,{cache:'no-cache'});if(!r.ok)throw new Error(u+' '+r.status);return r.json()};
 const loadLib=async(force)=>{if(force||!lib){lib=await getJSON('../issues/index.json');
   let seen=store.get(K.seen,null);
-  if(!seen||!seen.length){seen=lib.slice(1).map(x=>x.id);store.set(K.seen,seen)} // first visit: only the newest issue counts as new
+  if(!seen){seen=lib.slice(1).map(x=>x.id);store.set(K.seen,seen)} // first visit: only the newest issue counts as new
 }return lib};
 let extras=null;
 const loadExtras=async()=>{if(!extras){try{extras=await getJSON('../issues/extras.json')}catch(e){extras={thoughts:[],prasangs:[]}}}return extras};
@@ -41,7 +41,7 @@ const articleOf=(is,b)=>is.articles.find(a=>a.id===String(b).split('-')[0]);
 const todayIndex=n=>{const d=new Date();return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5)%n};
 const isNew=id=>{const s=store.get(K.seen,[]);return !s.includes(id)};
 /* ---------- anonymous usage counts (no reader identity): daily totals in Firestore stats/YYYY-MM-DD ---------- */
-const ADMIN_H='fcde43cce3aee50e70067e20eabd0810bd48564d2037ce45f965b5111d97c205';const ADMIN_HS=[ADMIN_H,'bc753e7e35b743aad0e3fb4df3049d06d66b08391b00bd1cef853f6231fee258','ec029fe9885b6e50b9bf68d3a4ed0b61bac3b35c0ade54df7d085bb08ebc038e','5a496c51b3cf0d0a9704dd832b6e013288e184abc199eefe3bfaff34d19d6e9e'];
+const ADMIN_H='fcde43cce3aee50e70067e20eabd0810bd48564d2037ce45f965b5111d97c205';const ADMIN_HS=[ADMIN_H,'bc753e7e35b743aad0e3fb4df3049d06d66b08391b00bd1cef853f6231fee258','ec029fe9885b6e50b9bf68d3a4ed0b61bac3b35c0ade54df7d085bb08ebc038e'];
 const isAdmin=()=>localStorage.getItem('patrika.admin')==='1';
 const sk=x=>String(x).replace(/[^A-Za-z0-9]/g,'_').slice(0,80);
 const hit=(...keys)=>{if(GATED){try{if(isAdmin()||!navigator.onLine||!window.PSync||!PSync.state().user||!/hpaachaman\.github\.io$/.test(location.hostname))return;const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;PSync.bump(day,keys.map(sk)).catch(()=>{})}catch(e){}return}return;try{if(isAdmin()||!navigator.onLine||location.hostname!=='hpaachaman.github.io')return;
@@ -57,39 +57,10 @@ const libPct=id=>{const p=store.get(K.pos,{})[id];return p?(p.done||p.pc>=97?100
 const isSV=x=>/^sv-\d{2}$/.test(typeof x==='string'?x:x&&x.id);
 const isBK=x=>/^bk-/.test(typeof x==='string'?x:x&&x.id);const BKN={},BKBY={};
 const packOf=id=>{let m=id.match(/^bk-pp-(\d\d)-\d{3}$/);if(m)return 'pk-pp-'+m[1];if(/^bk-gs-\d\d$/.test(id))return 'pk-gs';m=id.match(/^bk-pv-(.+)-\d\d$/);return m?'pk-pv-'+m[1]:null};const PK={};
-const loadIssue=async id=>cache[id]||(cache[id]=await (packOf(id)?(PK[packOf(id)]||(PK[packOf(id)]=getJSON('books/'+packOf(id)+'.json'))).then(k=>{const d=k[id];if(!d)throw new Error('missing '+id);return d}):getJSON((isSV(id)?'sv/':isBK(id)?'books/':'../issues/')+encodeURIComponent(id)+'.json')).then(d=>{if(isVB(id))BKN[id]=d.name;if(isBK(id)){BKN[id]=d.name;if(d.by)BKBY[id]=d.by}return d}));
+const loadIssue=async id=>cache[id]||(cache[id]=await (packOf(id)?(PK[packOf(id)]||(PK[packOf(id)]=getJSON('books/'+packOf(id)+'.json'))).then(k=>{const d=k[id];if(!d)throw new Error('missing '+id);return d}):getJSON((isSV(id)?'sv/':isBK(id)?'books/':'../issues/')+encodeURIComponent(id)+'.json')).then(d=>{if(isBK(id)){BKN[id]=d.name;if(d.by)BKBY[id]=d.by}return d}));
 /* ---------- Swamini Vato ---------- */
 let svIdx=null;const loadSV=async()=>svIdx||(svIdx=await getJSON('sv/index.json'));
-let SVI=null;const loadSVI=async()=>SVI||(SVI=await getJSON('sv/idx.json'));
-const GXK={y:['yogi','યોગીવાણી'],pe:['people','વ્યક્તિ'],pr:['prasang','પ્રસંગ'],l:['lists','યાદી']};
-const gxName=r=>{const L=SVI&&SVI[GXK[r[0]][0]];const e=L&&L[r[1]];return e?(e.w||''):''};
-const GD2='૦૧૨૩૪૫૬૭૮૯',guN=n=>String(n).replace(/\d/g,d=>GD2[d]);
-const vref=r=>`<a class="vl" href="#issue-sv-${String(r[0]).padStart(2,'0')}--v${r[1]}">${guN(r[0])}/${guN(r[1])}</a>`;
-const vrefs=(rs,max=60)=>rs.slice(0,max).map(vref).join(' ')+(rs.length>max?` <small>+${rs.length-max}</small>`:'');
-const gCardPart=it=>{if(it[0]==='n')return `<div class="gpart"><div class="glab">Meaning</div><p class="gu">${esc(it[2])}</p></div>`;
-  const e=SVI&&SVI[GXK[it[0]][0]]&&SVI[GXK[it[0]][0]][it[1]];if(!e)return '';
-  if(it[0]==='y')return `<div class="gpart"><div class="glab gu">યોગીવાણી · ${esc(e.w)}</div>${e.items.map(x=>`<p class="gu">${esc(x.t)}</p><small>${esc(x.src)}</small>`).join('')}</div>`;
-  if(it[0]==='pe')return `<div class="gpart"><div class="glab">Person</div><p class="gu"><b>${esc(e.w)}</b>${e.d?' · '+esc(e.d):''}</p><small>In vato: ${vrefs(e.r,24)}</small></div>`;
-  if(it[0]==='pr')return `<div class="gpart"><div class="glab">Prasang</div><p class="gu"><b>${esc(e.w)}</b></p><p class="gu">${esc(e.t)}</p><small>In vato: ${vrefs(e.r,24)}</small></div>`;
-  if(it[0]==='l')return `<div class="gpart"><div class="glab gu">${esc(e.w)}</div><p class="gu">${esc(e.t)}</p>${e.r.length?`<small>In vato: ${vrefs(e.r,24)}</small>`:''}</div>`;return ''};
-const gCard=async(items,word)=>{try{await loadSVI()}catch(e){}const head=(items.find(i=>i[0]==='n')||[])[1]||word;
-  openSheet(`<div class="gcard"><div class="ghead"><h3 class="gu">${esc(head)}</h3><button class="ib" data-x="close" aria-label="Close">✕</button></div>${items.map(gCardPart).join('')}<a class="glink" href="#sv-index">Open the Swamini Vato index →</a></div>`)};
-const SVTABS=[['shabd','Shabdarth'],['people','People'],['prasang','Prasangs'],['topics','Topics'],['swami','Swami about himself'],['yogi','Yogi Vani'],['lists','Lists']];
-let SVQ='';
-const svIndexView=async(tab)=>{cur=null;tab=SVTABS.some(t=>t[0]===tab)?tab:'shabd';let d;try{d=await loadSVI()}catch(e){app.innerHTML=bar('Swamini Vato · Index')+'<div class="wrap"><p>The index has not been uploaded yet.</p></div>';return}
-  app.innerHTML=bar('Swamini Vato · Index')+`<div class="wrap"><div class="ihead"><h1>Index</h1><p class="gu">સ્વામીની વાતો</p></div>
-  <div class="gtabs">${SVTABS.map(t=>`<a class="gtab${t[0]===tab?' on':''}" href="#sv-index/${t[0]}">${t[1]}</a>`).join('')}</div>
-  <label class="gsearch">Search<input id="gq" class="gu" value="${esc(SVQ)}" autocomplete="off"></label><div id="glist"></div><div class="foot"></div></div>`;
-  document.title='Swamini Vato index · HP Aachaman';
-  const draw=()=>{const q=SVQ.replace(/\s+/g,'');const m=t=>!q||String(t).replace(/\s+/g,'').includes(q);let L=[],html='';
-    if(tab==='swami'){html=d.swami.map(g=>{const it=g.items.filter(x=>m(g.h+x.t));return it.length?`<h3 class="gh gu">${esc(g.h)}</h3>${it.map(x=>`<div class="gi"><p class="gu">${esc(x.t)}</p>${vrefs(x.r)}</div>`).join('')}`:''}).join('')}
-    else if(tab==='yogi'){html=d.yogi.filter(y=>m(y.w+y.items.map(x=>x.t).join(''))).map(y=>`<div class="gi"><b class="gu">${esc(y.w)}</b>${y.items.map(x=>`<p class="gu">${esc(x.t)}</p><small>${esc(x.src)} · ${vrefs(x.r)}</small>`).join('')}</div>`).join('')}
-    else{L=d[tab].filter(e=>e.g?!q:m((e.w||'')+(e.m||'')+(e.d||'')+(tab==='prasang'||tab==='lists'?'':'')));
-      const lim=+(app.dataset.glim||150);html=L.slice(0,lim).map(e=>e.g?`<h3 class="gh gu">${esc(e.g)}</h3>`:`<div class="gi"><b class="gu">${esc(e.w)}</b>${e.m?`<span class="gu"> – ${esc(e.m)}</span>`:''}${e.d?`<span class="gu"> (${esc(e.d)})</span>`:''}${e.t?`<p class="gu">${esc(e.t)}</p>`:''}${e.r&&e.r.length?`<div class="grefs">${vrefs(e.r)}</div>`:''}</div>`).join('')+(L.length>lim?`<button class="vb gmore2" data-gmore="1">Show more (${L.length-lim})</button>`:'')}
-    $('glist').innerHTML=html||'<p class="hint">Nothing found.</p>'};
-  app.dataset.glim=150;draw();$('gq').addEventListener('input',e=>{SVQ=e.target.value;app.dataset.glim=150;draw()});
-  $('glist').addEventListener('click',e=>{if(e.target.closest('[data-gmore]')){app.dataset.glim=+app.dataset.glim+300;draw()}})};
-const svNum=x=>+String(typeof x==='string'?x:x.id).slice(3);const isND=x=>isSV(x)&&svNum(x)>=90;const isVB=x=>isSV(x)&&svNum(x)>90;
+const svNum=x=>+String(typeof x==='string'?x:x.id).slice(3);const isND=x=>isSV(x)&&svNum(x)>=90;
 const vatOf=(is,b)=>{if(!is||!isSV(is))return null;const [aid,i]=String(b).split('-');const a=is.articles.find(x=>x.id===aid);if(!a)return null;for(let k=+i;k>=0;k--){if(a.blocks[k]&&a.blocks[k].n)return a.blocks[k].n}return null};
 let cur=null; // current issue object when reading
 
@@ -101,39 +72,36 @@ const hlGroup=h=>HL.filter(x=>x.issue===h.issue&&x.ts===h.ts).sort((a,b)=>a.b.lo
 const hlGroups=()=>{const m=new Map();for(const h of HL){const k=h.issue+'|'+h.ts;if(!m.has(k))m.set(k,[]);m.get(k).push(h)}
   return [...m.values()].map(g=>{g.sort((a,b)=>a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s);const f=g[0];return{...f,t:g.map(x=>x.t).join('\n'),tags:[...new Set(g.flatMap(x=>x.tags||[]))],parts:g}})};
 /* ---------- my data: snapshot + merge (used by backup/restore and sync) ---------- */
-const snapshot=()=>({app:'patrika',v:1,at:Date.now(),hl:HL,hldel:store.get('pv.hldel',{}),tags:store.get(K.tags,[]),pos:store.get(K.pos,{}),seen:store.get(K.seen,[]),last:store.get(K.last,null),likes:store.get('pv.likes',[]),likedel:store.get('pv.likedel',{}),favs:store.get('pv.favs',[]),favdel:store.get('pv.favdel',{})});
+const snapshot=()=>({app:'patrika',v:1,at:Date.now(),hl:HL,hldel:store.get('pv.hldel',{}),tags:store.get(K.tags,[]),pos:store.get(K.pos,{}),seen:store.get(K.seen,[]),last:store.get(K.last,null)});
 const mergeData=(a,b)=>{const del={...(a.hldel||{})};for(const[k,v]of Object.entries(b.hldel||{}))del[k]=Math.max(del[k]||0,v);
   const m=new Map();for(const h of [...(a.hl||[]),...(b.hl||[])]){const o=m.get(h.id);if(!o||(h.u||h.ts)>(o.u||o.ts))m.set(h.id,h)}
   const hl=[...m.values()].filter(h=>!(del[h.id]&&del[h.id]>=(h.u||h.ts)));
   const pos={...(a.pos||{})};for(const[k,p]of Object.entries(b.pos||{})){const o=pos[k];if(!o||(p.t||0)>(o.t||0))pos[k]={...p,done:!!(p.done||o&&o.done)};else if(p.done)pos[k]={...o,done:true}}
-  return{hl,hldel:del,tags:[...new Set([...(a.tags||[]),...(b.tags||[])])],pos,seen:[...new Set([...(a.seen||[]),...(b.seen||[])])],last:a.last||b.last,...mergeKeep(a,b)}};
-const mergeKeep=(a,b)=>{const mx=(x,y)=>{const o={...(x||{})};for(const[k,v]of Object.entries(y||{}))o[k]=Math.max(o[k]||0,v);return o};const one=(A,B,del,key,cap)=>{const m=new Map();for(const x of [...(A||[]),...(B||[])]){const k=key(x),o=m.get(k);if(!o||(x.u||x.ts||0)>(o.u||o.ts||0))m.set(k,x)}let L=[...m.values()].filter(x=>!(del[key(x)]&&del[key(x)]>=(x.u||x.ts||0)));if(cap)L=L.sort((p,q)=>(q.ts||0)-(p.ts||0)).slice(0,cap);return L};
-  const likedel=mx(a.likedel,b.likedel),favdel=mx(a.favdel,b.favdel);return{likes:one(a.likes,b.likes,likedel,x=>x.id),likedel,favs:one(a.favs,b.favs,favdel,x=>x.issue+'|'+x.a,10),favdel}};
-const applyData=d=>{HL=d.hl;store.set(K.hl,HL);store.set('pv.hldel',d.hldel);store.set(K.tags,d.tags);store.set(K.pos,d.pos);store.set(K.seen,d.seen);if(d.last)store.set(K.last,d.last);if(d.likes){LIKES=d.likes;LIKES0=LIKES.map(x=>x.id);store.set('pv.likes',LIKES);store.set('pv.likedel',d.likedel||{})}if(d.favs){FAVS=d.favs;FAVS0=FAVS.map(x=>x.issue+'|'+x.a);store.set('pv.favs',FAVS);store.set('pv.favdel',d.favdel||{})}};
+  return{hl,hldel:del,tags:[...new Set([...(a.tags||[]),...(b.tags||[])])],pos,seen:[...new Set([...(a.seen||[]),...(b.seen||[])])],last:a.last||b.last}};
+const applyData=d=>{HL=d.hl;store.set(K.hl,HL);store.set('pv.hldel',d.hldel);store.set(K.tags,d.tags);store.set(K.pos,d.pos);store.set(K.seen,d.seen);if(d.last)store.set(K.last,d.last)};
 const saveBackup=async()=>{const blob=new Blob([JSON.stringify(snapshot())],{type:'application/json'});const name='patrika-backup-'+new Date().toISOString().slice(0,10)+'.json';const file=new File([blob],name,{type:'application/json'});
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e&&e.name==='AbortError')return}
   const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);say('Backup saved to Downloads')};
 const restoreBackup=f=>{const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.app!=='patrika'||!Array.isArray(d.hl))throw 0;const before=HL.length;applyData(mergeData(snapshot(),d));say(`Restored · ${HL.length-before} highlights added`);route()}catch(e){say("That file isn't a backup from this app")}};r.readAsText(f)};
-let LIKES=store.get('pv.likes',[]);let LIKES0=LIKES.map(x=>x.id);const tomb=(k,before,now)=>{const d=store.get(k,{});const t=Date.now();let ch=0;for(const x of before)if(!now.includes(x)){d[x]=t;ch=1}if(ch)store.set(k,d)};const saveLikes=()=>{const ids=LIKES.map(x=>x.id);tomb('pv.likedel',LIKES0,ids);LIKES0=ids;store.set('pv.likes',LIKES)};
+let LIKES=store.get('pv.likes',[]);const saveLikes=()=>store.set('pv.likes',LIKES);
 let pvIdx=null;const bkReg=d=>{for(const s of d.sections||[])for(const u of s.subs||[]){if(u.book)BKN[u.book]=u.name;for(const it of u.items||[])BKN[it.id]=it.name}for(const b of d.books||[])BKN[b.id]=b.name;return d};
-const avmPV=d=>GEN?{...d,sections:(d.sections||[]).map(x=>({...x,subs:(x.subs||[]).filter(u=>!u.avm)})).filter(x=>x.subs.length)}:d;
-const loadPV=async()=>pvIdx||(pvIdx=avmPV(bkReg(await getJSON('paravani/index.json'))));
-let grIdx=null;const loadGR=async()=>grIdx||(grIdx=(d=>({...d,books:(d.books||[]).filter(b=>b.id!=='bk-g-nididhyaas-vaato')}))(bkReg(await getJSON('granths/index.json'))));
+const loadPV=async()=>pvIdx||(pvIdx=bkReg(await getJSON('paravani/index.json')));
+let grIdx=null;const loadGR=async()=>grIdx||(grIdx=bkReg(await getJSON('granths/index.json')));
 let ppIdx=null;const loadPP=async()=>ppIdx||(ppIdx=bkReg(await getJSON('pardarshi/index.json')));
 const isGS=x=>/^bk-(gs|pv-[a-z0-9-]+)-\d\d$/.test(typeof x==='string'?x:x&&x.id);
 const isPP=x=>/^bk-(pp-\d\d-\d{3}|gs-\d\d|pv-[a-z0-9-]+-\d\d)$/.test(typeof x==='string'?x:x&&x.id);
 const crumbs=l=>l.length?`<nav class="crumbs" aria-label="You are here">${l.map(([t,h])=>h?`<a href="#${esc(h)}">${esc(t)}</a>`:`<span>${esc(t)}</span>`).join('<i aria-hidden="true">›</i>')}</nav>`:'';
 const crumbFor=is=>{const id=is.id;const H=['Home','library'];
-  if(isVB(id))return [H,['Granths','granths']];if(isND(id))return [H];if(isSV(id))return [H,['Swamini Vato','sv']];
+  if(isND(id))return [H];if(isSV(id))return [H,['Swamini Vato','sv']];
   if(/^bk-pp-/.test(id)){const f=ppIdx&&ppIdx.folders&&ppIdx.folders.find(f=>f.items.some(x=>x.id===id));return [H,['Pardarshi Paravani','pardarshi'],...(f?[[f.name,'pardarshi-'+f.id.slice(3)]]:[])]}
-  if(isGS(id)&&pvIdx){for(const x of pvIdx.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id))return [H,...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani','paravani'],[x.name,'']]),...(u.items.length>1?[[u.name,'pvs-'+x.id+'-'+u.id]]:[])]}
-  if(/^bk-g-/.test(id))return [H,['Granths','granths']];if(isBK(id))return [H,['Paravani','paravani']];return [H,['Patrika','patrika']]};
+  if(isGS(id)&&pvIdx){for(const x of pvIdx.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id))return [H,...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani PDFs','paravani'],[x.name,'']]),...(u.items.length>1?[[u.name,'pvs-'+x.id+'-'+u.id]]:[])]}
+  if(/^bk-g-/.test(id))return [H,['Granths','granths']];if(isBK(id))return [H,['Paravani PDFs','paravani']];return [H,['Patrika','patrika']]};
 const ppFolderView=async fid=>{cur=null;const d=await loadPP();const f=d.folders.find(x=>x.id===fid);if(!f){location.hash='pardarshi';return}
   app.innerHTML=bar(f.name)+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],['Pardarshi Paravani','pardarshi']])}<h1>${esc(f.name)}</h1>${f.sub?`<p>${esc(f.sub)}</p>`:''}</div>
   <div class="issues">${f.items.map(b=>`<a class="row" href="#issue-${esc(b.id)}"><span style="flex:1"><b class="gu">${esc(b.title)}</b><small>${esc(b.sub)}${likeOf(b.id,1)?' · ♥':''}</small>${libPct(b.id)?`<span class="mini"><i style="width:${libPct(b.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join('')}</div><div class="foot"></div></div>`;
   document.title=f.name+' · HP Aachaman'};
 const ppLikeHTML=id=>{const L=likeOf(id,1);return `<button class="vb${L?' on':''}" data-pplike="1" aria-pressed="${!!L}">${L?'♥ Liked':'♡ Like'}</button><button class="vb" data-pptag="1">Tags${L&&L.tags.length?' ('+L.tags.length+')':''}</button>`};
-const FAVMAX=10;let FAVS=store.get('pv.favs',[]);const fk=f=>f.issue+'|'+f.a;let FAVS0=FAVS.map(fk);const saveFavs=()=>{const ks=FAVS.map(fk);tomb('pv.favdel',FAVS0,ks);FAVS0=ks;store.set('pv.favs',FAVS)};
+const FAVMAX=10;let FAVS=store.get('pv.favs',[]);const saveFavs=()=>store.set('pv.favs',FAVS);
 const favOf=(iid,aid)=>FAVS.find(f=>f.issue===iid&&f.a===aid);
 const favHref=f=>'#issue-'+f.issue+(isPP(f.issue)?'':'--'+f.a);
 const canFav=x=>{const i=typeof x==='string'?x:x&&x.id;return !!i&&!isSV(i)&&!/^bk-g-/.test(i)};
@@ -164,28 +132,28 @@ const granthsView=async()=>{cur=null;const d=await loadGR();
   <div class="issues">${d.books.length?d.books.map(b=>`<a class="row" href="#issue-${esc(b.id)}"><span class="cover grc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b>${libPct(b.id)?`<span class="mini"><i style="width:${libPct(b.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):'<p class="empty">Granths will appear here once you add them.</p>'}</div><div class="foot"></div></div>`;
   document.title='Granths · HP Aachaman'};
 const pvCount=d=>d.sections.reduce((t,s)=>t+s.subs.reduce((u,b)=>u+(b.items?b.items.length:b.book?b.n||0:(b.pdfs||[]).length),0),0);
-const paravaniView=async(only)=>{cur=null;const d0=await loadPV();const AK=only==='akshar',d={...d0,sections:d0.sections.filter(x=>AK?x.id==='akshar':x.id!=='akshar')},TT=AK?'Akshar Vani':pvTile(d0);
-  app.innerHTML=bar(TT)+`<div class="wrap"><div class="ihead"><h1>${TT}</h1>${AK?'':`<p>${d.sections.length>1?d.sections.length+' sections · ':''}${pvCount(d)} pravachans</p>`}</div>
-  ${d.sections.map(x=>(AK||d.sections.length<2?'':`<div class="yr">${esc(x.name)}</div>`)+`<div class="issues">${x.subs.filter(hasC).length?x.subs.filter(hasC).map(b=>`<a class="row" href="${b.items&&b.items.length===1?'#issue-'+esc(b.items[0].id):b.book?'#issue-'+esc(b.book):'#pvs-'+esc(x.id)+'-'+esc(b.id)}"><span class="cover pvc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b>${b.book&&libPct(b.book)?`<span class="mini"><i style="width:${libPct(b.book)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):(AK?'<p class="empty">Pravachans coming soon.</p>':'<p class="empty">Sub-sections coming soon.</p>')}</div>`).join('')}<div class="foot"></div></div>`;
+const paravaniView=async(only)=>{cur=null;const d0=await loadPV();const AK=only==='akshar',d={...d0,sections:d0.sections.filter(x=>AK?x.id==='akshar':x.id!=='akshar')},TT=AK?'Akshar Vani':'Paravani PDFs';
+  app.innerHTML=bar(TT)+`<div class="wrap"><div class="ihead"><h1>${TT}</h1>${AK?'':`<p>${d.sections.length} sections · ${pvCount(d)} pravachans</p>`}</div>
+  ${d.sections.map(x=>(AK?'':`<div class="yr">${esc(x.name)}</div>`)+`<div class="issues">${x.subs.filter(hasC).length?x.subs.filter(hasC).map(b=>`<a class="row" href="${b.items&&b.items.length===1?'#issue-'+esc(b.items[0].id):b.book?'#issue-'+esc(b.book):'#pvs-'+esc(x.id)+'-'+esc(b.id)}"><span class="cover pvc" aria-hidden="true"></span><span style="flex:1"><b>${esc(b.name)}</b>${b.book&&libPct(b.book)?`<span class="mini"><i style="width:${libPct(b.book)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join(''):(AK?'<p class="empty">Pravachans coming soon.</p>':'<p class="empty">Sub-sections coming soon.</p>')}</div>`).join('')}<div class="foot"></div></div>`;
   document.title=TT+' · HP Aachaman'};
 const pvDocView=async key=>{cur=null;const [k,id]=key.split('--');const d=await loadPV();let x,b;for(const s of d.sections)for(const u of s.subs)if(s.id+'-'+u.id===k){x=s;b=u}
   const L=b?b.pdfs||[]:[],i=L.findIndex(p=>p.id===id),p=L[i];if(!p){app.innerHTML=bar('Paravani')+'<div class="wrap"><p class="empty">Not found.</p></div>';return}
   const doc=await getJSON('paravani/'+p.text);const prev=L[i-1],next=L[i+1];
   const para=t=>esc(t).replace(/\[\?(.+?)\?\]/g,'<mark class="unsure" title="Please check this word">$1</mark>');
-  app.innerHTML=bar(p.title,{sub:b.name+' · '+(i+1)+' of '+L.length})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani','paravani'],[x.name,'']]),[b.name,'pvs-'+k]])}<h1>${esc(p.title)}</h1><p>${esc(x.name)} · ${esc(b.name)}${p.date?' · '+esc(p.date):''}</p></div>
+  app.innerHTML=bar(p.title,{sub:b.name+' · '+(i+1)+' of '+L.length})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani PDFs','paravani'],[x.name,'']]),[b.name,'pvs-'+k]])}<h1>${esc(p.title)}</h1><p>${esc(x.name)} · ${esc(b.name)}${p.date?' · '+esc(p.date):''}</p></div>
   ${p.doubt?`<p class="hint">${p.doubt} word${p.doubt>1?'s':''} marked <mark class="unsure">like this</mark> may be wrongly converted from the old font. Please check.</p>`:''}
   <div class="txt">${doc.paras.map(t=>`<p>${para(t)}</p>`).join('')}</div>
   <div class="vnav"><button class="ib${prev?'':' edge'}" data-pvgo="${prev?esc(k+'--'+prev.id):''}" aria-label="Previous">←</button><a class="vmid" href="#pvs-${esc(k)}">${esc(b.name)}</a><button class="ib${next?'':' edge'}" data-pvgo="${next?esc(k+'--'+next.id):''}" aria-label="Next">→</button></div><div class="foot"></div></div>`;
   app.querySelectorAll('[data-pvgo]').forEach(e=>e.onclick=()=>{if(e.dataset.pvgo)location.replace('#pvd-'+e.dataset.pvgo)});
   document.title=p.title+' · HP Aachaman'};
 const pvSubView=async k=>{cur=null;const d=await loadPV();let x,b;for(const s of d.sections)for(const u of s.subs)if(s.id+'-'+u.id===k){x=s;b=u}
-  if(!b){app.innerHTML=bar('Paravani')+'<div class="wrap"><p class="empty">Not found.</p></div>';return}const L=b.pdfs||[];
-  if(b.items){app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani','paravani'],[x.name,'']])])}<h1>${esc(b.name)}</h1><p>${esc(x.name)}${b.sub?' · '+esc(b.sub):''}</p></div>
+  if(!b){app.innerHTML=bar('Paravani PDFs')+'<div class="wrap"><p class="empty">Not found.</p></div>';return}const L=b.pdfs||[];
+  if(b.items){app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani PDFs','paravani'],[x.name,'']])])}<h1>${esc(b.name)}</h1><p>${esc(x.name)}${b.sub?' · '+esc(b.sub):''}</p></div>
   <div class="issues">${b.items.map(it=>`<a class="row" href="#issue-${esc(it.id)}"><span style="flex:1"><b>${esc(it.title)}</b><small>${esc(it.sub)}${likeOf(it.id,1)?' · ♥':''}${FAVS.some(f=>f.issue===it.id)?' · ★':''}</small>${libPct(it.id)?`<span class="mini"><i style="width:${libPct(it.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join('')}</div><div class="foot"></div></div>`;document.title=b.name+' · HP Aachaman';return}
-  app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani','paravani'],[x.name,'']])])}<h1>${esc(b.name)}</h1><p>${esc(x.name)} · ${L.length} PDFs</p></div>
+  app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani PDFs','paravani'],[x.name,'']])])}<h1>${esc(b.name)}</h1><p>${esc(x.name)} · ${L.length} PDFs</p></div>
   <div class="issues">${L.length?L.map((p,i)=>`${p.text?`<a class="row" href="#pvd-${esc(k)}--${esc(p.id)}">`:`<a class="row" href="${esc('paravani/'+p.file)}" target="_blank" rel="noopener">`}<span class="pnum">${i+1}</span><span style="flex:1"><b>${esc(p.title||p.file)}</b>${p.date?`<small>${esc(p.date)}</small>`:''}</span><span aria-hidden="true">${p.text?'→':'PDF'}</span></a>`).join(''):'<p class="empty">No PDFs here yet.</p>'}</div><div class="foot"></div></div>`;
   document.title=b.name+' · HP Aachaman'};
-let faxIdx=null;const loadFax=async()=>{if(faxIdx)return faxIdx;const d=await getJSON('faxes/index.json');if(GEN){const hid=new Set((d.cats||[]).filter(c=>c.avm).map(c=>c.id));d.cats=d.cats.filter(c=>!c.avm);d.faxes=d.faxes.filter(f=>!hid.has(f.cat))}
+let faxIdx=null;const loadFax=async()=>{if(faxIdx)return faxIdx;const d=await getJSON('faxes/index.json');
   const cn={};for(const f of d.faxes){f.no=cn[f.cat]=(cn[f.cat]||0)+1;f.dt=faxDate(f.date);f.imgs=(f.imgs||[]).map(p=>(GATED?'gc:':'')+'faxes/'+p);f.img=f.imgs[0]||'';f.title='Fax '+f.no}if(d.cover)d.cover=(GATED?'gc:':'')+'faxes/'+d.cover;return faxIdx=d};
 const faxDate=t=>{const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],p=(t||'').split('.').map(x=>x.trim());
   if(p.length===3)return `${+p[0]} ${M[+p[1]-1]||p[1]} ${p[2]}`;if(p.length===2)return p[1].length===4?`${M[+p[0]-1]||p[0]} ${p[1]}`:`${+p[0]} ${M[+p[1]-1]||p[1]}`;return t||''};
@@ -208,13 +176,13 @@ const paintHL=()=>{if(!cur)return;for(const h of HL){if(h.issue!==cur.id)continu
 
 /* ---------- English labels ---------- */
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
-const issueName=x=>{if(isVB(x)){const i=typeof x==='string'?x:x.id;return BKN[i]||(typeof x==='object'&&x.name)||'Book'}if(isND(x))return 'Nididhyaas Vaato';if(isSV(x))return 'Prakaran '+svNum(x);if(isBK(x)){const i=typeof x==='string'?x:x.id;return BKN[i]||(typeof x==='object'&&x.name)||'Book'}const m=typeof x==='string'?x.match(/^(\d{4})-(\d{2})$/):null;const y=m?+m[1]:x.year,mo=m?+m[2]:x.month;return MONTHS[mo-1]+' '+y};
+const issueName=x=>{if(isND(x))return 'Nididhyaas Vaato';if(isSV(x))return 'Prakaran '+svNum(x);if(isBK(x)){const i=typeof x==='string'?x:x.id;return BKN[i]||(typeof x==='object'&&x.name)||'Book'}const m=typeof x==='string'?x.match(/^(\d{4})-(\d{2})$/):null;const y=m?+m[1]:x.year,mo=m?+m[2]:x.month;return MONTHS[mo-1]+' '+y};
 const latin=s=>String(s||'').replace(/[૦-૯]/g,d=>'૦૧૨૩૪૫૬૭૮૯'.indexOf(d));
 const volText=v=>latin(v).replace('વર્ષ','Year').replace('અંક','Issue');
 const SW_EN=[[/હરિપ્રસાદ/,'P. P. Hariprasad Swami Maharaj'],[/પ્રબોધ/,'P. P. Prabodh Swami Maharaj'],[/આનંદસાગર/,'Sadhu Anandsagardas']];
 /* English attribution for quotes: only for the two Swamijis */
 const guDig=n=>String(n).replace(/\d/g,d=>'૦૧૨૩૪૫૬૭૮૯'[d]);
-const guBy=(a,bid)=>{if(cur&&isBK(cur)){const is=typeof cur==='object'?cur:cache[cur];if(is&&is.byRule==='samarth'){const blk=bid&&a?a.blocks[+String(bid).split('-').pop()]:null;const t=blk?plain(blk.x):'';return /પ્રબોધ/.test(t)&&/(કહ્યું|કહે|બોલ્યા|કહેતા|કહેલું|જણાવ્યું|બોલે)/.test(t)?'પ. પૂ. પ્રબોધ સ્વામી મહારાજ':'સમર્થની સાધુતા'+(blk&&blk.p?' · પાન '+guDig(blk.p):'')}if(BKBY[cur.id||cur])return BKBY[cur.id||cur]}if(cur&&isVB(cur))return cur.by||'';if(cur&&isND(cur))return 'શ્રી ગુણાતીતાનંદ સ્વામી';if(cur&&isSV(cur)&&a&&/પ્રકરણ/.test(a.title))return 'શ્રી ગુણાતીતાનંદ સ્વામી';const s=swamiOf(a);return /હરિપ્રસાદ/.test(s)?'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ':/પ્રબોધ/.test(s)?'પ. પૂ. પ્રબોધ સ્વામી મહારાજ':''};
+const guBy=(a,bid)=>{if(cur&&isBK(cur)){const is=typeof cur==='object'?cur:cache[cur];if(is&&is.byRule==='samarth'){const blk=bid&&a?a.blocks[+String(bid).split('-').pop()]:null;const t=blk?plain(blk.x):'';return /પ્રબોધ/.test(t)&&/(કહ્યું|કહે|બોલ્યા|કહેતા|કહેલું|જણાવ્યું|બોલે)/.test(t)?'પ. પૂ. પ્રબોધ સ્વામી મહારાજ':'સમર્થની સાધુતા'+(blk&&blk.p?' · પાન '+guDig(blk.p):'')}if(BKBY[cur.id||cur])return BKBY[cur.id||cur]}if(cur&&isSV(cur)&&a&&/પ્રકરણ/.test(a.title))return 'શ્રી ગુણાતીતાનંદ સ્વામી';const s=swamiOf(a);return /હરિપ્રસાદ/.test(s)?'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ':/પ્રબોધ/.test(s)?'પ. પૂ. પ્રબોધ સ્વામી મહારાજ':''};
 const enBy=a=>{const s=swamiOf(a);for(const[r,n]of SW_EN.slice(0,2))if(r.test(s))return n;return''};
 const shortSwami=a=>{const s=swamiOf(a);for(const[r,n]of SW_EN)if(r.test(s))return n;const w=s.split(/\s+/).find(x=>/સ્વામીજી/.test(x));return w||s};
 const GMON={'જાન્યુઆરી':1,'ફેબ્રુઆરી':2,'માર્ચ':3,'એપ્રિલ':4,'મે':5,'જૂન':6,'જુલાઈ':7,'ઓગસ્ટ':8,'સપ્ટેમ્બર':9,'ઓક્ટોબર':10,'નવેમ્બર':11,'ડિસેમ્બર':12};
@@ -228,7 +196,7 @@ const shortDate=(a,is)=>{const l=a&&(a.subs||[]).find(x=>/^\s*તા\./.test(x))
   const bits=rest.split(/,\s*/).map(x=>x.trim()).filter(Boolean);const out=[date];
   for(const b of bits){if(TIMES[b]){continue}if(/^\S+\s+(સવારે|રાત્રે|સાંજે)$/.test(b))continue;out.push(b);break}
   return out.filter(Boolean).join(' · ')};
-const spokenOf=(a,is,b)=>{if(is&&isSV(is)){const v=b?vatOf(is,b):null;if(isND(is)&&!isVB(is)&&v){const bl=is.articles[0].blocks;const k=bl.findIndex(x=>x.n===v);for(let j=k+1;j<bl.length&&j<k+4&&!bl[j].n;j++){const m=(bl[j].x||'').match(/સ્વામીની વાતો\s*·\s*પ્રકરણ\s*(\d+)\s*·\s*વાત\s*(\d+)/);if(m)return 'સ્વામીની વાતો · પ્રકરણ '+m[1]+' · વાત '+m[2]}}return (isVB(is)?(is.theme||is.name):isND(is)?'નિદિધ્યાસ વાતો':'સ્વામીની વાતો · પ્રકરણ '+svNum(is))+(v?' · વાત '+v:'')}const l=a&&(a.subs||[]).find(x=>/^\s*તા\./.test(x));return l?l.trim():(is?issueName(is):'')};
+const spokenOf=(a,is,b)=>{if(is&&isSV(is)){const v=b?vatOf(is,b):null;return (isND(is)?'નિદિધ્યાસ વાતો':'સ્વામીની વાતો · પ્રકરણ '+svNum(is))+(v?' · વાત '+v:'')}const l=a&&(a.subs||[]).find(x=>/^\s*તા\./.test(x));return l?l.trim():(is?issueName(is):'')};
 
 /* ---------- icons ---------- */
 const TI={
@@ -267,37 +235,6 @@ const installCard=()=>{if(standalone()||store.get('patrika.noinstall',false))ret
   <div class="irow"><button class="ib pri" id="instbtn" ${installEvt?'':'hidden'}>Install</button><button class="ib" data-noinstall="1">Not now</button></div></div>`};
 
 let todNow=null;
-const pvTile=d=>{const S=(d&&d.sections||[]).filter(x=>x.id!=='akshar');return S.length===1?S[0].name:'Paravani'};
-
-const TDM=['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const TDGUM=[['જાન્યુ',1],['ફેબ્રુ',2],['માર્ચ',3],['એપ્રિલ',4],['મે',5],['જૂન',6],['જુન',6],['જુલા',7],['ઑગ',8],['ઓગ',8],['સપ્ટે',9],['ઑક્ટો',10],['ઓક્ટો',10],['નવે',11],['ડિસે',12]];
-const tdDate=s=>{s=String(s||'').replace(/[૦-૯]/g,c=>String(c.charCodeAt(0)-0xAE6));let m=s.match(/(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?,?\s+(\d{4})/);if(m)return[TDM.indexOf(m[2]),+m[1],+m[3]];
-  m=s.match(/(?:^|[^\d])(\d{1,2})\s*[-\/.]\s*(\d{1,2})\s*[-\/.]\s*(\d{4}|\d{2})(?!\d)/);if(m&&+m[2]>=1&&+m[2]<=12&&+m[1]>=1&&+m[1]<=31)return[+m[2],+m[1],+m[3]<100?1900+ +m[3]:+m[3]];
-  for(const[k,v]of TDGUM){m=s.match(new RegExp('(\\d{1,2})\\s*'+k+'[^\\d]{0,8}(\\d{4})'));if(m)return[v,+m[1],+m[2]]}return null};
-const TDSTOP=/^(પણ|એટલે|ને|અને|તો|કારણ|એ|આ|તે|પછી|હવે|બાકી|છતાં|કે|જે|એમ|એવું|એવી|એવા|ત્યારે|જ્યારે|તેથી|માટે|હા|ના|શું|કેમ)[\s,]/;
-const TDKEY=/ભગવાન|પ્રભુ|ગુણાતીત|ભક્ત|સંત|ભજન|મહિમા|રાજી|નિષ્ઠા|સંબંધ|સુહૃદ|દિવ્ય|આત્મા|ગુરુ|સેવા|પ્રાર્થના|અક્ષર|બ્રહ્મ|સાધુ|દાસ|કથાવાર્તા|આશરો|મહાત્મ્ય/g;
-const tdPick=(is,seed)=>{const C=[];(is.articles||[]).forEach(a=>(a.blocks||[]).forEach((b,bi)=>{if(b.k&&b.k!=='p')return;const x=plain(b.x);
-  for(const s0 of x.split(/(?<=[.!।])\s+/)){const w=s0.trim(),n=w.split(/\s+/).length;if(n<7||n>24||w.length>170)continue;
-    if(!/[.!।]$/.test(w)||/[?…:;]|\.\.|\(|\)/.test(w)||TDSTOP.test(w)||/[A-Za-z]{2}/.test(w)||/[0-9૦-૯]/.test(w))continue;
-    if(/[‘’“”"']/.test(w))continue;
-    const k=(w.match(TDKEY)||[]).length;if(!k)continue;if((w.match(/સ્વામી|ભાઈ|બેન|બહેન|દાસ\b/g)||[]).length>1||(w.match(/,/g)||[]).length>2)continue;let sc=Math.min(k,3)*2+(w.endsWith('!')?1:0)+(n>=9&&n<=18?2:0);if(/(જોઈએ|છે|રહેવું|કરવું|થવું|થાય|કરવાનું|રહેવાનું|જીવવાનું|નથી|શકાય|કહેવાય)[.!।]$/.test(w))sc+=3;if(/(હતા|હતી|હતો|હતું|ગયા|ગયો|ગઈ|આવ્યા|કહ્યું|બોલ્યા)\b|(હતા|હતી|હતો|હતું|ગયા|ગઈ)[.!।]$/.test(w))sc-=4;C.push({t:w,b:a.id+'-'+bi,s:sc})}}));
-  if(!C.length)return null;const top=Math.max(...C.map(c=>c.s));const T=C.filter(c=>c.s>=top-1);return T[seed%T.length]};
-const tdKey=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
-const todHtml=T=>`<div class="tod"><small>Thought of the day</small><a href="#${esc(T.h)}" class="todq">${esc(T.t)}</a>
-      <div class="todm"><span>${esc(T.by)}<br>${esc(T.line)}</span><button class="ib" data-tod="1" aria-label="Share as image">${I.share}<span>Share</span></button></div></div>`;
-const todDay=async()=>{const now=new Date(),M=now.getMonth()+1,D=now.getDate(),Y=now.getFullYear(),dk=tdKey(),g=GEN?1:0;
-  const t1=[],t2=[],t3=[];
-  try{const pv=await loadPV();for(const s of pv.sections||[])for(const u of s.subs||[]){if(GEN&&(s.id==='gosthi'||u.avm))continue;for(const it of u.items||[]){const dt=tdDate((it.sub||'')+' '+(it.title||''));if(!dt||dt[0]!==M||dt[1]!==D)continue;
-    (s.id==='gosthi'?t1:t3).push({id:it.id,y:dt[2],col:s.id==='gosthi'?'Gosthi to AVM Team':u.name,title:it.title,by:u.id==='guruhari'||s.id==='akshar'?'પ. પૂ. પ્રબોધ સ્વામી મહારાજ':'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ'})}}}catch(e){}
-  try{const pp=await loadPP();for(const f of pp.folders||[])for(const it of f.items||[]){const dt=tdDate(it.sub);if(dt&&dt[0]===M&&dt[1]===D)t3.push({id:it.id,y:dt[2],col:'Pardarshi Paravani',title:it.title,by:'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ'})}}catch(e){}
-  try{const l=await loadLib(true),ex=await loadExtras();for(const t of ex.thoughts||[]){if(!l.some(x=>x.id===t.issue))continue;const is=await loadIssue(t.issue);const a=articleOf(is,t.b);const dt=tdDate((a.subs||[]).join(' '));
-    if(dt&&dt[0]===M&&dt[1]===D)t2.push({pat:1,t:t.t,h:'issue-'+t.issue+'--'+t.b,by:guBy(a)||shortSwami(a),line:shortDate(a,is),share:{t:t.t,title:a.title,name:spokenOf(a,is),by:guBy(a)}})}}catch(e){}
-  let T=null;
-  for(const L of [t1,t2,t3]){if(T)break;const o=L.map((x,i)=>L[(i+Y)%L.length]);
-    for(const c of o){if(c.pat){T=c;break}try{const is=await loadIssue(c.id);const k=tdPick(is,Y+D);if(!k)continue;const by=is.by||BKBY[c.id]||c.by;const line=D+' '+TDM[M]+' '+c.y+' · '+c.col;
-      T={t:k.t,h:'issue-'+c.id+'--'+k.b,by,line,share:{t:k.t,title:c.title||c.col,name:line,by}};break}catch(e){}}}
-  const R={d:dk,g,...(T||{t:null})};store.set('pv.tod2',R);
-  if(T){todNow=T.share;const el=document.querySelector('.tod');if(el)el.outerHTML=todHtml(T)}};
 const libraryView=async(mode)=>{
   cur=null;const l=await loadLib(true);const fresh=l.filter(x=>isNew(x.id));const last=store.get(K.last,null);
   const lastIssue=last&&l.find(x=>x.id===last);
@@ -310,7 +247,6 @@ const libraryView=async(mode)=>{
     tod=`<div class="tod"><small>Thought of the day</small><a href="#issue-${esc(t.issue)}--${esc(t.b)}" class="todq">${esc(t.t)}</a>
       <div class="todm"><span>${esc(guBy(a)||shortSwami(a))}<br>${esc(shortDate(a,is))}</span><button class="ib" data-tod="1" aria-label="Share as image">${I.share}<span>Share</span></button></div></div>`;
     todNow={t:t.t,title:a.title,name:spokenOf(a,is),by:guBy(a)}}catch(e){}}
-  {const TD=store.get('pv.tod2',null);if(TD&&TD.d===tdKey()&&TD.g===(GEN?1:0)){if(TD.t){tod=todHtml(TD);todNow=TD.share}}else if(!mode)setTimeout(()=>todDay().catch(()=>{}),80)}
   let main='';
   if(fresh.length){const f=fresh[0];const other=lastIssue&&lastIssue.id!==f.id&&pct(lastIssue.id)?lastIssue:null;
     main=`<div class="resume newbar"><a href="#issue-${esc(f.id)}" class="rmain"><span style="flex:1"><small>New issue is here</small><b>${esc(issueName(f))}</b></span><span aria-hidden="true">→</span></a>${other&&!store.get('pv.lastany',null)?`<a class="rsub" href="#issue-${esc(other.id)}">Or continue ${esc(issueName(other))} · ${pct(other.id)}% read →</a>`:''}</div>`}
@@ -321,22 +257,20 @@ const libraryView=async(mode)=>{
     app.innerHTML=bar('Patrika')+`<div class="wrap"><div class="ihead"><h1>Patrika</h1><p>Monthly issues, newest first.</p></div>${offlineNote()}${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.</div></div>`;
     document.title='Patrika · HP Aachaman';return}
   const newest=l[0];let svx=null,fx=null,pvx=null,grx=null;try{pvx=await loadPV()}catch(e){}try{grx=await loadGR()}catch(e){}let ppx=null;try{ppx=await loadPP()}catch(e){}try{svx=await loadSV()}catch(e){}try{fx=await loadFax()}catch(e){}
-  let fod='',fodL=[];if(fx){const nw=new Date();fodL=(fx.faxes||[]).filter(f=>{const m=String(f.date||'').match(/(\d{1,2})\s*[.\/-]\s*(\d{1,2})\s*[.\/-]\s*(\d{2,4})/);return m&&+m[1]===nw.getDate()&&+m[2]===nw.getMonth()+1});
-    if(fodL.length){const f=fodL[0];fod=`<a class="fod" href="#fax-${esc(f.id)}">${f.img?`<span class="fodi"><img src="${esc(f.img)}" alt=""></span>`:`<span class="fodi"></span>`}<span class="fodt"><small>On this day</small><b>${fodL.length>1?'Swamishree wrote '+fodL.length+' faxes':'Swamishree wrote a fax'}</b><small class="fodm">${esc(f.dt)} · ${esc(catName(f.cat))}</small></span><span aria-hidden="true">→</span></a>`}}
-  const secs=`<div class="secs two"><a class="sec" data-sec="patrika" href="#patrika"><span class="cover ti" aria-hidden="true">${tsvg('patrika')}</span><span style="flex:1"><b>Patrika</b><small>Monthly issues${newest?' · latest '+esc(issueName(newest)):''}</small>${fresh.length?'<span class="new">New</span>':''}</span><span class="arr" aria-hidden="true">→</span></a>
+  const secs=`<div class="secs two"><a class="sec" href="#favs"><span class="cover ti fvc" aria-hidden="true">${tsvg('favs')}</span><span style="flex:1"><b>Favourites</b></span><span class="arr" aria-hidden="true">→</span></a><a class="sec" data-sec="patrika" href="#patrika"><span class="cover ti" aria-hidden="true">${tsvg('patrika')}</span><span style="flex:1"><b>Patrika</b><small>Monthly issues${newest?' · latest '+esc(issueName(newest)):''}</small>${fresh.length?'<span class="new">New</span>':''}</span><span class="arr" aria-hidden="true">→</span></a>
     ${svx?`<a class="sec" data-sec="sv" href="#sv"><span class="cover ti svc" aria-hidden="true">${tsvg('sv')}</span><span style="flex:1"><b>Swamini Vato</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${svx&&svx.nd?`<a class="sec" href="#issue-sv-90"><span class="cover ti ndc" aria-hidden="true">${tsvg('nd')}</span><span style="flex:1"><b>Nididhyaas Vaato</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
-    ${fx?`<a class="sec" data-sec="faxes" href="#faxes"><span class="cover ti fxc" aria-hidden="true">${tsvg('faxes')}</span><span style="flex:1"><b>Faxes</b>${fodL.length?'<span class="new today">Today</span>':''}</span><span class="arr" aria-hidden="true">→</span></a>`:''}
-    ${pvx?`<a class="sec" data-sec="paravani" href="#paravani"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>${esc(pvTile(pvx))}</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
+    ${fx?`<a class="sec" data-sec="faxes" href="#faxes"><span class="cover ti fxc" aria-hidden="true">${tsvg('faxes')}</span><span style="flex:1"><b>Faxes</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
+    ${pvx?`<a class="sec" data-sec="paravani" href="#paravani"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>Paravani PDFs</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${ppx?`<a class="sec" data-sec="pardarshi" href="#pardarshi"><span class="cover ti ppc" aria-hidden="true">${tsvg('pardarshi')}</span><span style="flex:1"><b>Pardarshi Paravani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${pvx&&pvx.sections.some(x=>x.id==='akshar')?`<a class="sec" data-sec="akshar" href="#akshar"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>Akshar Vani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     <a class="sec" data-sec="granths" href="#granths"><span class="cover ti grc" aria-hidden="true">${tsvg('granths')}</span><span style="flex:1"><b>Granths</b></span><span class="arr" aria-hidden="true">→</span></a></div>`;
   const svlast=store.get('pv.svlast',null),svlp=svx&&svlast&&svx.prakarans.find(p=>p.id===svlast);
   const svc=svlp?`<a class="row svcont" href="#issue-${esc(svlp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(svlp.id)}% read</small><b class="en">${esc(svlp.name)}</b></span><span aria-hidden="true">→</span></a>`:'';
   app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><i></i></div></div>
-  <div class="wrap">${offlineNote()}${tod}${fod}${main}${secs}${installCard()}
-  <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${(hlGroups().length+LIKES.length)||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>Everything</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
-  <div class="foot"><a href="#sync">${GATED?'Your account':'Sync across devices'}</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#manage"><b>Manage</b></a>':''):''}</div></div>`;
+  <div class="wrap">${offlineNote()}${tod}${secs}${main}${installCard()}
+  <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${(hlGroups().length+LIKES.length)||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>All issues</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
+  <div class="foot"><a href="#sync">Sync across devices</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#manage"><b>Manage</b></a>':''):''}</div></div>`;
   document.title='HP Aachaman';
 };
 
@@ -372,14 +306,10 @@ app.addEventListener('click',e=>{const a=e.target.closest('[data-flike]');if(a){
   const st=e.target.closest('[data-fstep]');if(st){if(st.dataset.fstep)location.hash='fax-'+st.dataset.fstep;return}});
 addEventListener('keydown',e=>{if(!location.hash.startsWith('#fax-')||sheet.classList.contains('on'))return;const b=app.querySelector(`[data-fstep][aria-label^="${e.key==='ArrowRight'?'Next':e.key==='ArrowLeft'?'Previous':'x'}"]`);if(b&&b.dataset.fstep)location.hash='fax-'+b.dataset.fstep});
 const svView=async()=>{cur=null;const ix=await loadSV();const ps=ix.prakarans;
-  app.innerHTML=bar('Swamini Vato')+`<div class="wrap"><div class="ihead"><h1 class="gu">સ્વામીની વાતો</h1><p>Talks of Gunatitanand Swami · ${ps.length} Prakarans</p></div>${ix.idx?`<a class="row gidx" href="#sv-index"><span class="cover svc" aria-hidden="true"></span><span style="flex:1"><b>Index</b><small>Shabdarth · People · Prasangs · Topics</small></span><span class="arr" aria-hidden="true">→</span></a>`:''}
+  app.innerHTML=bar('Swamini Vato')+`<div class="wrap"><div class="ihead"><h1 class="gu">સ્વામીની વાતો</h1><p>Talks of Gunatitanand Swami · ${ps.length} Prakarans</p></div>
   <div class="issues">${ps.map(p=>`<a class="row" href="#issue-${esc(p.id)}"><span class="pnum">${p.n}</span><span style="flex:1"><b class="en">${esc(p.name)}</b><small class="gu">${esc(p.theme)}</small>${libPct(p.id)?`<span class="mini"><i style="width:${libPct(p.id)}%"></i></span>`:''}</span>${libPct(p.id)?`<small class="pc">${libPct(p.id)>=99?'Read':libPct(p.id)+'%'}</small>`:''}</a>`).join('')}</div><div class="foot"></div></div>`;
   document.title='Swamini Vato · HP Aachaman'};
-const gwHTML=(b,bid)=>{let o='',pos=0;(b.f||[]).forEach((f,i)=>{if(f[0]<pos)return;o+=esc(b.x.slice(pos,f[0]))+`<span class="gw" role="button" tabindex="0" data-gw="${bid}|${i}">${esc(b.x.slice(f[0],f[1]))}</span>`;pos=f[1]});return o+esc(b.x.slice(pos))};
-const xrHTML=(b,bid)=>b.xr&&b.xr.length?`<span class="gxr">See also: ${b.xr.map((r,i)=>`<button type="button" class="gw" data-gx="${bid}|${i}">${esc(SVI?gxName(r):'…')}</button>`).join(' · ')}</span>`:'';
 const blockHTML=(b,bid)=>{
-  if(b.f&&b.f.length&&cur&&isSV(cur)&&!isND(cur)){const x=gwHTML(b,bid)+(b.xr?xrHTML(b,bid):'');const cls=b.k==='v'?'v':'';return b.n?`<p class="vat" data-b="${bid}" id="v${b.n}">${x}</p>`:`<p${cls?` class="${cls}"`:''} data-b="${bid}">${x}</p>`}
-  if(b.xr&&cur&&isSV(cur)&&!isND(cur)&&b.n)return `<p class="vat" data-b="${bid}" id="v${b.n}">${esc(b.x)}${xrHTML(b,bid)}</p>`;
   const x=esc(b.x).replace(/\{\{pg:(\d+)\}\}/g,(m,p)=>`<span class="pg" id="pg-${p}"></span>`).replace(/\[\?(.+?)\?\]/g,'<mark class="unsure" title="Please check this word">$1</mark>');
   const cls=b.k==='v'?'v':b.k==='b'?'b':b.k==='h'?'h':b.k==='c'?'c':'';
   if(b.n)return `<p class="vat" data-b="${bid}" id="v${b.n}">${x}</p>`;
@@ -393,15 +323,14 @@ const tocHTML=(is,ex,here)=>is.articles.map(a=>{const ps=(ex.prasangs||[]).filte
 const hasC=b=>!!((b.items&&b.items.length)||b.book||(b.pdfs&&b.pdfs.length));
 const issueView=async(id,opt={})=>{
   hitOnce('i'+id,'iss_'+id);
-  const is=await loadIssue(id);if(isSV(is)&&!isND(is))try{await loadSVI()}catch(e){}const ex=await loadExtras();cur=is;if(!opt.jump){store.set(K.last,id)}markSeen(id);
+  const is=await loadIssue(id);const ex=await loadExtras();cur=is;if(!opt.jump){store.set(K.last,id)}markSeen(id);
   if(isSV(id)&&!isND(id))store.set('pv.svlast',id);
   if(isGS(id))await loadPV();const sv=isSV(id),pp=isPP(id);let l=sv?(await loadSV()).prakarans:pp?(isGS(id)?(()=>{for(const x of pvIdx.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id))return [...u.items].reverse();return []})():[...(await loadPP()).books].reverse()):await loadLib();if(sv)l=[...l].reverse();const ix=l.findIndex(x=>x.id===id);const newer=ix>0?l[ix-1]:null,older=ix>=0?l[ix+1]:null;
-  const arts=sv?svArts(is):is.articles.map((a,k)=>{const nx=is.articles[k+1];return `<section class="art" id="${esc(a.id)}">${pp?'':`<h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}`}${isSV(is)?'':isPP(is)?`<div class="vtools"><span id="pplk" style="display:contents">${ppLikeHTML(is.id)}</span>${favBtn(a.id)}</div><button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this pravachan</button>`:`${canFav(is)?`<div class="vtools favl">${favBtn(a.id)}</div>`:''}<button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this article</button>`}
+  const arts=sv?svArts(is):is.articles.map((a,k)=>{const nx=is.articles[k+1];return `<section class="art" id="${esc(a.id)}"><h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}${isSV(is)?'':isPP(is)?`<div class="vtools"><span id="pplk" style="display:contents">${ppLikeHTML(is.id)}</span>${favBtn(a.id)}</div><button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this pravachan</button>`:`${canFav(is)?`<div class="vtools favl">${favBtn(a.id)}</div>`:''}<button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this article</button>`}
     <div class="txt">${a.blocks.map((b,i)=>blockHTML(b,a.id+'-'+i)).join('')}</div>
     ${nx&&!isSV(is)?`<button class="nextart" data-goto="${esc(nx.id)}"><small>Next article</small><b>${esc(nx.title)}</b><span aria-hidden="true">→</span></button>`:''}</section>`}).join('');
   const extra=`<button class="ib" data-do="index" aria-label="Contents">${I.list}</button><button class="ib" data-do="speak" aria-label="Read aloud">${I.speak}</button><button class="ib" data-do="look" aria-label="Text size and theme">Aa</button>`;
-  const pa=pp&&is.articles[0],pcr=crumbFor(is),pcoll=pcr.length>1?pcr[pcr.length-1][0]:'';
-  app.innerHTML=bar(issueName(is),{sub:'',extra:pp?extra.replace(/<button class="ib" data-do="index"[^>]*>.*?<\/button>/,''):extra,prog:true})+`<div class="wrap"><div class="ihead">${crumbs(pcr)}${pa?`<h1 class="gu pph">${esc(pa.title)}</h1><p>${esc([pcoll,...(pa.subs||[])].filter(Boolean).filter((x,k,A)=>A.indexOf(x)===k).join(' · '))}</p>`:`<h1 class="en">${esc(issueName(is))}</h1>${is.vol?`<p>${esc(volText(is.vol))}</p>`:''}`}</div>
+  app.innerHTML=bar(issueName(is),{sub:'',extra,prog:true})+`<div class="wrap"><div class="ihead">${crumbs(crumbFor(is))}<h1 class="en">${esc(issueName(is))}</h1>${is.vol?`<p>${esc(volText(is.vol))}</p>`:''}</div>
     ${isSV(is)?svHead(is):isPP(is)?'':`<h3 class="cap">Contents</h3><ol class="toc" id="toc">${tocHTML(is,ex,null)}</ol>`}${arts}
     <div class="end">End of ${esc(sv&&!isND(is)?'Prakaran '+svNum(is):issueName(is))}</div>
     <div class="issnav">${older?`<a data-nav="prev" href="#issue-${esc(older.id)}"><small>${sv||pp?'← Previous':'← Older issue'}</small><b>${esc(issueName(older))}</b></a>`:'<span></span>'}${newer?`<a data-nav="next" href="#issue-${esc(newer.id)}" style="text-align:end"><small>${sv||pp?'Next →':'Newer issue →'}</small><b>${esc(issueName(newer))}</b></a>`:'<span></span>'}</div></div>`;
@@ -434,7 +363,7 @@ const toggleLike=n=>{const iss=cur.id;const L=likeOf(iss,n);
   saveLikes();redrawLike(n)};
 const redrawLike=n=>{const sec=app.querySelector(`section.vatc[data-v="${n}"] .vtools`);if(sec)sec.innerHTML=`<b class="vno">Vat ${n} <small>of ${svN.length}</small></b>${likeBtns(cur.id,n)}`};
 const tagVat=n=>{let L=likeOf(cur.id,n);if(!L){toggleLike(n);L=likeOf(cur.id,n)}tagSheet([L],()=>redrawLike(n),true)};
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('gw')&&e.target.tagName==='SPAN'){e.preventDefault();e.target.click()}});app.addEventListener('click',e=>{{const gw=e.target.closest('[data-gw],[data-gx]');if(gw&&cur){const sel=getSelection();if(sel&&String(sel).trim().length>1)return;const [bid,i]=(gw.dataset.gw||gw.dataset.gx).split('|');const [aid,bi]=bid.split('-');const a=cur.articles.find(x=>x.id===aid);const b=a&&a.blocks[+bi];if(b){e.preventDefault();e.stopPropagation();if(gw.dataset.gw)gCard(b.f[+i][2],gw.textContent);else gCard([b.xr[+i]],gw.textContent)}return}}{const fb=e.target.closest('[data-fav]');if(fb&&cur){favToggle(fb.dataset.fav);return}}if(e.target.closest('[data-pplike]')&&cur){ppToggle();return}if(e.target.closest('[data-pptag]')&&cur){let L=likeOf(cur.id,1);if(!L){ppToggle();L=likeOf(cur.id,1)}tagSheet([L],ppRedraw,true);return}
+app.addEventListener('click',e=>{{const fb=e.target.closest('[data-fav]');if(fb&&cur){favToggle(fb.dataset.fav);return}}if(e.target.closest('[data-pplike]')&&cur){ppToggle();return}if(e.target.closest('[data-pptag]')&&cur){let L=likeOf(cur.id,1);if(!L){ppToggle();L=likeOf(cur.id,1)}tagSheet([L],ppRedraw,true);return}
   const lb=e.target.closest('[data-like]');if(lb&&cur){toggleLike(+lb.dataset.like);return}
   const tb=e.target.closest('[data-vtag]');if(tb&&cur){tagVat(+tb.dataset.vtag);return}
   const st=e.target.closest('[data-vstep]');if(st){stepVat(+st.dataset.vstep)}});
@@ -464,27 +393,26 @@ const qDate=q=>{const t=toAsc(q).trim();let m;
   if((m=t.match(/^((?:19|20)\d\d)[-/](\d{1,2})$/)))return {y1:+m[1],y2:+m[1],m:+m[2]};
   if((m=t.match(/^(\d{1,2})?\s*([A-Za-z]{3,9}|[઀-૿]{2,9})\.?,?\s+((?:19|20)\d\d)$/))&&monOf(m[2]))return {y1:+m[3],y2:+m[3],m:monOf(m[2]),d:m[1]?+m[1]:0};
   return null};
-const SEX={all:['સુહૃદભાવ','ગોપીભાવ','1984','Ukai'],pat:['સુહૃદભાવ','ભક્તિ','2024'],sv:['માહાત્મ્ય','મોક્ષ','અક્ષરધામ'],pv:['સુહૃદભાવ','1984','Dec 1978','Ukai','Chhavani'],gr:['નિષ્ઠા','આજ્ઞા','સુહૃદભાવ']};
+const SEX={pat:['સુહૃદભાવ','ભક્તિ','2024'],sv:['માહાત્મ્ય','મોક્ષ','અક્ષરધામ'],pv:['સુહૃદભાવ','1984','Dec 1978','Ukai','Chhavani'],gr:['નિષ્ઠા','આજ્ઞા','સુહૃદભાવ']};
 const searchView=async()=>{
   cur=null;
   app.innerHTML=bar('Search')+`<div class="wrap"><div class="ihead"><h1>Search</h1></div>
-    <div class="seg sseg" role="group" aria-label="Search in"><button data-scope="all">All</button><button data-scope="pat">Patrika</button><button data-scope="sv">Swamini Vato</button><button data-scope="pv">Paravani</button><button data-scope="gr">Granths</button></div>
+    <div class="seg" role="group" aria-label="Search in"><button data-scope="pat">Patrika</button><button data-scope="sv">Swamini Vato</button><button data-scope="pv">Paravani</button><button data-scope="gr">Granths</button></div>
     <input id="sq" type="search" placeholder="A word, a year (1984) or a place (Ukai)" autocomplete="off" class="field">
-    <p class="hint snote" id="snote"></p><div class="sfilt" id="sfilt"></div><div id="shint"></div>
+    <div class="sfilt" id="sfilt"></div><div id="shint"></div>
     <p class="hint" id="sinfo"></p><div id="sres"></div></div>`;
-  let t,scope=store.get('pv.sscope2','all');const NOTE={all:'Searches Patrika, Swamini Vato, Paravani, Pardarshi Paravani, Akshar Vani and Granths.',pv:'Includes Paravani, Pardarshi Paravani and Akshar Vani.'};const IX={};let F={c:'',y1:'',y2:''};
-  const drawScope=()=>{app.querySelectorAll('[data-scope]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scope===scope));const n=$('snote');if(n)n.textContent=NOTE[scope]||''};drawScope();
-  app.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-scope]');if(!b)return;scope=b.dataset.scope;store.set('pv.sscope2',scope);F={c:'',y1:'',y2:''};drawScope();setup()});
+  let t,scope=store.get('pv.sscope','pat');const IX={};let F={c:'',y1:'',y2:''};
+  const drawScope=()=>app.querySelectorAll('[data-scope]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scope===scope));drawScope();
+  app.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-scope]');if(!b)return;scope=b.dataset.scope;store.set('pv.sscope',scope);F={c:'',y1:'',y2:''};drawScope();setup()});
   const collOf=async id=>{if(isSV(id))return issueName(id);if(/^bk-pp-/.test(id)){const d=await loadPP();const f=(d.folders||[]).find(f=>f.items.some(x=>x.id===id));return f?f.name:'Pardarshi Paravani'}
     if(isBK(id)){const d=await loadPV().catch(()=>null);if(d)for(const x of d.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id)||u.book===id)return u.name;return BKN[id]||''}return ''};
-  const load=async(sc=scope)=>{if(sc==='all')return loadAll();if(IX[sc])return IX[sc];const l=sc==='sv'?(await loadSV()).prakarans:sc==='pv'?[...pvBooks(await loadPV()),...(await loadPP().catch(()=>({books:[]}))).books]:sc==='gr'?(await loadGR()).books:await loadLib();
-    const docs=[],paras=[];if(sc!=='pat')$('sinfo').textContent='Loading (first time takes a moment)…';
-    for(const x of l){try{const is=await loadIssue(x.id);const coll=sc==='pat'?'':await collOf(is.id);
-      for(const a of is.articles){const one=isPP(is)||isSV(is);const dt=dateOf((a.subs||[]).join(' ')+' '+a.title)||(sc==='pat'?{y:is.year,m:is.month}:dateOf(is.vol||''));
-        const d={is,a,coll:coll||(sc==='pat'?'Patrika':sc==='sv'?'Swamini Vato':sc==='gr'?'Granths':''),dt,href:'#issue-'+is.id+(one?'':'--'+a.id),title:a.title,ctx:issueName(is)+((a.subs||[]).find(x=>/\d/.test(toAsc(x)))?' · '+(a.subs||[]).find(x=>/\d/.test(toAsc(x))).replace(/^(Pravachan|Gosthi) \d+ · /,''):'')};docs.push(d);
+  const load=async()=>{if(IX[scope])return IX[scope];const l=scope==='sv'?(await loadSV()).prakarans:scope==='pv'?[...pvBooks(await loadPV()),...(await loadPP().catch(()=>({books:[]}))).books]:scope==='gr'?(await loadGR()).books:await loadLib();
+    const docs=[],paras=[];if(scope!=='pat')$('sinfo').textContent='Loading (first time takes a moment)…';
+    for(const x of l){try{const is=await loadIssue(x.id);const coll=scope==='pat'?'':await collOf(is.id);
+      for(const a of is.articles){const one=isPP(is)||isSV(is);const dt=dateOf((a.subs||[]).join(' ')+' '+a.title)||(scope==='pat'?{y:is.year,m:is.month}:dateOf(is.vol||''));
+        const d={is,a,coll,dt,href:'#issue-'+is.id+(one?'':'--'+a.id),title:a.title,ctx:issueName(is)+((a.subs||[]).find(x=>/\d/.test(toAsc(x)))?' · '+(a.subs||[]).find(x=>/\d/.test(toAsc(x))).replace(/^(Pravachan|Gosthi) \d+ · /,''):'')};docs.push(d);
         a.blocks.forEach((b,k)=>paras.push({d,b:a.id+'-'+k,x:plain(b.x)}))}}catch(e){}}
-    return IX[sc]={docs,paras}};
-  const loadAll=()=>{if(!IX.all){IX.all={docs:[],paras:[],done:0};(async()=>{for(const p of ['pat','sv','pv','gr']){try{const r=await load(p);IX.all.docs.push(...r.docs);IX.all.paras.push(...r.paras)}catch(e){}IX.all.done++;if(scope==='all'&&$('sq')){if(IX.all.done===4)setup();else run()}}})()}return IX.all};
+    return IX[scope]={docs,paras}};
   const passF=d=>(!F.c||d.coll===F.c)&&(!F.y1||(d.dt&&d.dt.y>=+F.y1))&&(!F.y2||(d.dt&&d.dt.y<=+F.y2));
   const setup=async()=>{const sf=$('sfilt');sf.innerHTML='';$('shint').innerHTML='';const {docs}=await load();
     const colls=[...new Set(docs.map(d=>d.coll).filter(Boolean))];const yrs=[...new Set(docs.map(d=>d.dt&&d.dt.y).filter(Boolean))].sort();
@@ -505,7 +433,7 @@ const searchView=async()=>{
       info.textContent=L.length?`${L.length} from ${q}`:`Nothing dated ${q} here. Try another section or just the year.`;res.innerHTML=`<div class="tlist">${L.slice(0,300).map(row).join('')}</div>`;return}
     const ql=q.toLowerCase();const th=docs.filter(d=>passF(d)&&(d.title+' '+d.ctx+' '+d.coll).toLowerCase().includes(ql));
     const hits=[];let total=0;for(const r of paras){if(!passF(r.d))continue;const xl=r.x.toLowerCase();let i=xl.indexOf(ql);if(i<0)continue;let c=0;while(i>=0){c++;i=xl.indexOf(ql,i+ql.length)}total+=c;hits.push(r)}
-    const still=scope==='all'&&IX.all&&IX.all.done<4?' · still searching…':'';info.textContent=th.length||hits.length?`${th.length} in titles · ${total} times in the text${still}`:still?'Searching…':'Nothing found. Try a shorter word, or another section.';
+    info.textContent=th.length||hits.length?`${th.length} in titles · ${total} times in the text`:'Nothing found. Try a shorter word, or another section.';
     const snipOf=r=>{const i=r.x.toLowerCase().indexOf(ql);let st=Math.max(0,i-70),en=Math.min(r.x.length,i+q.length+110);if(st>0){const k=r.x.lastIndexOf(' ',st);st=k<0?0:k+1}if(en<r.x.length){const k=r.x.indexOf(' ',en);en=k<0?r.x.length:k}
       return (st?'…':'')+esc(r.x.slice(st,i))+'<mark class="hl">'+esc(r.x.slice(i,i+q.length))+'</mark>'+esc(r.x.slice(i+q.length,en))+(en<r.x.length?'…':'')};
     const txt=hits.slice(0,200).map(r=>`<a class="row hit" href="#issue-${esc(r.d.is.id)}--${esc(r.b)}"><span><small>${isSV(r.d.is)?esc(issueName(r.d.is))+(vatOf(r.d.is,r.b)?' · Vat '+vatOf(r.d.is,r.b):''):esc(r.d.title)+' · '+esc(r.d.ctx)}</small><span class="snip">${snipOf(r)}</span></span></a>`).join('')+(hits.length>200?'<p class="empty">Showing the first 200. Add another word to narrow it down.</p>':'');
@@ -529,15 +457,23 @@ const readersView=async()=>{cur=null;if(!GATED||!isAdmin()){location.hash='libra
 const uploadView=()=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';return}
   app.innerHTML=bar('Upload content')+`<div class="wrap"><div class="ihead"><h1>Upload content</h1><p>Choose the content files (hpa-content-*.json). Only changed files are uploaded.</p></div>
   <input type="file" id="upf" accept=".json,application/json" multiple class="field" style="padding:10px"><p class="hint" id="upi"></p><div class="foot"></div></div>`;
-  $('upf').onchange=async()=>{const fs=[...$('upf').files];const info=$('upi');let up=0,skip=0;$('upf').disabled=true;let meta={};try{meta=await PSync.meta()}catch(e){}
+  $('upf').onchange=async()=>{const fs=[...$('upf').files];const info=$('upi');let up=0,skip=0;let meta={};try{meta=await PSync.meta()}catch(e){}
     for(const f of fs){let obj;try{obj=JSON.parse(await f.text())}catch(e){info.textContent=f.name+' is not a content file';return}const E=Object.entries(obj);let k=0;
       for(const [path,str] of E){k++;const h=[...new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(str)))].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
         if(meta[path]===h){skip++;continue}info.textContent=`${f.name}: ${k} of ${E.length} · ${path}`;
         {let err=null;for(let t=0;t<3;t++){try{await PSync.putContent(path,str,h);err=null;break}catch(e){err=e;try{await PSync.refresh()}catch(x){}await new Promise(r=>setTimeout(r,2500*(t+1)))}}if(err){let w=null,pg='';try{w=PSync.who&&PSync.who()}catch(x){}try{pg=await PSync.ping()}catch(x){pg=x&&x.code||String(x)}info.textContent='Upload stopped at '+path+': '+(err&&err.code||err)+'. Signed in as '+(w?w.email:'nobody')+'. Small test write: '+pg+'. Run it again; finished files are skipped.';try{await PSync.setMeta(meta)}catch(x){}return}}meta[path]=h;up++;if(up%25===0)await PSync.setMeta(meta)}}
-    await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);info.textContent=`Done · ${up} uploaded, ${skip} unchanged.`;$('upf').disabled=false};
+    await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);info.textContent=`Done · ${up} uploaded, ${skip} unchanged.`};
   document.title='Upload · HP Aachaman'};
+/* ---------- Manage (owner only, gated app) ---------- */
 const sha8=async str=>[...new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(str)))].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
 const rawJ=async p=>JSON.parse(await cget(p));
+const MGLOG='manage/log.json';
+const mgPut=async files=>{const meta=await PSync.meta();let log=[];try{log=JSON.parse(await PSync.content(MGLOG))}catch(e){}
+  for(const [path,obj] of files){const str=typeof obj==='string'?obj:JSON.stringify(obj);const h=await sha8(str);
+    let err=null;for(let t=0;t<3;t++){try{await PSync.putContent(path,str,h);err=null;break}catch(e){err=e;try{await PSync.refresh()}catch(x){}await new Promise(r=>setTimeout(r,2000*(t+1)))}}if(err)throw err;
+    meta[path]=h;if(!log.includes(path))log.push(path)}
+  await PSync.putContent(MGLOG,JSON.stringify(log),'');await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);
+  pvIdx=null;faxIdx=null;for(const k in PK)delete PK[k];for(const k in cache)if(/^bk-pv-/.test(k))delete cache[k]};
 const GEMINI=`Convert this Gujarati PDF into clean Unicode Gujarati plain text, exactly as written. Do not summarise, translate, correct or rephrase anything.
 
 Rules:
@@ -560,462 +496,75 @@ const parseTxt=(txt,fname)=>{txt=txt.replace(/\r/g,'').replace(/૫\.પૂ/g,'�
 const slug=s=>(s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40))||('f'+Date.now().toString(36));
 const toDataURL=f=>new Promise((res,rej)=>{const img=new Image();img.onload=()=>{let w=img.naturalWidth,h=img.naturalHeight;const s=Math.min(1,1600/Math.max(w,h));w=Math.round(w*s);h=Math.round(h*s);
   const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);let q=.85,u=c.toDataURL('image/jpeg',q);while(u.length>590000&&q>.5){q-=.08;u=c.toDataURL('image/jpeg',q)}URL.revokeObjectURL(img.src);res(u)};img.onerror=rej;img.src=URL.createObjectURL(f)});
-const GMN=['જાન્યુઆરી','ફેબ્રુઆરી','માર્ચ','એપ્રિલ','મે','જૂન','જુલાઈ','ઑગસ્ટ','સપ્ટેમ્બર','ઑક્ટોબર','નવેમ્બર','ડિસેમ્બર'];
-const guD=n=>String(n).replace(/\d/g,d=>'૦૧૨૩૪૫૬૭૮૯'[d]);
-const GEMINI_P=`These are the pages of one monthly issue of a Gujarati magazine (screenshots, a PDF or a screen recording). Copy the articles into clean Unicode Gujarati text, exactly as printed. Do not summarise, translate, correct or rephrase anything.
-
-Include every article. Skip the cover, the page-2 preface/editorial, photo-only pages, advertisements and boxed side quotes.
-
-Write each article in this format:
-# <article title>
-## <line under the title, e.g. the date/topic line or the "આશિષ" line> (one ## line each, keep them as printed)
-@page <printed page number>   (put this line where each new printed page starts)
-<paragraph>
-<blank line>
-<paragraph>
-
-Other rules:
-- In-article sub-headings (e.g. પ્રસંગ-૧) start with ### .
-- Verse / kirtan lines start with > (one line each).
-- Bullet points start with - .
-- If an article continues on a later page ("અનુસંધાન પાન …"), join the continuation into that article, with its @page line.
-- Join lines that were only wrapped by the column width.
-- If a word is unreadable, write it as [?word?].
-- Return everything as one .txt file.`;
-const parseIssueTxt=txt=>{const TERM=['.','!','?','’','”','…','***',':','-'];const arts=[];let a=null,pend=null;
-  for(let line of txt.replace(/\r/g,'').split('\n')){if(!line.trim())continue;
-    if(line.startsWith('# ')){a={title:line.slice(2).trim(),subs:[],pages:[],blocks:[]};arts.push(a);pend=null;continue}
-    if(!a){a={title:'',subs:[],pages:[],blocks:[]};arts.push(a)}
-    const mark=()=>{const m=pend?`{{pg:${pend}}}`:'';pend=null;return m};
-    if(line.startsWith('### ')){a.blocks.push({k:'h',x:mark()+line.slice(4).trim()});continue}
-    if(line.startsWith('## ')){a.subs.push(line.slice(3).trim());continue}
-    const pm=line.match(/^@page\s+(\d+)/);if(pm){pend=+pm[1];a.pages.push(pend);continue}
-    if(line.startsWith('@'))continue;
-    let k='p';if(line.startsWith('> ')){k='v';line=line.slice(2)}else if(line.startsWith('- ')){k='b';line=line.slice(2)}
-    const L=a.blocks[a.blocks.length-1],mk=mark();
-    if(k==='p'&&L&&L.k==='p'&&!TERM.some(t=>L.x.trimEnd().endsWith(t)))L.x+=' '+mk+line;
-    else if(k==='v'&&L&&L.k==='v'&&!mk)L.x+='\n'+line;else a.blocks.push({k,x:mk+line})}
-  return arts.filter(x=>x.blocks.length).map((x,i)=>({id:'a'+(i+1),title:x.title||'લેખ '+(i+1),subs:x.subs,pages:x.pages,blocks:x.blocks}))};
-const MGLOG='manage/log.json',MGCH='manage/changes.json';
-const mgReset=()=>{lib=null;extras=null;pvIdx=null;faxIdx=null;grIdx=null;ppIdx=null;svIdx=null;for(const k in PK)delete PK[k];for(const k in cache)delete cache[k];};
-const mgPut=async(files,msg)=>{const meta=await PSync.meta();let log=[],ch=[];try{log=JSON.parse(await PSync.content(MGLOG))}catch(e){}try{ch=JSON.parse(await PSync.content(MGCH))}catch(e){}
-  for(const [path,obj] of files){const str=typeof obj==='string'?obj:JSON.stringify(obj);const h=await sha8(str);
-    let err=null;for(let t=0;t<3;t++){try{await PSync.putContent(path,str,h);err=null;break}catch(e){err=e;try{await PSync.refresh()}catch(x){}await new Promise(r=>setTimeout(r,2000*(t+1)))}}if(err)throw err;
-    meta[path]=h;if(!log.includes(path))log.push(path)}
-  await PSync.putContent(MGLOG,JSON.stringify(log),'');if(msg){ch.unshift({t:Date.now(),m:msg});await PSync.putContent(MGCH,JSON.stringify(ch.slice(0,40)),'')}
-  await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);
-  if(files.some(([p])=>p==='paravani/index.json'||p==='faxes/index.json'))await mgAcl(files);mgReset()};
-/* AVM-only: content/_acl lists every file General readers may not open (Firestore rules check it) */
-const mgAcl=async(files=[])=>{const pick=(p,d)=>{const f=files.find(x=>x[0]===p);const v=f?f[1]:d;return typeof v==='string'?JSON.parse(v):v};
-  const pv=pick('paravani/index.json',MG.pv)||{sections:[]},fx=pick('faxes/index.json',MG.fx)||{cats:[],faxes:[]};const m={};const id=p=>p.replace(/\//g,'|');
-  for(const s of pv.sections||[])for(const u of s.subs||[])if(u.avm){for(const it of u.items||[]){const pk=packOf(it.id);m[id('books/'+(pk||it.id)+'.json')]=true}if(u.book)m[id('books/'+u.book+'.json')]=true}
-  const hid=new Set((fx.cats||[]).filter(c=>c.avm).map(c=>c.id));for(const f of fx.faxes||[])if(hid.has(f.cat))for(const p of f.imgs||[])m[id('faxes/'+p)]=true;
-  await PSync.setAcl(m);return Object.keys(m).length};
-const MGERR=x=>(x&&(x.code||x.message))||String(x);
-/* --- Gemini --- */
-const GK='hpa.gkey',GMD='hpa.gmodel',GAPI='https://generativelanguage.googleapis.com/v1beta/';
-const gKey=()=>localStorage.getItem(GK)||'';
-const gModels=async key=>{const r=await fetch(GAPI+'models?pageSize=200',{headers:{'x-goog-api-key':key}});if(!r.ok)throw new Error(r.status===400||r.status===403?'Google did not accept this key':'Gemini error '+r.status);
-  const d=await r.json();return (d.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace(/^models\//,''))};
-const gPick=L=>{const c=L.map(n=>{const m=n.match(/^gemini-(\d+(?:\.\d+)?)-(flash|pro)$/);return m?{n,v:+m[1],f:m[2]==='flash'}:null}).filter(Boolean);c.sort((a,b)=>(b.f-a.f)||(b.v-a.v));return c.length?c[0].n:'gemini-2.5-flash'};
-const gGen=async(parts,st)=>{const key=gKey();if(!key)throw new Error('Set up Gemini first');const model=localStorage.getItem(GMD)||'gemini-2.5-flash';
-  const cfgs=[{temperature:0,maxOutputTokens:65536,thinkingConfig:{thinkingBudget:0}},{temperature:0,maxOutputTokens:65536},{temperature:0}];
-  let ci=0;for(let t=0;t<6;t++){let r;try{r=await fetch(GAPI+'models/'+model+':generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:cfgs[ci]})})}catch(e){if(t<5){await new Promise(z=>setTimeout(z,5000));continue}throw new Error('No connection to Gemini')}
-    if(r.ok){const d=await r.json();const c=(d.candidates||[])[0];if(!c||!c.content)throw new Error('Gemini returned nothing'+(d.promptFeedback&&d.promptFeedback.blockReason?' ('+d.promptFeedback.blockReason+')':''));
-      let txt=(c.content.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');txt=txt.replace(/^\s*```[a-z]*\n/,'').replace(/\n```\s*$/,'');return {txt,cut:c.finishReason==='MAX_TOKENS'}}
-    if(r.status===400&&ci<cfgs.length-1){ci++;t--;continue}
-    if(r.status===429||r.status>=500){if(st)st(`Gemini is busy, trying again in ${20*(t+1)} seconds…`);await new Promise(z=>setTimeout(z,20000*(t+1)));continue}
-    let m='';try{m=(await r.json()).error.message}catch(e){}throw new Error('Gemini error '+r.status+(m?': '+m:''))}
-  throw new Error('Gemini is too busy right now. Try again in a few minutes.')};
-const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load '+src));document.head.appendChild(s)});
-const pdfLibJ=async()=>window.PDFLib||(await loadScript('lib/pdf-lib.min.js'),window.PDFLib);
-const pdfJs=async()=>{const m=await import(new URL('lib/pdf.min.mjs',location.href).href);m.GlobalWorkerOptions.workerSrc=new URL('lib/pdf.worker.min.mjs',location.href).href;return m};
-const b64=buf=>{let s='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
-const PER=6;
-const pdfUnits=async(buf,name)=>{try{const {PDFDocument}=await pdfLibJ();const src=await PDFDocument.load(buf,{ignoreEncryption:true});const n=src.getPageCount();const out=[];
-    for(let a=0;a<n;a+=PER){const d=await PDFDocument.create();const idx=[...Array(Math.min(PER,n-a)).keys()].map(i=>a+i);(await d.copyPages(src,idx)).forEach(p=>d.addPage(p));out.push({parts:[{inline_data:{mime_type:'application/pdf',data:b64(await d.save())}}],a:a+1,b:a+idx.length,n,name})}
-    return out}catch(e){if(buf.byteLength>18e6)throw new Error(name+' could not be split and is too big to send whole');return [{parts:[{inline_data:{mime_type:'application/pdf',data:b64(buf)}}],a:0,b:0,n:0,name}]}};
-const imgB64=f=>new Promise((res,rej)=>{const img=new Image();img.onload=()=>{let w=img.naturalWidth,h=img.naturalHeight;const s=Math.min(1,2200/Math.max(w,h));w=Math.round(w*s);h=Math.round(h*s);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(img.src);res(c.toDataURL('image/jpeg',.88).split(',')[1])};img.onerror=()=>rej(new Error(f.name+' is not a picture the browser can open'));img.src=URL.createObjectURL(f)});
-const TERMS=['.','!','?','’','”','…','***',':','-','॥','।',')'];
-/* PDF -> text in the browser (works for PDFs with real Gujarati text; old-font or scanned PDFs are refused) */
-const pdfText=async f=>{const pj=await pdfJs();const doc=await pj.getDocument({data:await f.arrayBuffer()}).promise;const lines=[];
-  for(let p=1;p<=doc.numPages;p++){const tc=await (await doc.getPage(p)).getTextContent();let ln=null;
-    for(const it of tc.items){if(!('str' in it))continue;const y=it.transform[5],h=Math.abs(it.transform[3])||it.height||10;
-      if(!ln||Math.abs(ln.y-y)>h*.5){ln={p,y,h,s:''};lines.push(ln)}ln.s+=it.str;if(it.hasEOL)ln=null}}
-  const L=lines.map(l=>({...l,s:l.s.replace(/\s+/g,' ').trim()})).filter(l=>l.s&&!/^[\d૦-૯\s\-–.|]+$/.test(l.s));
-  const gaps=[];for(let i=1;i<L.length;i++)if(L[i].p===L[i-1].p){const g=L[i-1].y-L[i].y;if(g>0)gaps.push(g)}gaps.sort((a,b)=>a-b);const med=gaps.length?gaps[gaps.length>>1]:14;
-  let out='';for(let i=0;i<L.length;i++){const l=L[i],pv=L[i-1];let brk=!pv;if(pv){if(pv.s.startsWith('###')||l.s.startsWith('###'))brk=true;else if(pv.p===l.p)brk=(pv.y-l.y)>med*1.45;else brk=TERMS.some(t=>pv.s.endsWith(t))}
-    out+=(i?(brk?(pv.s.startsWith('###')?'\n':'\n\n'):' '):'')+l.s}
-  const gu=(out.match(/[઀-૿]/g)||[]).length,la=(out.match(/[A-Za-z]/g)||[]).length;
-  if(out.length<40*doc.numPages||gu<(gu+la)*.5)throw new Error('OLDFONT');return out};
-/* files -> text: .txt files as they are, PDFs through pdfText */
-const readDocs=async(files,prompt,st,hdr)=>{const fl=[...files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));let out='';
-  for(const f of fl){let t;if(/\.txt$/i.test(f.name)||f.type==='text/plain')t=await f.text();
-    else if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){st('Reading '+f.name+'…');try{t=await pdfText(f)}catch(e){if(MGERR(e)==='OLDFONT'){const x=new Error('OLDFONT');x.file=f.name;throw x}throw e}}
-    else throw new Error(f.name+' is not a PDF or a .txt file');
-    t=t.replace(/\r/g,'').trim();if(hdr&&!/^### /m.test(t)){const nm=f.name.replace(/\.(txt|pdf)$/i,''),m=nm.match(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})/);
-      t='### '+(m?`${m[1]}-${m[2]}-${m[3]}`:'')+' | | '+nm.replace(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})/,'').replace(/[-_]+/g,' ').trim()+'\n'+t}
-    out+=(out?'\n\n':'')+t}
-  return {txt:out,warn:[]}};
-const nUnsure=bl=>bl.reduce((n,b)=>n+((b.x||'').match(/\[\?[^\]]*\?\]/g)||[]).length,0);
-const chip=n=>n?`<span class="mgchip warn">${n} word${n===1?'':'s'} to check</span>`:'<span class="mgchip ok">Ready</span>';
-/* blocks <-> editable text */
-const bl2txt=bl=>bl.map(b=>b.k==='h'?'### '+b.x:b.k==='v'?b.x.split('\n').map(l=>'> '+l).join('\n'):b.k==='b'?'- '+b.x:b.x).join('\n\n');
-const txt2bl=(t,old=[])=>{const out=t.replace(/\r/g,'').split(/\n\s*\n/).map(c=>c.trim()).filter(Boolean).map(c=>{const L=c.split('\n').map(x=>x.trim());
-    if(c.startsWith('### '))return {k:'h',x:c.slice(4).replace(/\n/g,' ')};if(L.every(x=>x.startsWith('>')))return {k:'v',x:L.map(x=>x.replace(/^>\s?/,'')).join('\n')};
-    if(c.startsWith('- '))return {k:'b',x:c.slice(2).replace(/\n/g,' ')};return {k:'p',x:L.join(' ')}});
-  if(out.length===old.length)out.forEach((b,i)=>{if(old[i].k===b.k)for(const k in old[i])if(!(k in b))b[k]=old[i][k]});return out};
-const dkey=s=>{const m=String(s||'').match(/(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})/);return m?m[3]+String(MON3.indexOf(m[2])).padStart(2,'0')+m[1].padStart(2,'0'):''};
-const pad2=n=>String(n).padStart(2,'0');
-const pvPack=u=>u.id==='swamishree'?'pk-gs':'pk-pv-'+u.id;
-const pvId=(u,n)=>u.id==='swamishree'?'bk-gs-'+pad2(n):'bk-pv-'+u.id+'-'+pad2(n);
-const itemNo=it=>+((it.id.match(/-(\d+)$/)||[0,0])[1]);
-const ddmm=s=>{const m=String(s||'').trim().match(/^(\d{1,2})[-./ ](\d{1,2})[-./ ](\d{4})$/);return m?`${+m[1]} ${MON3[+m[2]]} ${m[3]}`:''};
-
-/* granth "vat books": sv-91, sv-92 … read one vat per screen */
-const VBK=k=>/^sv-\d\d$/.test(k||'');
-const vbNextId=()=>{let m=90;for(const b of MG.gr.books)if(VBK(b.id))m=Math.max(m,+b.id.slice(3));return 'sv-'+(m+1)};
-const toVat=(arts,name,by,id)=>{const D='૦૧૨૩૪૫૬૭૮૯',gd=k=>String(k).replace(/\d/g,d=>D[d]);
-  const run=strict=>{let n=0,cv=null;const V=[],pre=[];const push=t=>{t=t.trim();if(!t)return;if(cv)cv.x+=(cv.x?' ':'')+t;else pre.push(t)};
-    for(const a of arts)for(const b of a.blocks||[]){let x=(b.x||'').replace(/\{\{pg:\d+\}\}/g,'');if(b.k==='h'){x=x.replace(/^[\s|]+/,'');if(!n&&!/[઀-૿]/.test(x))continue}
-      if(b.k==='h'&&!strict){if(n){V.push({k:'h',x});cv=null}else pre.push(x);continue}
-      if(!strict){n++;cv={k:'p',x:'',n};V.push(cv);push(x);continue}
-      for(;;){const k=n+1;const m=x.match(new RegExp('(^|\\s)\\(?(?:'+gd(k)+'|'+k+')\\s*[.)]\\s*'));if(!m)break;push(x.slice(0,m.index));n=k;cv={k:'p',x:'',n};V.push(cv);x=x.slice(m.index+m[0].length)}
-      push(x)}
-    return {n,V,pre}};
-  let r=run(true);if(r.n<3)r=run(false);
-  let title=(arts[0]&&arts[0].title)||'';if(/^લેખ\s*[૦-૯0-9]+$/.test(title))title='';let subs=[...((arts[0]&&arts[0].subs)||[])];const pre=r.pre;
-  if(!title&&pre.length){const p=pre.shift();const i=p.indexOf(' (');if(i>0){title=p.slice(0,i).trim();subs.push(p.slice(i+1).trim())}else title=p}
-  subs.push(...pre);title=title||name;
-  return {id,book:'sv',n:+id.slice(3),name,theme:title,by:by||'',articles:[{id:'a1',title,subs,pages:[],blocks:r.V.filter(b=>b.k!=='p'||b.x)}]}};
-/* ---------- Manage area (owner only) ---------- */
-const MGI={plus:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
-  up:'<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#8a1538" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>'};
-const MGSEC=[['patrika','Patrika'],['sv','Swamini Vato'],['nd','Nididhyaas Vaato'],['paravani','Paravani'],['pardarshi','Pardarshi Paravani'],['akshar','Akshar Vani'],['granths','Granths'],['faxes','Faxes']];
-const MG={};
-const mgLoad=async()=>{const g=async(p,d)=>{try{return await rawJ(p)}catch(e){return d}};
-  [MG.pi,MG.svi,MG.pv,MG.pp,MG.gr,MG.fx]=await Promise.all([g('issues/index.json',[]),g('sv/index.json',{prakarans:[]}),g('paravani/index.json',{sections:[]}),g('pardarshi/index.json',{folders:[]}),g('granths/index.json',{books:[]}),g('faxes/index.json',{cats:[],faxes:[]})]);
-  try{MG.ch=JSON.parse(await PSync.content(MGCH))}catch(e){MG.ch=[]}};
-const pvSecs=c=>MG.pv.sections.filter(s=>c==='akshar'?s.id==='akshar':s.id!=='akshar');
-const mgCount=c=>{const n=a=>a.reduce((t,u)=>t+(u.items||[]).length,0);
-  if(c==='patrika')return [MG.pi.length,MG.pi.length+' issue'+(MG.pi.length===1?'':'s')+(MG.pi.length?' · '+MON3[MG.pi[MG.pi.length-1].month]+' '+MG.pi[MG.pi.length-1].year+' – '+MON3[MG.pi[0].month]+' '+MG.pi[0].year:'')];
-  if(c==='sv'){const p=MG.svi.prakarans;const v=p.reduce((t,x)=>t+(x.vato||0),0);return [p.length,p.length+' prakaran · '+v.toLocaleString('en-IN')+' vato']}
-  if(c==='nd')return [MG.svi.nd||0,(MG.svi.nd||0)+' vato'];
-  if(c==='paravani'||c==='akshar'){const S=pvSecs(c);const subs=S.flatMap(s=>s.subs);return [subs.length,subs.length+' folder'+(subs.length===1?'':'s')+' · '+n(subs)+' pravachans']}
-  if(c==='pardarshi'){const f=MG.pp.folders;return [f.length,f.length+' folders · '+n(f)+' pravachans']}
-  if(c==='granths')return [MG.gr.books.length,MG.gr.books.length+' books'];
-  if(c==='faxes')return [MG.fx.faxes.length,MG.fx.cats.length+' categories · '+MG.fx.faxes.length+' faxes'];return [0,'']};
-const mgShell=(act,main)=>{const nav=[['Overview','manage','']];
-  const L=`<a href="#manage"${act==='overview'?' class="on" aria-current="page"':''}>Overview</a><h4>Content</h4>`+MGSEC.map(([c,n])=>`<a href="#${c==='patrika'?'manage/patrika':c==='faxes'?'manage/faxes':'manage/sec/'+c}"${act===c?' class="on" aria-current="page"':''}>${n}<span>${mgCount(c)[0]}</span></a>`).join('')+
-    `<h4>People</h4><a href="#manage/readers"${act==='readers'?' class="on" aria-current="page"':''}>Readers<span id="mgnr"></span></a><a href="#stats">Stats</a>`;
-  return `<div class="mg2"><header class="mgtop"><div class="mgbrand"><b>HP Aachaman</b><span>Manage</span></div><a href="#library">Open the app</a><span class="mgwho" id="mgwho"></span></header>
-  <div class="mgbody"><nav class="mgnav" aria-label="Manage menu">${L}</nav><main class="mgmain">${main}</main></div></div><dialog id="mgdlg" class="mgdlg"></dialog>`};
-const mgCrumb=a=>`<div class="mgcrumb">${a.map(([t,h],i)=>h&&i<a.length-1?`<a href="#${h}">${esc(t)}</a>`:esc(t)).join(' › ')}</div>`;
-const mgHead=(t,p,btns='')=>`<div class="mghead"><div><h1>${esc(t)}</h1>${p?`<p class="mgmute">${p}</p>`:''}</div>${btns?`<div class="mgbtns">${btns}</div>`:''}</div>`;
-const mgDlg=html=>{const d=$('mgdlg');d.innerHTML=html;if(!d.open)d.showModal();return d};
-const mgClose=()=>{const d=$('mgdlg');if(d&&d.open)d.close()};
-const mgWhen=t=>{const d=new Date(t);return d.getDate()+' '+MON3[d.getMonth()+1]};
-const mgKeyDlg=(after)=>{mgDlg(`<form method="dialog" class="mgcard mgpad mgstack" id="mgkf"><h2>Set up Gemini</h2>
-  <p class="mgmute">Gemini reads PDFs and pictures for you. It needs a free key from Google, set up once on this computer. The key stays in this browser only.</p>
-  <ol class="mgol"><li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> and sign in with the HP Aachaman Google account.</li><li>Press <b>Create API key</b> and copy it.</li><li>Paste it below.</li></ol>
-  <label class="mgfld">Gemini key<input id="mgkey" autocomplete="off" spellcheck="false" value="${esc(gKey())}"></label><p class="mgmute" id="mgki"></p>
-  <div class="mgbtns end"><button class="mgbtn" value="cancel" formnovalidate>Cancel</button><button class="mgbtn p" id="mgksave" type="button">Save key</button></div></form>`);
-  $('mgksave').onclick=async()=>{const k=$('mgkey').value.trim();if(!k){localStorage.removeItem(GK);mgClose();return}$('mgki').textContent='Checking the key…';
-    try{const L=await gModels(k);localStorage.setItem(GK,k);localStorage.setItem(GMD,gPick(L));$('mgki').textContent='Key works.';mgClose();say('Gemini is set up');if(after)after()}catch(e){$('mgki').textContent=MGERR(e)}}};
-const mgBusy=(b,on,t)=>{if(!b)return;if(on){b.dataset.t=b.textContent;b.disabled=true;if(t)b.textContent=t}else{b.disabled=false;if(b.dataset.t)b.textContent=b.dataset.t}};
-const mgTwice=(b,t='Press again to remove')=>{if(b.dataset.sure==='1')return true;b.dataset.sure='1';b.dataset.t0=b.textContent;b.textContent=t;b.classList.add('danger');setTimeout(()=>{if(b.isConnected&&b.dataset.sure==='1'){b.dataset.sure='';b.textContent=b.dataset.t0;b.classList.remove('danger')}},5000);return false};
-
-/* ---------- overview ---------- */
-const mgOverview=()=>{const cards=[['patrika','Add issue','manage/patrika'],['sv','',''],['nd','Add vat','manage/sec/nd'],['paravani','Add pravachans','manage/add/paravani'],['pardarshi','Add pravachans','manage/add/pardarshi'],['akshar','Add pravachans','manage/add/akshar'],['granths','Add book','manage/sec/granths'],['faxes','Add faxes','manage/faxes']];
-  const open=c=>c==='patrika'?'manage/patrika':c==='faxes'?'manage/faxes':'manage/sec/'+c;
-  return mgHead('Manage the app','Add, check and remove what readers see. A change shows in the app the next time a reader opens it.')+
-  `<section aria-label="Quick actions" class="mgquick"><a class="mgbtn p" href="#manage/patrika">${MGI.plus} Patrika issue</a><a class="mgbtn p" href="#manage/add/akshar">${MGI.plus} Pravachans</a><a class="mgbtn p" href="#manage/faxes">${MGI.plus} Faxes</a><a class="mgbtn p" href="#manage/readers">${MGI.plus} Reader</a></section>
-  <section class="mgstack"><h2>Sections</h2><div class="mggrid4">${cards.map(([c,a,h])=>`<div class="mgcard mgpad mgsc"><div><h3>${esc(MGSEC.find(x=>x[0]===c)[1])}</h3><div class="mgmute">${esc(mgCount(c)[1])}</div></div><div class="mgbtns"><a class="mgbtn s" href="#${open(c)}">Open</a>${a?`<a class="mgbtn s" href="#${h}">${MGI.plus} ${a}</a>`:''}</div></div>`).join('')}</div></section>
-  <div class="mggrid3"><section class="mgcard mgpad mgstack mgspan2"><h2>Recent changes</h2><div class="mglog">${MG.ch.length?MG.ch.slice(0,8).map(x=>`<div><span>${esc(x.m)}</span><span class="mgmute">${mgWhen(x.t)}</span></div>`).join(''):'<p class="mgmute">Changes you make here will be listed.</p>'}</div></section>
-  <div class="mgstack"><section class="mgcard mgpad mgstack"><h2>Readers</h2><div><b class="mgbig" id="mgrc">…</b> <span class="mgmute">invited readers</span></div><a class="mgbtn s" href="#manage/readers">Manage readers</a></section>
-  <section class="mgcard mgpad mgstack"><h2>Backup</h2><p class="mgmute">One file with all the app\'s content: every issue, book, pravachan, fax and list. Keep it on your Mac. If anything is ever lost, upload it again on the Upload page. Do this once a month.</p><button class="mgbtn s" type="button" data-mg="backup">Download full backup</button></section></div></div>`};
-const mgBackup=async b=>{mgBusy(b,1,'Preparing…');try{let log=[];try{log=JSON.parse(await PSync.content(MGLOG))}catch(x){}const out={};let meta={};try{meta=await PSync.meta()}catch(x){}
-  const P=[...new Set([...Object.keys(meta),...log,'paravani/index.json','faxes/index.json','issues/index.json','issues/extras.json','pardarshi/index.json','granths/index.json','sv/index.json'])];let k=0,bad=0;
-  for(const p of P){k++;if(k%10===0&&b)b.textContent='Preparing '+k+' of '+P.length+'…';try{out[p]=await PSync.content(p)}catch(x){bad++}}
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a.download='hpa-content-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();say('Backup downloaded · '+Object.keys(out).length+' files'+(bad?' · '+bad+' could not be read':''))}catch(x){say('Backup failed: '+MGERR(x))}mgBusy(b,0)};
-/* ---------- one section: folders + items ---------- */
-const mgFolders=c=>{if(c==='paravani'||c==='akshar')return pvSecs(c).flatMap(s=>s.subs.map(u=>({key:u.id,name:u.name,n:(u.items||[]).length,group:c==='paravani'?s.name:'',arr:s.subs,obj:u,sec:s})));
-  if(c==='pardarshi')return MG.pp.folders.map(f=>({key:f.id,name:f.name,n:(f.items||[]).length,arr:MG.pp.folders,obj:f}));
-  if(c==='granths')return MG.gr.books.map(b=>({key:b.id,name:b.name,n:'',arr:MG.gr.books,obj:b}));
-  if(c==='sv')return MG.svi.prakarans.map(p=>({key:p.id,name:p.name,n:p.vato,obj:p,fixed:1}));
-  if(c==='nd')return [{key:'sv-90',name:'Nididhyaas Vaato',n:MG.svi.nd||0,fixed:1}];return []};
-const mgItems=async(c,f)=>{if(c==='paravani'||c==='akshar'||c==='pardarshi')return (f.obj.items||[]).map((it,i)=>({ix:i,id:it.id,title:it.title||it.name,sub:it.sub||'',it}));
-  if(c==='granths'&&!VBK(f.key)){const b=await rawJ('books/'+f.key+'.json');return b.articles.map((a,i)=>({ix:i,title:a.title,sub:(a.subs||[]).join(' · '),chk:nUnsure(a.blocks)}))}
-  if(c==='sv'||c==='nd'||VBK(f.key)){const d=await rawJ('sv/'+f.key+'.json');const bl=d.articles[0].blocks;return bl.map((b,i)=>b.n!=null?{ix:i,title:'Vat '+b.n,sub:b.x.slice(0,110)+(b.x.length>110?'…':''),gu:1}:null).filter(Boolean)}
-  return []};
-const MGS={};
-const mgSection=async(c,fk)=>{const F=mgFolders(c);const f=F.find(x=>x.key===fk)||F[0];MGS.c=c;MGS.f=f;MGS.F=F;const name=MGSEC.find(x=>x[0]===c)[1];
-  const isPV=c==='paravani'||c==='akshar'||c==='pardarshi';
-  const btns=(isPV?`<button class="mgbtn" type="button" data-mg="newf">${MGI.plus} New folder</button><a class="mgbtn p" href="#manage/add/${c}${f?'/'+encodeURIComponent(f.key):''}">${MGI.plus} Add pravachans</a>`:'')+
-    (c==='granths'?`<button class="mgbtn p" type="button" data-mg="addbook">${MGI.plus} Add book</button>`:'')+(c==='nd'?`<button class="mgbtn p" type="button" data-mg="addvat">${MGI.plus} Add vat</button>`:'');
-  const desc={paravani:'Gosthis and Sadhak Shibirs. Folders show in the app in this order.',akshar:"Guruhari's pravachans. Folders show in the app in this order.",pardarshi:'Folders show in the app in this order.',granths:'Each book shows its chapters. Books show in the app in this order.',sv:'Fix a word in any vat. The text itself stays as it is.',nd:'One vat per screen in the app.'}[c]||'';
-  let groups='',lastG=null;for(const x of F){if(x.group&&x.group!==lastG){groups+=`<h3 class="mgfg">${esc(x.group)}</h3>`;lastG=x.group}
-    groups+=`<a href="#manage/sec/${c}/${encodeURIComponent(x.key)}" class="mgfrow${f&&x.key===f.key?' on':''}"${x.arr?` draggable="true" data-drag="${esc(x.key)}"`:''}><span>${esc(x.name)}</span><span class="mgmute">${x.n}</span></a>`}
-  const one=F.length<2;
-  return mgCrumb([['Overview','manage'],[name,'']])+mgHead(name,desc,btns)+`<div class="mgsplit">${one?'':`<section class="mgcard mgfolders" aria-label="Folders"><h2 class="mgcap">${c==='granths'?'Books':c==='sv'?'Prakaran':'Folders'}</h2>${groups}${F[0]&&F[0].arr?'<p class="mgmute mgsmall">Drag a folder to change its order.</p>':''}</section>`}
-  <section class="mgstack mgright" id="mgitems">${f?'<p class="mgmute">Loading…</p>':'<p class="mgmute">Nothing here yet.</p>'}</section></div>`};
-const mgDrawItems=async(q='',lim=60)=>{const {c,f}=MGS;if(!f)return;const box=$('mgitems');let L;try{L=await mgItems(c,f)}catch(e){box.innerHTML='<p class="mgmute">Could not load: '+esc(MGERR(e))+'</p>';return}MGS.L=L;
-  const isPV=c==='paravani'||c==='akshar'||c==='pardarshi';const fixed=f.fixed;
-  const Q=q.trim();const M=Q?L.filter(x=>(x.title+' '+x.sub).includes(Q)||x.title==='Vat '+Q):L;
-  const avmT=(c==='paravani'||c==='akshar')&&f.obj?`<label class="mgavm"><input type="checkbox" data-mg="avm" data-k="sec"${f.obj.avm?' checked':''}><span><b>AVM only</b><span class="mgmute">Only Full readers can see this folder. General readers won't see it in lists, search or links.</span></span></label>`:'';
-  const fb=fixed?'':`<div class="mgbtns"><button class="mgbtn s" type="button" data-mg="renf">${c==='granths'?'Rename book':'Rename folder'}</button><button class="mgbtn s" type="button" data-mg="rmf">${c==='granths'?'Remove book':'Remove folder'}</button>${c==='granths'?(VBK(f.key)?`<button class="mgbtn s" type="button" data-mg="addvat">${MGI.plus} Add vat</button>`:`<button class="mgbtn s" type="button" data-mg="tovat" title="For books of numbered vato, like Nididhyaas">One vat per screen</button>`):''}</div>`;
-  const isV=c==='sv'||c==='nd'||VBK(f.key);const what=isV?'vat':c==='granths'?'chapter':'pravachan';
-  box.innerHTML=`<div class="mghead2"><h2>${esc(f.name)}</h2>${fb}</div>${avmT}<div class="mgrow2"><span class="mgmute">${L.length} ${what}${L.length===1?'':isV?'o':'s'}${isPV?' · newest added go by date':''}</span>${L.length>20?`<label class="mgsearch"><span class="mgmute">Search</span><input id="mgq" value="${esc(Q)}" aria-label="Search this list"></label>`:''}</div>
-  ${M.length?`<div class="mgtw"><table class="mgt"><thead><tr><th scope="col" style="width:6%">#</th><th scope="col" style="width:${isPV?40:58}%">Title</th>${isPV?'<th scope="col" style="width:18%">Date</th>':''}<th scope="col" style="width:${isPV?36:36}%;text-align:right">Actions</th></tr></thead><tbody>
-  ${M.slice(0,lim).map(x=>`<tr><td class="mgmute">${x.ix+1}</td><td><div class="gu mgtt">${esc(x.title)}</div>${!isPV&&x.sub?`<div class="mgmute mgsmall${x.gu?' gu':''}">${esc(x.sub)}</div>`:''}${x.chk?' '+chip(x.chk):''}</td>${isPV?`<td>${esc((x.sub.split(' · ')[1]||x.sub))}</td>`:''}<td><div class="mgbtns end"><button class="mgbtn s" type="button" data-mg="edit" data-ix="${x.ix}">Edit</button>${c==='paravani'||c==='akshar'?`<button class="mgbtn s" type="button" data-mg="move" data-ix="${x.ix}">Move</button>`:''}${c==='sv'?'':`<button class="mgbtn s" type="button" data-mg="rmi" data-ix="${x.ix}">Remove</button>`}</div></td></tr>`).join('')}
-  </tbody></table></div>${M.length>lim?`<div class="mgmute">Showing ${lim} of ${M.length} · <button class="mglink" type="button" data-mg="more" data-lim="${lim+100}">Show more</button></div>`:''}`:`<p class="mgmute">${Q?'Nothing matches.':'Nothing here yet.'}</p>`}
-  <div class="mgcard mgpad mgsoft"><b>What the buttons do</b><span class="mgmute">Edit opens the text to fix a word or the title.${c==='paravani'||c==='akshar'?' Move sends it to another folder.':''}${c==='sv'?'':' Remove asks once more, then takes it out of the app.'}</span></div>`;
-  const qi=$('mgq');if(qi){qi.oninput=()=>{clearTimeout(qi.t);qi.t=setTimeout(async()=>{await mgDrawItems(qi.value);const n=$('mgq');n.focus();n.setSelectionRange(n.value.length,n.value.length)},350)}}};
-const mgEditDlg=({head,title,sub,text,subLabel,onSave,single})=>{mgDlg(`<form method="dialog" class="mgcard mgpad mgstack mgwide"><h2>${esc(head)}</h2>
-  ${title!=null?`<label class="mgfld">Title<input id="mget" class="gu" value="${esc(title)}"></label>`:''}${sub!=null?`<label class="mgfld">${esc(subLabel||'Line under the title')}<input id="mges" class="gu" value="${esc(sub)}"></label>`:''}
-  <label class="mgfld">Text <span class="mgmute mgsmall">${single?'':'One blank line between paragraphs. ### starts a heading, &gt; a verse line.'} Words marked [?…?] were unclear.</span><textarea id="mgetx" class="gu" rows="16">${esc(text)}</textarea></label><p class="mgmute" id="mgei"></p>
-  <div class="mgbtns end"><button class="mgbtn" value="cancel" formnovalidate>Cancel</button><button class="mgbtn p" id="mgesave" type="button">Save</button></div></form>`);
-  $('mgesave').onclick=async e=>{const b=e.target;mgBusy(b,1,'Saving…');try{await onSave($('mget')?$('mget').value.trim():null,$('mges')?$('mges').value.trim():null,$('mgetx').value);mgClose();say('Saved')}catch(x){$('mgei').textContent='Could not save: '+MGERR(x)}mgBusy(b,0)}};
-const mgPvSave=async(c,f,it,title,sub,blocks)=>{const pk=packOf(it.id);const pack=await rawJ('books/'+pk+'.json');const bk=pack[it.id];const a=bk.articles[0];
-  a.title=title;if(sub!=null)a.subs=sub?[sub]:[];a.blocks=blocks;it.title=title;const d=(sub||'').split(' · ')[0];if(sub!=null&&dkey(d)){const p=(it.sub||'').split(' · ');it.sub=p[0]+(p[0]&&d?' · ':'')+d}
-  await mgPut([['books/'+pk+'.json',pack],[c==='pardarshi'?'pardarshi/index.json':'paravani/index.json',c==='pardarshi'?MG.pp:MG.pv]],'Edited '+title+' ('+f.name+')')};
-const mgSecAct=async(a,b)=>{const {c,f,L}=MGS;const x=L&&b.dataset.ix!=null?L.find(y=>y.ix===+b.dataset.ix):null;const isPV=c==='paravani'||c==='akshar'||c==='pardarshi';const idxP=c==='pardarshi'?'pardarshi/index.json':'paravani/index.json',idxO=()=>c==='pardarshi'?MG.pp:MG.pv;
-  if(a==='edit'&&x){if(isPV){const pack=await rawJ('books/'+packOf(x.id)+'.json');const ar=pack[x.id].articles[0];
-      mgEditDlg({head:'Edit pravachan',title:ar.title,sub:(ar.subs||[])[0]||'',subLabel:'Date line',text:bl2txt(ar.blocks),onSave:async(t,s,tx)=>{await mgPvSave(c,f,x.it,t,s,txt2bl(tx,ar.blocks));mgDrawItems()}})}
-    else if(c==='granths'&&!VBK(f.key)){const bk=await rawJ('books/'+f.key+'.json');const ar=bk.articles[x.ix];mgEditDlg({head:'Edit chapter',title:ar.title,text:bl2txt(ar.blocks),onSave:async(t,s,tx)=>{ar.title=t;ar.blocks=txt2bl(tx,ar.blocks);await mgPut([['books/'+f.key+'.json',bk]],'Edited '+f.name+' · '+t);mgDrawItems()}})}
-    else{const d=await rawJ('sv/'+f.key+'.json');const bl=d.articles[0].blocks;mgEditDlg({head:'Edit '+x.title,text:bl[x.ix].x,single:1,onSave:async(t,s,tx)=>{bl[x.ix].x=tx.replace(/\s*\n\s*/g,' ').trim();await mgPut([['sv/'+f.key+'.json',d]],'Edited '+(c==='nd'?'Nididhyaas ':f.name+' · ')+x.title);mgDrawItems()}})}return}
-  if(a==='rmi'&&x){if(!mgTwice(b))return;mgBusy(b,1,'Removing…');try{
-      if(isPV){f.obj.items=f.obj.items.filter(i=>i.id!==x.id);if('n' in f.obj)f.obj.n=f.obj.items.length;await mgPut([[idxP,idxO()]],'Removed '+x.title+' from '+f.name)}
-      else if(c==='granths'&&!VBK(f.key)){const bk=await rawJ('books/'+f.key+'.json');bk.articles.splice(x.ix,1);bk.articles.forEach((y,i)=>y.id='a'+(i+1));await mgPut([['books/'+f.key+'.json',bk]],'Removed a chapter from '+f.name)}
-      else if(c==='nd'||VBK(f.key)){const K=c==='nd'?'sv-90':f.key;const d=await rawJ('sv/'+K+'.json');const bl=d.articles[0].blocks;const nx=bl[x.ix+1];bl.splice(x.ix,c==='nd'&&nx&&nx.n==null&&nx.k==='p'&&/^\(/.test(nx.x)?2:1);const W=[['sv/'+K+'.json',d]];if(c==='nd'){MG.svi.nd=bl.filter(y=>y.n!=null).length;W.push(['sv/index.json',MG.svi])}await mgPut(W,'Removed '+(c==='nd'?'Nididhyaas ':f.name+' · ')+x.title)}
-      say('Removed');mgDrawItems();mgNavCounts()}catch(e){say('Could not remove: '+MGERR(e));mgBusy(b,0)}return}
-  if(a==='move'&&x){const subs=MG.pv.sections.map(s=>`<optgroup label="${esc(s.name)}">${s.subs.filter(u=>u.id!==f.key).map(u=>`<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}</optgroup>`).join('');
-    mgDlg(`<form method="dialog" class="mgcard mgpad mgstack"><h2>Move pravachan</h2><p class="gu">${esc(x.title)}</p><label class="mgfld">Move to<select id="mgmv">${subs}</select></label><p class="mgmute mgsmall">Readers' highlights in this pravachan stay behind in the old place.</p><p class="mgmute" id="mgmi"></p>
-      <div class="mgbtns end"><button class="mgbtn" value="cancel" formnovalidate>Cancel</button><button class="mgbtn p" id="mgmvb" type="button">Move</button></div></form>`);
-    $('mgmvb').onclick=async e=>{mgBusy(e.target,1,'Moving…');try{let to=null;for(const s of MG.pv.sections)for(const u of s.subs)if(u.id===$('mgmv').value)to={s,u};
-      const from=await rawJ('books/'+packOf(x.id)+'.json');const bk=from[x.id];to.u.items=to.u.items||[];const n=to.u.items.reduce((m,i)=>Math.max(m,itemNo(i)),0)+1;if(n>99)throw new Error('That folder is full (99)');
-      const nid=pvId(to.u,n),tp='books/'+pvPack(to.u)+'.json';let tpk={};if(to.u.items.length){try{tpk=await rawJ(tp)}catch(z){}}
-      const nm=to.u.name+' · Pravachan '+n;tpk[nid]={...bk,id:nid,name:nm,vol:to.s.name+' · '+to.u.name};const d=(bk.articles[0].subs||[])[0]||'';
-      to.u.items.push({id:nid,name:nm,title:x.title,sub:['Pravachan '+n,dkey(d.split(' · ')[0])?d.split(' · ')[0]:''].filter(Boolean).join(' · ')});to.u.n=to.u.items.length;
-      f.obj.items=f.obj.items.filter(i=>i.id!==x.id);f.obj.n=f.obj.items.length;delete from[x.id];
-      await mgPut([[tp,tpk],['books/'+packOf(x.id)+'.json',from],['paravani/index.json',MG.pv]],'Moved '+x.title+' to '+to.u.name);mgClose();say('Moved');mgRoute()}catch(z){$('mgmi').textContent='Could not move: '+MGERR(z);mgBusy(e.target,0)}};return}
-  if(a==='more'){mgDrawItems($('mgq')?$('mgq').value:'',+b.dataset.lim);return}
-  if(a==='renf'&&f){mgDlg(`<form method="dialog" class="mgcard mgpad mgstack"><h2>Rename</h2><label class="mgfld">Name<input id="mgrn" value="${esc(f.name)}"></label><p class="mgmute" id="mgri"></p><div class="mgbtns end"><button class="mgbtn" value="cancel" formnovalidate>Cancel</button><button class="mgbtn p" id="mgrnb" type="button">Save</button></div></form>`);
-    $('mgrnb').onclick=async e=>{const nm=$('mgrn').value.trim();if(!nm)return;mgBusy(e.target,1,'Saving…');try{const old=f.name;f.obj.name=nm;
-      if(c==='granths'){const P=(VBK(f.key)?'sv/':'books/')+f.key+'.json';const bk=await rawJ(P);bk.name=nm;await mgPut([[P,bk],['granths/index.json',MG.gr]],'Renamed '+old+' to '+nm)}else await mgPut([[idxP,idxO()]],'Renamed '+old+' to '+nm);
-      mgClose();mgRoute()}catch(z){$('mgri').textContent=MGERR(z);mgBusy(e.target,0)}};return}
-  if(a==='rmf'&&f){if(!mgTwice(b,'Press again to remove '+f.name))return;mgBusy(b,1,'Removing…');try{f.arr.splice(f.arr.indexOf(f.obj),1);await mgPut([[c==='granths'?'granths/index.json':idxP,c==='granths'?MG.gr:idxO()]],'Removed '+f.name);say('Removed');location.hash='manage/sec/'+c}catch(e){say('Could not remove: '+MGERR(e));mgBusy(b,0)}return}
-  if(a==='newf'){const secSel=c==='paravani'?`<label class="mgfld">Where<select id="mgnfs">${pvSecs(c).map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select></label>`:'';
-    mgDlg(`<form method="dialog" class="mgcard mgpad mgstack"><h2>New folder</h2>${secSel}<label class="mgfld">Folder name<input id="mgnf" placeholder="e.g. Pune Shibir 2023"></label><p class="mgmute" id="mgnfi"></p><div class="mgbtns end"><button class="mgbtn" value="cancel" formnovalidate>Cancel</button><button class="mgbtn p" id="mgnfb" type="button">Create</button></div></form>`);
-    $('mgnfb').onclick=async e=>{const nm=$('mgnf').value.trim();if(!nm){$('mgnfi').textContent='Type a name.';return}mgBusy(e.target,1,'Creating…');try{const id=mgNewFolder(c,nm,$('mgnfs')?$('mgnfs').value:'akshar');
-      await mgPut([[idxP,idxO()]],'New folder '+nm);mgClose();location.hash='manage/sec/'+c+'/'+encodeURIComponent(id)}catch(z){$('mgnfi').textContent=MGERR(z);mgBusy(e.target,0)}};return}
-  if(a==='addvat'){mgDlg(`<form method="dialog" class="mgcard mgpad mgstack mgwide"><h2>Add a vat${c==='nd'?' to Nididhyaas':' to '+esc(f.name)}</h2><label class="mgfld">Vat<textarea id="mgnv" class="gu" rows="8"></textarea></label><label class="mgfld">Reference line (optional)<input id="mgnvr" class="gu" placeholder="(સ્વામીની વાતો · પ્રકરણ 1 · વાત 1)"></label><p class="mgmute" id="mgnvi"></p><div class="mgbtns end"><button class="mgbtn" value="cancel" formnovalidate>Cancel</button><button class="mgbtn p" id="mgnvb" type="button">Add vat</button></div></form>`);
-    $('mgnvb').onclick=async e=>{const t=$('mgnv').value.replace(/\s*\n\s*/g,' ').trim();if(!t){$('mgnvi').textContent='Type or paste the vat.';return}mgBusy(e.target,1,'Saving…');try{const K=c==='nd'?'sv-90':f.key;const d=await rawJ('sv/'+K+'.json');const bl=d.articles[0].blocks;const n=bl.reduce((m,y)=>Math.max(m,y.n||0),0)+1;
-      bl.push({k:'p',x:t,n});const r=$('mgnvr').value.trim();if(r)bl.push({k:'p',x:r});const W=[['sv/'+K+'.json',d]];if(c==='nd'){MG.svi.nd=bl.filter(y=>y.n!=null).length;W.push(['sv/index.json',MG.svi])}await mgPut(W,'Added '+(c==='nd'?'Nididhyaas':f.name)+' vat '+n);mgClose();say('Added');mgDrawItems();mgNavCounts()}catch(z){$('mgnvi').textContent=MGERR(z);mgBusy(e.target,0)}};return}
-  if(a==='tovat'&&f){if(!mgTwice(b,'Press again: show '+f.name+' one vat per screen'))return;mgBusy(b,1,'Changing…');try{const bk=await rawJ('books/'+f.key+'.json');const id=vbNextId();const d=toVat(bk.articles,f.name,bk.by,id);
-    const nv=d.articles[0].blocks.filter(y=>y.n!=null).length;if(!nv)throw new Error('No vato found in this book');const i=MG.gr.books.indexOf(f.obj);MG.gr.books[i]={id,name:f.name};
-    await mgPut([['sv/'+id+'.json',d],['granths/index.json',MG.gr]],f.name+' now shows one vat per screen ('+nv+' vato)');say(nv+' vato · one per screen');location.hash='manage/sec/granths/'+id}catch(z){say('Could not change: '+MGERR(z));mgBusy(b,0)}return}
-  if(a==='addbook'){mgBookDlg();return}};
-const mgNewFolder=(c,nm,sid)=>{if(c==='pardarshi'){const n=MG.pp.folders.reduce((m,f)=>Math.max(m,+(f.id.match(/(\d+)$/)||[0,0])[1]),0)+1;const id='pp-'+pad2(n);MG.pp.folders.push({id,name:nm,sub:'',items:[]});return id}
-  const s=MG.pv.sections.find(x=>x.id===(c==='akshar'?'akshar':sid));let id=slug(nm);while(MG.pv.sections.some(x=>x.subs.some(y=>y.id===id))||id==='swamishree')id+='-2';s.subs.push({id,name:nm,n:0,sub:'',items:[]});return id};
-const mgDragInit=()=>{let src=null;document.querySelectorAll('[data-drag]').forEach(el=>{el.ondragstart=e=>{src=el.dataset.drag;e.dataTransfer.effectAllowed='move';el.classList.add('drag')};el.ondragend=()=>el.classList.remove('drag');
-  el.ondragover=e=>{e.preventDefault();el.classList.add('over')};el.ondragleave=()=>el.classList.remove('over');
-  el.ondrop=async e=>{e.preventDefault();el.classList.remove('over');const dst=el.dataset.drag;if(!src||src===dst)return;const A=MGS.F.find(x=>x.key===src),B=MGS.F.find(x=>x.key===dst);if(!A||!B||A.arr!==B.arr){say('Drag within the same group');return}
-    const arr=A.arr;const fi=arr.indexOf(A.obj),ti=arr.indexOf(B.obj);arr.splice(fi,1);arr.splice(ti,0,A.obj);const c=MGS.c;
-    try{await mgPut([[c==='granths'?'granths/index.json':c==='pardarshi'?'pardarshi/index.json':'paravani/index.json',c==='granths'?MG.gr:c==='pardarshi'?MG.pp:MG.pv]],'Changed the order in '+MGSEC.find(x=>x[0]===c)[1]);say('Order saved');mgRoute()}catch(z){say('Could not save: '+MGERR(z))}}})};
-/* ---------- add pravachans ---------- */
-const GEMINI_G=`Convert this Gujarati book into clean Unicode Gujarati plain text, exactly as written. Do not summarise, translate, correct or rephrase anything.
-
-Rules:
-- Skip the cover, title and credits pages, the index (અનુક્રમણિકા) and all page numbers.
-- Start each chapter with a line: # <chapter title>
-- Sub-headings inside a chapter start with ### .
-- Verse / kirtan lines start with > (one line each).
-- One blank line between paragraphs. Join lines that were only wrapped by the page width, and paragraphs that continue across a page break.
-- If a word is unreadable, write it as [?word?].`;
-const BYS=['પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ','પ. પૂ. પ્રબોધ સ્વામી મહારાજ'];
-const MGA={};
-const mgDrop=(id,acc,label,hint)=>`<label class="mgdrop" id="${id}z">${MGI.up}<b>${label}</b><span class="mgmute">${hint}</span><span class="mgbtn s">Choose file</span><input type="file" id="${id}" accept="${acc}" multiple hidden></label>`;
-const mgDropInit=(id,fn)=>{const z=$(id+'z'),inp=$(id);if(!z)return;inp.onchange=()=>{if(inp.files.length)fn([...inp.files])};
-  z.ondragover=e=>{e.preventDefault();z.classList.add('over')};z.ondragleave=()=>z.classList.remove('over');z.ondrop=e=>{e.preventDefault();z.classList.remove('over');if(e.dataTransfer.files.length)fn([...e.dataTransfer.files])}};
-const mgGemRow=k=>`<div class="mgrow2"><span class="mgmute">PDF in an old font or a scan? Convert it with Gemini using this prompt, then drop the .txt here.</span><button class="mgbtn s" type="button" data-mg="gprompt" data-p="${k}">Copy Gemini prompt</button></div>`;
-const mgReadFiles=async(files,prompt,box,k)=>{const st=t=>{box.innerHTML=`<div class="mgsoft mgpad"><span>${esc(t)}</span></div>`};
-  try{const r=await readDocs(files,prompt,st,k==='pv');box.innerHTML='';return r.txt}
-  catch(e){if(MGERR(e)==='OLDFONT')box.innerHTML=`<div class="mgsoft mgpad mgstack"><b>${esc(e.file||'This PDF')} can't be read directly</b><span>It uses an old Gujarati font or is a scan. Give the PDF to Gemini with the prompt, save its answer as a .txt file, and drop that here.</span><button class="mgbtn s" type="button" data-mg="gprompt" data-p="${k}">Copy Gemini prompt</button></div>`;
-    else box.innerHTML=`<div class="mgsoft mgpad">Could not read the file: ${esc(MGERR(e))}</div>`;return null}};
-const mgAddTargets=()=>{const T=[];for(const s of MG.pv.sections)T.push({v:s.id==='akshar'?'akshar':'paravani:'+s.id,c:s.id==='akshar'?'akshar':'paravani',name:s.id==='akshar'?'Akshar Vani':'Paravani › '+s.name,subs:s.subs,sec:s});
-  T.push({v:'pardarshi',c:'pardarshi',name:'Pardarshi Paravani',subs:MG.pp.folders});return T};
-const mgAdd=(c,fk)=>{const T=mgAddTargets();let t=T.find(x=>x.c===c&&(!fk||x.subs.some(u=>u.id===fk)))||T.find(x=>x.c===c)||T[0];MGA.t=t;MGA.fk=fk||(t.subs[0]&&t.subs[0].id)||'';MGA.P=[];
-  return mgCrumb([['Overview','manage'],[MGSEC.find(x=>x[0]===t.c)[1],'manage/sec/'+t.c],['Add pravachans','']])+mgHead('Add pravachans','Three steps. Nothing reaches readers until you press Publish.')+
-  `<section class="mgcard mgpad mgstack"><div class="mgstep"><b>1</b> Where should they go?</div><div class="mggrid2">
-  <label class="mgfld">Section<select id="mgas">${T.map(x=>`<option value="${esc(x.v)}"${x===t?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
-  <label class="mgfld">Folder<select id="mgaf"></select></label></div>
-  <label class="mgfld" id="mganl" hidden>New folder name<input id="mgan" placeholder="e.g. Pune Shibir 2023"></label>
-  <label class="mgfld" id="mgabl">Spoken by<select id="mgab">${BYS.map(b=>`<option>${b}</option>`).join('')}</select></label></section>
-  <section class="mgcard mgpad mgstack"><div class="mgstep"><b>2</b> Add the PDF or text file</div>${mgDrop('mgaf1','.pdf,.txt,application/pdf,text/plain','Drop a PDF or a .txt file here','A PDF with normal Gujarati text, or a .txt file (for example from Gemini).')}<div id="mgast"></div>${mgGemRow('pv')}</section>
-  <section class="mgcard mgpad mgstack"><div class="mgstep"><b>3</b> Check and publish</div><div id="mgap"><p class="mgmute">The pravachans found in your file will show here.</p></div></section>`};
-const mgAddInit=()=>{const fill=()=>{const t=MGA.t=mgAddTargets().find(x=>x.v===$('mgas').value);$('mgaf').innerHTML=t.subs.map(u=>`<option value="${esc(u.id)}"${u.id===MGA.fk?' selected':''}>${esc(u.name)}</option>`).join('')+'<option value="">+ New folder…</option>';
-    if(!t.subs.some(u=>u.id===MGA.fk))$('mgaf').value=t.subs[0]?t.subs[0].id:'';$('mganl').hidden=!!$('mgaf').value;$('mgabl').hidden=t.c==='pardarshi';$('mgab').value=t.c==='akshar'?BYS[1]:BYS[0]};
-  fill();$('mgas').onchange=()=>{MGA.fk='';fill()};$('mgaf').onchange=()=>{MGA.fk=$('mgaf').value;$('mganl').hidden=!!$('mgaf').value};
-  mgDropInit('mgaf1',async files=>{MGA.name=files.map(f=>f.name).join(', ');const txt=await mgReadFiles(files,GEMINI,$('mgast'),'pv');if(txt==null)return;MGA.P=parseTxt(txt,files[0].name.replace(/\.(txt|pdf)$/i,''));mgAddDraw()})};
-const mgAddDraw=()=>{const P=MGA.P,box=$('mgap');if(!P.length){box.innerHTML='<p class="mgmute">No text found in this file.</p>';return}
-  box.innerHTML=`<p class="mgmute">Found ${P.length} pravachan${P.length===1?'':'s'} in <b>${esc(MGA.name)}</b>. Fix a title or date here if needed.</p><div class="mgtw"><table class="mgt"><thead><tr><th scope="col" style="width:20%">Date</th><th scope="col" style="width:50%">Title</th><th scope="col" style="width:18%">Check</th><th scope="col" style="width:12%;text-align:right">Text</th></tr></thead><tbody>
-  ${P.map((x,i)=>`<tr><td><input class="mgin" data-pd="${i}" value="${esc(x.dt)}" aria-label="Date" placeholder="23 Apr 2022"></td><td><input class="mgin gu" data-pt="${i}" value="${esc(x.title)}" aria-label="Title"></td><td>${chip(nUnsure(x.blocks))}</td><td style="text-align:right"><button class="mgbtn s" type="button" data-mg="aprev" data-ix="${i}">Preview</button></td></tr>`).join('')}</tbody></table></div>
-  <p class="mgmute" id="mgai"></p><div class="mgbtns end"><a class="mgbtn" href="#manage/sec/${MGA.t.c}">Cancel</a><button class="mgbtn p" type="button" data-mg="apub">Publish ${P.length} pravachan${P.length===1?'':'s'}</button></div>`;
-  box.oninput=e=>{const d=e.target.dataset;if(d.pd!=null)P[+d.pd].dt=e.target.value.trim();if(d.pt!=null)P[+d.pt].title=e.target.value.trim()}};
-const mgAddPub=async b=>{const info=$('mgai');const P=MGA.P,t=MGA.t;for(const x of P){if(x.dt&&!dkey(x.dt)){const d=ddmm(x.dt);if(d)x.dt=d;else{info.textContent='Write dates like 23 Apr 2022: '+x.dt;return}}if(!x.title){info.textContent='Every pravachan needs a title.';return}}
-  mgBusy(b,1,'Publishing…');try{let fid=$('mgaf').value;if(!fid){const nm=$('mgan').value.trim();if(!nm){info.textContent='Type a name for the new folder.';mgBusy(b,0);return}fid=mgNewFolder(t.c,nm,t.sec?t.sec.id:'');t.subs=t.c==='pardarshi'?MG.pp.folders:t.sec.subs}
-    const u=t.subs.find(x=>x.id===fid);u.items=u.items||[];const files=[];
-    if(t.c==='pardarshi'){const FF=(u.id.match(/(\d+)$/)||[0,'99'])[1].padStart(2,'0');const pk='books/pk-pp-'+FF+'.json';let pack={};if(u.items.length){try{pack=await rawJ(pk)}catch(z){}}
-      let n=MG.pp.folders.reduce((m,f)=>Math.max(m,...(f.items||[]).map(i=>+((i.id.match(/-(\d{3})$/)||[0,0])[1]))),0);
-      for(const x of P){n++;const id='bk-pp-'+FF+'-'+String(n).padStart(3,'0');const nm='Pardarshi Paravani · Pravachan '+n;
-        pack[id]={id,name:nm,vol:u.name+(x.dt?' · '+x.dt:''),by:BYS[0],articles:[{id:'a1',title:x.title,subs:['Pravachan '+n+(x.dt?' · '+x.dt:'')],pages:[],blocks:x.blocks}]};u.items.push({id,title:x.title,sub:'Pravachan '+n+(x.dt?' · '+x.dt:'')})}
-      files.push([pk,pack],['pardarshi/index.json',MG.pp])}
-    else{const pk='books/'+pvPack(u)+'.json';let pack={};if(u.items.length){try{pack=await rawJ(pk)}catch(z){}}let n=u.items.reduce((m,i)=>Math.max(m,itemNo(i)),0);if(n+P.length>99)throw new Error('A folder can hold at most 99 pravachans');
-      const by=$('mgab').value,vol=t.sec.name+' · '+u.name;
-      for(const x of P){n++;const id=pvId(u,n);const nm=u.name+' · Pravachan '+n;pack[id]={id,name:nm,vol,by,articles:[{id:'a1',title:x.title,subs:[[x.dt,x.when].filter(Boolean).join(' · ')],pages:[],blocks:x.blocks}]};
-        u.items.push({id,name:nm,title:x.title,sub:['Pravachan '+n,x.dt].filter(Boolean).join(' · ')})}
-      u.n=u.items.length;files.push([pk,pack],['paravani/index.json',MG.pv])}
-    if(u.items.every(i=>dkey((i.sub||'').split(' · ')[1])))u.items.sort((a,b)=>dkey(a.sub.split(' · ')[1]).localeCompare(dkey(b.sub.split(' · ')[1])));
-    await mgPut(files,`Added ${P.length} pravachan${P.length===1?'':'s'} to ${u.name}`);say('Published');location.hash='manage/sec/'+t.c+'/'+encodeURIComponent(u.id)}catch(e){info.textContent='Could not publish: '+MGERR(e);mgBusy(b,0)}};
-/* ---------- add a granth ---------- */
-const mgBookDlg=()=>{let CH=[];mgDlg(`<form method="dialog" class="mgcard mgpad mgstack mgwide"><h2>Add a book</h2><div class="mggrid2"><label class="mgfld">Book name<input id="mgbn" placeholder="e.g. Amrut Bindu 2"></label><label class="mgfld">By<select id="mgbb">${BYS.map(b=>`<option>${b}</option>`).join('')}</select></label></div>
-  ${mgDrop('mgbf','.pdf,.txt,application/pdf,text/plain','Drop the book PDF or a .txt file','Chapters are found from the headings (lines starting with #).')}<label class="mgchk"><input type="checkbox" id="mgbv"> One vat per screen (a book of numbered vato, like Nididhyaas)</label>${mgGemRow('book')}<div id="mgbst"></div><div id="mgbp"></div><p class="mgmute" id="mgbi"></p>
-  <div class="mgbtns end"><button class="mgbtn" value="cancel" formnovalidate>Cancel</button><button class="mgbtn p" id="mgbsave" type="button" disabled>Add book</button></div></form>`);
-  mgDropInit('mgbf',async files=>{$('mgbsave').disabled=true;const txt=await mgReadFiles(files,GEMINI_G,$('mgbst'),'book');if(txt==null)return;CH=parseIssueTxt(txt);if(!$('mgbn').value)$('mgbn').value=files[0].name.replace(/\.(txt|pdf)$/i,'');
-    $('mgbp').innerHTML=CH.length?`<p class="mgmute">${CH.length} chapter${CH.length===1?'':'s'} found:</p><ol class="mgol gu">${CH.map(x=>`<li>${esc(x.title)} ${nUnsure(x.blocks)?chip(nUnsure(x.blocks)):''}</li>`).join('')}</ol>`:'<p class="mgmute">No text found.</p>';$('mgbsave').disabled=!CH.length});
-  $('mgbsave').onclick=async e=>{const nm=$('mgbn').value.trim();if(!nm){$('mgbi').textContent='Type the book name.';return}mgBusy(e.target,1,'Saving…');try{let id='bk-g-'+slug(nm);while(MG.gr.books.some(b=>b.id===id))id+='-2';
-    if($('mgbv').checked){id=vbNextId();const d=toVat(CH,nm,$('mgbb').value,id);MG.gr.books.push({id,name:nm});await mgPut([['sv/'+id+'.json',d],['granths/index.json',MG.gr]],'Added book '+nm+' ('+d.articles[0].blocks.filter(y=>y.n!=null).length+' vato)')}else{
-    MG.gr.books.push({id,name:nm});await mgPut([['books/'+id+'.json',{id,name:nm,vol:nm,by:$('mgbb').value,articles:CH}],['granths/index.json',MG.gr]],'Added book '+nm)}mgClose();location.hash='manage/sec/granths/'+id}catch(z){$('mgbi').textContent=MGERR(z);mgBusy(e.target,0)}}};
-/* ---------- Patrika ---------- */
-const MGP={};
-const mgPatrika=id=>{const it=MG.pi.find(x=>x.id===id);MGP.id=it?id:'';
-  const list=`<section class="mgcard mgfolders" aria-label="Issues"><h2 class="mgcap">Issues</h2><a href="#manage/patrika" class="mgfrow${it?'':' on'}"><span>${MGI.plus} New issue</span></a>${MG.pi.map(x=>`<a href="#manage/patrika/${x.id}" class="mgfrow${x.id===id?' on':''}"><span>${MON3[x.month]} ${x.year}</span><span class="mgmute">Live</span></a>`).join('')}</section>`;
-  if(it)return mgCrumb([['Overview','manage'],['Patrika','manage/patrika'],[MON3[it.month]+' '+it.year,'']])+mgHead(MON3[it.month]+' '+it.year,'Fix a word in any article, or remove the issue.',`<button class="mgbtn" type="button" data-mg="rmissue">Remove issue</button>`)+`<div class="mgsplit">${list}<section class="mgstack mgright" id="mgpi"><p class="mgmute">Loading…</p></section></div>`;
-  MGP.A=[];MGP.th=[];const now=new Date();
-  return mgCrumb([['Overview','manage'],['Patrika','manage/patrika'],['New issue','']])+mgHead('Add a Patrika issue','Readers get a “New issue” badge once you publish.')+`<div class="mgsplit">${list}<div class="mgstack mgright">
-  <section class="mgcard mgpad mgstack"><div class="mgstep"><b>1</b> Which issue?</div><div class="mggrid3"><label class="mgfld">Month<select id="mgpm">${MON3.slice(1).map((m,i)=>`<option value="${i+1}"${i===(now.getMonth()+1)%12?' selected':''}>${m}</option>`).join('')}</select></label>
-  <label class="mgfld">Year<input id="mgpy" inputmode="numeric" value="${now.getMonth()===11?now.getFullYear()+1:now.getFullYear()}"></label><label class="mgfld">Volume line<input id="mgpv" class="gu" placeholder="વર્ષ ૪ · અંક ૧૨"></label></div></section>
-  <section class="mgcard mgpad mgstack"><div class="mgstep"><b>2</b> Add the articles</div>${mgDrop('mgpf','.txt,text/plain','Drop the issue’s .txt file here','Make it with Gemini from the patrika pages, using the prompt below. Each article starts with a line beginning with #.')}<div id="mgpst"></div>${mgGemRow('pat')}</section>
-  <section class="mgcard mgpad mgstack"><div class="mgstep"><b>3</b> Check and publish</div><div id="mgpa"><p class="mgmute">The articles found will show here.</p></div></section></div></div>`};
-const mgPatrikaInit=async()=>{if(MGP.id){const box=$('mgpi');const is=await rawJ('issues/'+MGP.id+'.json');MGP.is=is;
-    box.innerHTML=`<div class="mgtw"><table class="mgt"><thead><tr><th scope="col" style="width:6%">#</th><th scope="col" style="width:64%">Article</th><th scope="col" style="width:30%;text-align:right">Actions</th></tr></thead><tbody>${is.articles.map((a,i)=>`<tr><td class="mgmute">${i+1}</td><td><div class="gu mgtt">${esc(a.title)}</div><div class="mgmute mgsmall gu">${esc((a.subs||[]).join(' · '))}</div></td><td><div class="mgbtns end"><button class="mgbtn s" type="button" data-mg="pedit" data-ix="${i}">Edit</button></div></td></tr>`).join('')}</tbody></table></div>`;return}
-  mgDropInit('mgpf',async files=>{MGP.name=files.length===1?files[0].name:files.length+' files';const txt=await mgReadFiles(files,GEMINI_P,$('mgpst'),'pat');if(txt==null)return;MGP.A=parseIssueTxt(txt);MGP.th=[];mgPatrikaDraw()})};
-const mgPatrikaDraw=()=>{const A=MGP.A,box=$('mgpa');if(!A.length){box.innerHTML='<p class="mgmute">No articles found.</p>';return}
-  const y=+$('mgpy').value,m=+$('mgpm').value,id=`${y}-${pad2(m)}`;
-  box.innerHTML=`<p class="mgmute">Found ${A.length} article${A.length===1?'':'s'} in ${esc(MGP.name)}. Open one to read it as readers will, and fix a word if needed.${MG.pi.some(x=>x.id===id)?' <b>'+MON3[m]+' '+y+' already exists and will be replaced.</b>':''}</p>
-  <div class="mgstack">${A.map((a,i)=>`<div class="mgart"><div><div class="gu mgat">${esc(a.title)}</div><div class="mgmute mgsmall">${a.blocks.length} paragraphs${a.pages.length?' · pages '+a.pages[0]+'–'+a.pages[a.pages.length-1]:''}</div></div><div class="mgbtns">${chip(nUnsure(a.blocks))}<button class="mgbtn s" type="button" data-mg="pread" data-ix="${i}">Read</button></div></div>`).join('')}</div>
-  <div class="mgsoft mgpad mgstack"><b>Thought of the day</b><span class="mgmute">While reading an article, select a sentence and press “Use as thought”. Picked so far: ${MGP.th.length}.</span>${MGP.th.length?`<ul class="mgol gu">${MGP.th.map((t,i)=>`<li>${esc(t.t)} <button class="mglink" type="button" data-mg="pthrm" data-ix="${i}">Remove</button></li>`).join('')}</ul>`:''}</div>
-  <p class="mgmute" id="mgpi2"></p><div class="mgbtns end"><button class="mgbtn p" type="button" data-mg="ppub">Publish ${MON3[m]} ${y}</button></div>`};
-const mgRead=(a,ai,onEdit)=>{const d=mgDlg(`<div class="mgcard mgpad mgstack mgwide"><div class="mghead2"><h2 class="gu">${esc(a.title)}</h2><div class="mgbtns"><button class="mgbtn s" type="button" id="mgrth">Use as thought</button><button class="mgbtn s" type="button" id="mgred">Edit text</button><button class="mgbtn s" type="button" id="mgrx">Close</button></div></div>
-  <div class="mgreader gu">${(a.subs||[]).map(s=>`<p class="mgmute">${esc(s)}</p>`).join('')}${a.blocks.map((b,i)=>{const x=esc(b.x.replace(/\{\{pg:\d+\}\}/g,'')).replace(/\[\?([^\]]*)\?\]/g,'<mark>$1</mark>');return b.k==='h'?`<h3 data-b="${i}">${x}</h3>`:b.k==='v'?`<p class="v" data-b="${i}">${x.replace(/\n/g,'<br>')}</p>`:`<p data-b="${i}">${b.k==='b'?'• ':''}${x}</p>`}).join('')}</div><p class="mgmute" id="mgri2"></p></div>`);
-  $('mgrx').onclick=mgClose;$('mgred').onclick=()=>{mgClose();onEdit()};
-  let last=null;const grab=()=>{const s=getSelection();const t=s.toString().replace(/\s+/g,' ').trim();if(!t||!s.anchorNode)return;const el=(s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement).closest('.mgreader [data-b]');if(el)last={t,b:el.dataset.b}};
-  document.addEventListener('selectionchange',grab);d.addEventListener('close',()=>document.removeEventListener('selectionchange',grab),{once:true});
-  $('mgrth').onmousedown=e=>e.preventDefault();
-  $('mgrth').onclick=()=>{grab();if(!last){$('mgri2').textContent='Select a sentence first.';return}MGP.th.push({b:'a'+(ai+1)+'-'+last.b,t:last.t});$('mgri2').textContent='Added: '+last.t;last=null;getSelection().removeAllRanges()}};
-const mgPatAct=async(a,b)=>{const ix=+b.dataset.ix;
-  if(a==='pread'){const ar=MGP.A[ix];mgRead(ar,ix,()=>mgEditDlg({head:'Edit article',title:ar.title,sub:(ar.subs||[]).join(' · '),text:bl2txt(ar.blocks),onSave:async(t,s,tx)=>{ar.title=t;ar.subs=s?s.split(' · '):[];ar.blocks=txt2bl(tx,ar.blocks);mgPatrikaDraw()}}));
-    $('mgdlg').addEventListener('close',()=>mgPatrikaDraw(),{once:true});return}
-  if(a==='pthrm'){MGP.th.splice(ix,1);mgPatrikaDraw();return}
-  if(a==='pedit'){const is=MGP.is,ar=is.articles[ix];mgEditDlg({head:'Edit article',title:ar.title,sub:(ar.subs||[]).join(' · '),text:bl2txt(ar.blocks),onSave:async(t,s,tx)=>{ar.title=t;ar.subs=s?s.split(' · '):[];ar.blocks=txt2bl(tx,ar.blocks);
-    const e=MG.pi.find(x=>x.id===is.id);if(e)e.titles=is.articles.map(x=>x.title);await mgPut([['issues/'+is.id+'.json',is],['issues/index.json',MG.pi]],'Edited '+MON3[is.month]+' '+is.year+' · '+t);mgRoute()}});return}
-  if(a==='rmissue'){if(!mgTwice(b,'Press again to remove this issue'))return;mgBusy(b,1,'Removing…');try{const it=MG.pi.find(x=>x.id===MGP.id);MG.pi.splice(MG.pi.indexOf(it),1);await mgPut([['issues/index.json',MG.pi]],'Removed '+MON3[it.month]+' '+it.year);say('Removed');location.hash='manage/patrika'}catch(e){say('Could not remove: '+MGERR(e));mgBusy(b,0)}return}
-  if(a==='ppub'){const info=$('mgpi2');const y=+$('mgpy').value,m=+$('mgpm').value;if(!(y>1900&&y<2200)){info.textContent='Check the year.';return}mgBusy(b,1,'Publishing…');
-    try{const id=`${y}-${pad2(m)}`;const A=MGP.A;const issue={id,year:y,month:m,name:GMN[m-1]+' '+guD(y),vol:$('mgpv').value.trim(),articles:A};
-      const L=MG.pi.filter(x=>x.id!==id);L.push({id,year:y,month:m,name:issue.name,titles:A.map(x=>x.title)});L.sort((p,q)=>q.year-p.year||q.month-p.month);
-      let ex={thoughts:[],prasangs:[]};try{ex=await rawJ('issues/extras.json')}catch(z){}ex.thoughts=(ex.thoughts||[]).filter(t=>t.issue!==id).concat(MGP.th.map(t=>({issue:id,b:t.b,t:t.t})));
-      ex.prasangs=(ex.prasangs||[]).filter(t=>t.issue!==id).concat(A.flatMap((ar,ai)=>ar.blocks.map((bk,bi)=>bk.k==='h'?{issue:id,b:'a'+(ai+1)+'-'+bi,title:bk.x.replace(/\{\{pg:\d+\}\}/g,'')}:null).filter(Boolean)));
-      await mgPut([['issues/'+id+'.json',issue],['issues/index.json',L],['issues/extras.json',ex]],'Added Patrika '+MON3[m]+' '+y);say('Published');location.hash='manage/patrika/'+id}catch(e){info.textContent='Could not publish: '+MGERR(e);mgBusy(b,0)}return}};
-/* ---------- Faxes ---------- */
-const MGF={};
-const faxKey=d=>{const m=(d||'').match(/(\d+)\.(\d+)\.(\d{4})/);return m?m[3]+pad2(m[2])+pad2(m[1]):''};
-const faxNorm=s=>{s=String(s||'').trim();if(!s)return '';const m=s.match(/^(\d{1,2})[-./ ](\d{1,2})[-./ ](\d{4})$/);return m&&+m[2]<=12&&+m[1]<=31?(+m[1])+'.'+(+m[2])+'.'+m[3]:null};
-const faxInsert=(fx,nf)=>{const key=faxKey(nf.date);const idx=[...fx.faxes.keys()].filter(i=>fx.faxes[i].cat===nf.cat);let pos;
-  if(!key){pos=idx.length?idx[idx.length-1]+1:fx.faxes.length}else{const before=idx.filter(i=>faxKey(fx.faxes[i].date)&&faxKey(fx.faxes[i].date)<=key).pop();pos=before!=null?before+1:(idx.length?idx[0]:fx.faxes.length)}fx.faxes.splice(pos,0,nf)};
-const mgFaxes=cat=>{const fx=MG.fx;const c=fx.cats.find(x=>x.id===cat)||fx.cats[0];MGF.c=c;MGF.files=[];MGF.lim=12;
-  return mgCrumb([['Overview','manage'],['Faxes','']])+mgHead('Faxes','Each category lists faxes oldest first. Numbers (Fax 1, Fax 2…) follow the dates.')+
-  `<div class="mgbtns">${fx.cats.map(x=>`<a class="mgbtn s${x===c?' on':''}" href="#manage/faxes/${esc(x.id)}">${esc(x.name)} <span class="mgmute">${fx.faxes.filter(f=>f.cat===x.id).length}</span></a>`).join('')}<button class="mgbtn s" type="button" data-mg="newcat">${MGI.plus} New category</button></div>
-  <label class="mgavm"><input type="checkbox" data-mg="avm" data-k="fax"${c.avm?' checked':''}><span><b>AVM only</b><span class="mgmute">Only Full readers can see faxes in ${esc(c.name)}. General readers won't see this category.</span></span></label>
-  <section class="mgcard mgpad mgstack"><h2>Add a fax to ${esc(c.name)}</h2><div class="mgfaxadd">${mgDrop('mgff','image/*,.pdf,application/pdf','Drop the fax pages here','Photos or scans (JPG, PNG) or a PDF. One fax can have several pages.')}
-  <div class="mgstack"><div id="mgfprev" class="mgthumbs"></div><div class="mggrid2"><label class="mgfld">Date<input id="mgfd" placeholder="e.g. 14.2.2019"></label><label class="mgfld">Place<input id="mgfp" placeholder="optional"></label></div>
-  <label class="mgfld">Typed text (optional)<textarea id="mgft" class="gu" rows="3" placeholder="Only for typed faxes, so they can be searched"></textarea></label><span class="mgmute mgsmall">It will be placed by date. With no date it goes at the end.</span><p class="mgmute" id="mgfi"></p>
-  <div class="mgbtns end"><button class="mgbtn p" type="button" data-mg="faxadd">Add fax</button></div></div></div></section>
-  <section class="mgstack"><div class="mgrow2"><h2>In ${esc(c.name)}</h2><span class="mgmute">Click a fax to change its date, move it or remove it</span></div><div id="mgfgrid"></div></section>`};
-const mgFaxGrid=()=>{const c=MGF.c,L=MG.fx.faxes.filter(f=>f.cat===c.id);const S=L.map((f,i)=>({f,n:i+1})).slice(-MGF.lim);
-  $('mgfgrid').innerHTML=(L.length>MGF.lim?`<p class="mgmute">Showing the latest ${MGF.lim} of ${L.length} · <button class="mglink" type="button" data-mg="faxall">Show all</button></p>`:'')+`<div class="mgfaxes">${S.map(({f,n})=>`<button type="button" class="mgfax" data-mg="faxopen" data-id="${esc(f.id)}">${f.imgs&&f.imgs[0]?`<img alt="" loading="lazy" src="${GATED?'gc:':''}faxes/${esc(f.imgs[0])}">`:`<span class="mgfaxt gu">${esc((f.text||'').slice(0,60))}</span>`}<b>Fax ${n}</b><span class="mgmute">${esc([f.date,f.place].filter(Boolean).join(' · ')||'No date')}</span></button>`).join('')}</div>`};
-const pdfToImgs=async f=>{const pj=await pdfJs();const doc=await pj.getDocument({data:await f.arrayBuffer()}).promise;const out=[];for(let i=1;i<=doc.numPages;i++){const pg=await doc.getPage(i);const v0=pg.getViewport({scale:1});const s=Math.min(3,1600/Math.max(v0.width,v0.height));const v=pg.getViewport({scale:s});
-  const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:x,viewport:v}).promise;
-  let q=.85,u=c.toDataURL('image/jpeg',q);while(u.length>590000&&q>.5){q-=.08;u=c.toDataURL('image/jpeg',q)}out.push(u)}return out};
-const mgFaxInit=()=>{mgFaxGrid();mgDropInit('mgff',async files=>{const info=$('mgfi');MGF.files=[];$('mgfprev').innerHTML='';try{for(const f of files){info.textContent='Preparing '+f.name+'…';
-    if(/\.pdf$/i.test(f.name)||f.type==='application/pdf')MGF.files.push(...await pdfToImgs(f));else MGF.files.push(await toDataURL(f))}
-    info.textContent=MGF.files.length+' page'+(MGF.files.length===1?'':'s')+' ready.';$('mgfprev').innerHTML=MGF.files.map(u=>`<img alt="" src="${u}">`).join('')}catch(e){info.textContent='Could not open: '+MGERR(e)}})};
-const mgFaxAct=async(a,b)=>{const fx=MG.fx,c=MGF.c;
-  if(a==='faxall'){MGF.lim=1e4;mgFaxGrid();return}
-  if(a==='faxadd'){const info=$('mgfi');const date=faxNorm($('mgfd').value);if(date===null){info.textContent='Write the date like 14.2.2019.';return}const text=$('mgft').value.trim();
-    if(!MGF.files.length&&!text){info.textContent='Add the fax pages first (or typed text).';return}mgBusy(b,1,'Saving…');
-    try{const mx=fx.faxes.filter(f=>f.cat===c.id).reduce((m,f)=>Math.max(m,+(f.id.match(/-(\d+)$/)||[0,0])[1]),0)+1;const id=c.id+'-'+String(mx).padStart(3,'0');const files=[],imgs=[];
-      MGF.files.forEach((u,i)=>{const p='img/'+id+'-'+(i+1)+'.jpg';imgs.push(p);files.push(['faxes/'+p,u])});const nf={id,cat:c.id,date,place:$('mgfp').value.trim(),to:'',imgs};if(text){nf.text=text;nf.typed=true}
-      faxInsert(fx,nf);files.push(['faxes/index.json',fx]);await mgPut(files,'Added a fax to '+c.name+(date?' ('+date+')':''));say('Fax added');mgRoute()}catch(e){info.textContent='Could not save: '+MGERR(e);mgBusy(b,0)}return}
-  if(a==='newcat'){mgDlg(`<form method="dialog" class="mgcard mgpad mgstack"><h2>New category</h2><label class="mgfld">Name<input id="mgnc" placeholder="e.g. Youth Shibir"></label><p class="mgmute" id="mgnci"></p><div class="mgbtns end"><button class="mgbtn" value="cancel" formnovalidate>Cancel</button><button class="mgbtn p" id="mgncb" type="button">Create</button></div></form>`);
-    $('mgncb').onclick=async e=>{const nm=$('mgnc').value.trim();if(!nm)return;mgBusy(e.target,1,'Saving…');try{let id=slug(nm);while(fx.cats.some(x=>x.id===id))id+='-2';fx.cats.push({id,name:nm});await mgPut([['faxes/index.json',fx]],'New fax category '+nm);mgClose();location.hash='manage/faxes/'+id}catch(z){$('mgnci').textContent=MGERR(z);mgBusy(e.target,0)}};return}
-  if(a==='faxopen'){const f=fx.faxes.find(x=>x.id===b.dataset.id);const n=fx.faxes.filter(x=>x.cat===f.cat).indexOf(f)+1;
-    mgDlg(`<form method="dialog" class="mgcard mgpad mgstack mgwide"><div class="mghead2"><h2>Fax ${n}</h2><button class="mgbtn s" value="cancel" formnovalidate>Close</button></div><div class="mgfaxview">${(f.imgs||[]).map(p=>`<img alt="Fax page" src="${GATED?'gc:':''}faxes/${esc(p)}">`).join('')||`<div class="gu mgreader">${esc(f.text||'')}</div>`}</div>
-      <div class="mggrid3"><label class="mgfld">Date<input id="mgfed" value="${esc(f.date)}" placeholder="14.2.2019"></label><label class="mgfld">Place<input id="mgfep" value="${esc(f.place)}"></label><label class="mgfld">Category<select id="mgfec">${fx.cats.map(x=>`<option value="${esc(x.id)}"${x.id===f.cat?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label></div><p class="mgmute" id="mgfei"></p>
-      <div class="mgbtns end"><button class="mgbtn" type="button" id="mgferm">Remove</button><button class="mgbtn p" type="button" id="mgfes">Save</button></div></form>`);
-    $('mgfes').onclick=async e=>{const d=faxNorm($('mgfed').value);if(d===null){$('mgfei').textContent='Write the date like 14.2.2019.';return}mgBusy(e.target,1,'Saving…');try{fx.faxes.splice(fx.faxes.indexOf(f),1);f.date=d;f.place=$('mgfep').value.trim();f.cat=$('mgfec').value;faxInsert(fx,f);
-      await mgPut([['faxes/index.json',fx]],'Changed a fax in '+(fx.cats.find(x=>x.id===f.cat)||{}).name);mgClose();mgRoute()}catch(z){$('mgfei').textContent=MGERR(z);mgBusy(e.target,0)}};
-    $('mgferm').onclick=async e=>{if(!mgTwice(e.target))return;mgBusy(e.target,1,'Removing…');try{fx.faxes.splice(fx.faxes.indexOf(f),1);await mgPut([['faxes/index.json',fx]],'Removed Fax '+n+' from '+c.name);mgClose();mgRoute()}catch(z){$('mgfei').textContent=MGERR(z);mgBusy(e.target,0)}};return}};
-/* ---------- Readers ---------- */
-const MGR={};
-const mgReaders=()=>mgCrumb([['Overview','manage'],['Readers','']])+mgHead('Readers','Only people on this list can open the app. They sign in with Google or an email link.')+
-  `<section class="mgcard mgpad mgstack"><h2>Add readers</h2><label class="mgfld">Paste names and emails (copy the rows straight from Excel)<textarea id="mgrp" rows="4" placeholder="Name    email@yourschool.org"></textarea></label><div id="mgrchk"></div>
-  <div class="mgrow2"><span class="mgacc"><b>Access for these people</b><span class="mgseg" role="group" aria-label="Access">${['full','general'].map(g=>`<button type="button" data-mg="rgnew" data-g="${g}" aria-pressed="${(MGR.g||'full')===g}">${g==='full'?'Full':'General'}</button>`).join('')}</span><span class="mgmute">General = everything except AVM-only folders</span></span></div>
-  <div class="mgrow2"><span class="mgmute">You’ll see the list before anyone is added.</span><button class="mgbtn p" type="button" data-mg="rchk">Check list</button></div></section>
-  <section class="mgstack" id="mgrl"><p class="mgmute">Loading…</p></section>`;
-const mgRParse=t=>t.split(/\n/).map(l=>{const m=l.match(/[^\s<>,;]+@[^\s<>,;]+\.[a-z]{2,}/i);return m?{email:m[0].toLowerCase(),name:l.replace(m[0],'').replace(/[\t,;<>"]+/g,' ').replace(/\s+/g,' ').trim()}:null}).filter(Boolean);
-const mgRDraw=async(q='')=>{const box=$('mgrl');if(!MGR.L){try{MGR.L=await PSync.readers()}catch(e){box.innerHTML='<p class="mgmute">Could not load the list: '+esc(MGERR(e))+'</p>';return}}const L=[...MGR.L].sort((a,b)=>(a.name||a.email).localeCompare(b.name||b.email));
-  const Q=q.trim().toLowerCase();const M=Q?L.filter(r=>(r.name+' '+r.email).toLowerCase().includes(Q)):L;
-  box.innerHTML=`<div class="mgrow2"><h2>${L.length} reader${L.length===1?'':'s'} can open the app</h2><label class="mgsearch"><span class="mgmute">Search</span><input id="mgrq" value="${esc(q)}" aria-label="Search readers"></label></div>
-  <div class="mgtw"><table class="mgt"><thead><tr><th scope="col" style="width:28%">Name</th><th scope="col" style="width:36%">Email</th><th scope="col" style="width:20%">Access</th><th scope="col" style="width:16%;text-align:right">Action</th></tr></thead><tbody>
-  ${M.map(r=>`<tr><td>${esc(r.name||'')}</td><td class="mgmute">${esc(r.email)}</td><td><span class="mgseg" role="group" aria-label="Access">${['full','general'].map(g=>`<button type="button" data-mg="rgrp" data-email="${esc(r.email)}" data-g="${g}" aria-pressed="${(r.g==='general'?'general':'full')===g}">${g==='full'?'Full':'General'}</button>`).join('')}</span></td><td><div class="mgbtns end"><button class="mgbtn s" type="button" data-mg="rrm" data-email="${esc(r.email)}">Remove</button></div></td></tr>`).join('')||'<tr><td class="mgmute">No one yet.</td><td><br></td><td><br></td><td><br></td></tr>'}</tbody></table></div>
-  <p class="mgmute mgsmall">You and the other admin account always have access and are not listed. Removing someone stops their access the next time they open the app. Full readers see everything. General readers see everything except folders and fax categories marked AVM only.</p>`;
-  const qi=$('mgrq');qi.oninput=()=>{clearTimeout(qi.t);qi.t=setTimeout(async()=>{await mgRDraw(qi.value);const n=$('mgrq');n.focus();n.setSelectionRange(n.value.length,n.value.length)},300)}};
-const mgRAct=async(a,b)=>{if(a==='rchk'){const P=mgRParse($('mgrp').value);const have=new Set((MGR.L||[]).map(r=>r.email));MGR.P=P.filter(r=>!have.has(r.email));const dup=P.length-MGR.P.length;
-    $('mgrchk').innerHTML=P.length?`<div class="mgsoft mgpad mgstack"><b>${MGR.P.length} new ${(MGR.g||'full')==='general'?'General':'Full'} reader${MGR.P.length===1?'':'s'}${dup?` · ${dup} already on the list`:''}</b>${MGR.P.length?`<ul class="mgol">${MGR.P.map(r=>`<li>${esc(r.name||'(no name)')} · ${esc(r.email)}</li>`).join('')}</ul><div class="mgbtns end"><button class="mgbtn p" type="button" data-mg="radd">Add ${MGR.P.length}</button></div>`:''}</div>`:'<p class="mgmute">No email address found.</p>';return}
-  if(a==='radd'){mgBusy(b,1,'Adding…');try{for(const r of MGR.P)await PSync.addReader(r.email,r.name,MGR.g||'full');await mgPut([],'Added '+MGR.P.length+' reader'+(MGR.P.length===1?'':'s'));say('Added');$('mgrp').value='';$('mgrchk').innerHTML='';MGR.L=null;mgRDraw();mgNavCounts()}catch(e){say('Could not add: '+MGERR(e));mgBusy(b,0)}return}
-  if(a==='rgnew'){MGR.g=b.dataset.g;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(MGR.P&&$('mgrchk').innerHTML)mgRAct('rchk');return}
-  if(a==='rgrp'){const g=b.dataset.g,em=b.dataset.email;const r=(MGR.L||[]).find(x=>x.email===em);if(!r||(r.g==='general'?'general':'full')===g)return;mgBusy(b,1,'…');try{await PSync.setReaderGroup(em,g);r.g=g;await mgPut([],'Set '+em.split('@')[0]+' to '+(g==='general'?'General':'Full'));say(g==='general'?'Now a General reader':'Now a Full reader');mgRDraw($('mgrq')?$('mgrq').value:'')}catch(e){say('Could not change: '+MGERR(e));mgBusy(b,0)}return}
-  if(a==='rrm'){if(!mgTwice(b))return;mgBusy(b,1,'Removing…');try{await PSync.removeReader(b.dataset.email);await mgPut([],'Removed a reader');MGR.L=null;say('Removed');mgRDraw($('mgrq')?$('mgrq').value:'');mgNavCounts()}catch(e){say('Could not remove: '+MGERR(e));mgBusy(b,0)}}};
-const mgNavCounts=async()=>{try{const L=MGR.L||(MGR.L=await PSync.readers());const n=L.length;if($('mgnr'))$('mgnr').textContent=n;if($('mgrc'))$('mgrc').textContent=n}catch(e){}};
-let mgH='';
-const mgRoute=async()=>{const h=mgH;const p=h.split('/').map(decodeURIComponent);await mgLoad();const v=p[1]||'';let act='overview',main;
-  if(v==='sec'&&MGSEC.some(x=>x[0]===p[2])){act=p[2];main=await mgSection(p[2],p[3])}
-  else if(v==='add'){act=p[2]||'akshar';main=mgAdd(p[2]||'akshar',p[3])}
-  else if(v==='patrika'){act='patrika';main=mgPatrika(p[2])}
-  else if(v==='faxes'){act='faxes';main=mgFaxes(p[2])}
-  else if(v==='readers'){act='readers';main=mgReaders()}
-  else main=mgOverview();
-  app.innerHTML=mgShell(act,main);
-  try{const w=await PSync.who();if(w&&$('mgwho'))$('mgwho').textContent='Signed in'}catch(e){}
-  if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();
-  mgNavCounts()};
-const mgAvm=async b=>{const on=b.checked;const fax=b.dataset.k==='fax';const o=fax?MGF.c:MGS.f&&MGS.f.obj;if(!o)return;b.disabled=true;
-  try{if(on)o.avm=true;else delete o.avm;const n0=o.name;await mgPut([[fax?'faxes/index.json':'paravani/index.json',fax?MG.fx:MG.pv]],(on?'Marked ':'Unmarked ')+n0+(on?' AVM only':' (open to all)'));say(on?n0+' is now AVM only':n0+' is open to all readers')}catch(e){b.checked=!on;say('Could not save: '+MGERR(e))}b.disabled=false};
-const manageView=async h=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';return}mgH=h;document.body.classList.add('mgmode');tabbar.hidden=true;document.title='Manage · HP Aachaman';MGR.L=null;
-  app.innerHTML='<div class="mg2"><p class="mgmute" style="padding:40px">Loading…</p></div>';
-  await mgRoute();
-  app.onclick=async e=>{const b=e.target.closest('[data-mg]');if(!b)return;const a=b.dataset.mg;
-    try{if(a==='gprompt'){const P={pv:GEMINI,pat:GEMINI_P,book:GEMINI_G}[b.dataset.p]||GEMINI;try{await navigator.clipboard.writeText(P);say('Prompt copied. Paste it into Gemini with the PDF.')}catch(x){mgDlg(`<form method="dialog" class="mgcard mgpad mgstack mgwide"><h2>Gemini prompt</h2><textarea rows="14" readonly>${esc(P)}</textarea><div class="mgbtns end"><button class="mgbtn">Close</button></div></form>`)}return}if(a==='backup'){mgBackup(b);return}
-      if(a==='aprev'){const x=MGA.P[+b.dataset.ix];mgEditDlg({head:'Check pravachan',title:x.title,sub:x.dt,subLabel:'Date',text:bl2txt(x.blocks),onSave:async(t,s,tx)=>{x.title=t;x.dt=s;x.blocks=txt2bl(tx,x.blocks);mgAddDraw()}});return}
-      if(a==='apub'){await mgAddPub(b);return}
-      if(['pread','pthrm','pedit','rmissue','ppub'].includes(a)){await mgPatAct(a,b);return}
-      if(a.startsWith('fax')||a==='newcat'){await mgFaxAct(a,b);return}
-      if(['rchk','radd','rrm','rgnew','rgrp'].includes(a)){await mgRAct(a,b);return}
-      if(a==='avm'){await mgAvm(b);return}
-      await mgSecAct(a,b)}catch(x){say('Something went wrong: '+MGERR(x))}};
-  window.addEventListener('hashchange',()=>{app.onclick=null;if(!location.hash.startsWith('#manage')){document.body.classList.remove('mgmode');tabbar.hidden=false}},{once:true})};
-
+const manageView=async()=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';return}
+  app.innerHTML=bar('Manage')+`<div class="wrap mg"><div class="ihead"><h1>Manage</h1><p>Only you can see this page.</p></div>
+  <div class="issues"><a class="row" href="#readers"><span style="flex:1"><b>Readers</b><small id="mgrc">Who can open the app</small></span><span aria-hidden="true">→</span></a>
+  <a class="row" href="#upload"><span style="flex:1"><b>Upload an update file</b><small>hpa-content-….json files from Claude</small></span><span aria-hidden="true">→</span></a>
+  <a class="row" href="#stats"><span style="flex:1"><b>Stats</b><small>How often the app is used</small></span><span aria-hidden="true">→</span></a></div>
+  <h3 class="cap">Add pravachans from a text file</h3>
+  <p class="hint">Use a .txt file (for example from Gemini, with the prompt below). Each <code>###</code> line starts a new pravachan. A file without <code>###</code> lines becomes one pravachan.</p>
+  <label class="mgl">Section <select id="mgsec" class="field"></select></label>
+  <label class="mgl">Folder <select id="mgsub" class="field"></select></label>
+  <label class="mgl" id="mgnewl" hidden>New folder name <input id="mgnew" class="field" placeholder="e.g. Pune Shibir 2023"></label>
+  <label class="mgl">Spoken by <select id="mgby" class="field"><option>પ. પૂ. પ્રબોધ સ્વામી મહારાજ</option><option>પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ</option></select></label>
+  <label class="mgl">Text file <input type="file" id="mgtxt" accept=".txt,text/plain" class="field" style="padding:10px"></label>
+  <div id="mgprev"></div>
+  <details class="tdet"><summary>Prompt for Gemini</summary><pre class="mgpre" id="mggem"></pre><p><button class="ib" id="mggemc" style="padding:0 14px">Copy prompt</button></p></details>
+  <h3 class="cap">Add a fax</h3>
+  <label class="mgl">Category <select id="mgfcat" class="field"></select></label>
+  <label class="mgl">Date <input type="date" id="mgfdate" class="field"></label>
+  <label class="mgl">Place (optional) <input id="mgfplace" class="field"></label>
+  <label class="mgl">Photos or scans (one fax, one or more pages) <input type="file" id="mgfimg" accept="image/*" multiple class="field" style="padding:10px"></label>
+  <p><button class="ib pri" id="mgfadd" style="padding:0 18px">Add fax</button></p><p class="hint" id="mgfi"></p>
+  <h3 class="cap">What's in the app</h3><div id="mgtree"><p class="hint">Loading…</p></div>
+  <h3 class="cap">Backup</h3><p class="hint">Downloads everything you added or changed on this page, as one file. Send it to Claude now and then so the master copy stays complete.</p>
+  <p><button class="ib" id="mgbak" style="padding:0 18px">Download backup</button></p><div class="foot"></div></div>`;
+  $('mggem').textContent=GEMINI;
+  let pv=await rawJ('paravani/index.json'),fx=await rawJ('faxes/index.json');
+  try{const L=await PSync.readers();$('mgrc').textContent=L.length+' reader'+(L.length===1?'':'s')}catch(e){}
+  const secOpts=()=>{$('mgsec').innerHTML=pv.sections.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');$('mgsec').value=pv.sections.some(s=>s.id==='akshar')?'akshar':pv.sections[0].id};
+  const subOpts=()=>{const s=pv.sections.find(x=>x.id===$('mgsec').value);$('mgsub').innerHTML=s.subs.map(u=>`<option value="${esc(u.id)}">${esc(u.name)} (${(u.items||[]).length})</option>`).join('')+'<option value="">New folder…</option>';
+    $('mgsub').value=s.subs.length?s.subs[0].id:'';$('mgnewl').hidden=!!$('mgsub').value};
+  $('mgfcat').innerHTML=fx.cats.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  secOpts();subOpts();$('mgsec').onchange=subOpts;$('mgsub').onchange=()=>{$('mgnewl').hidden=!!$('mgsub').value};
+  let parsed=[];
+  $('mgtxt').onchange=async()=>{const f=$('mgtxt').files[0];if(!f)return;parsed=parseTxt(await f.text(),f.name.replace(/\.txt$/i,''));
+    $('mgprev').innerHTML=parsed.length?`<p class="hint">${parsed.length} pravachan${parsed.length===1?'':'s'} found:</p><div class="issues">${parsed.map((x,i)=>`<div class="row"><span class="pnum">${i+1}</span><span style="flex:1"><b class="gu">${esc(x.title)}</b><small>${esc([x.dt,x.when].filter(Boolean).join(' · '))} · ${x.blocks.length} paragraphs</small></span></div>`).join('')}</div><p><button class="ib pri" id="mgadd" style="padding:0 18px">Add ${parsed.length} to the app</button></p><p class="hint" id="mgai"></p>`:'<p class="empty">No text found in this file.</p>'};
+  const tree=()=>{const cnt=(s)=>s.subs.reduce((t,u)=>t+(u.items||[]).length,0);
+    $('mgtree').innerHTML=pv.sections.map(s=>`<details class="tdet"><summary>${esc(s.name)} · ${s.subs.length} folders · ${cnt(s)} pravachans</summary>${s.subs.map(u=>`<details class="tdet mgsub"><summary>${esc(u.name)} · ${(u.items||[]).length}</summary><div class="issues">${(u.items||[]).map(it=>`<div class="row"><a style="flex:1;text-decoration:none;color:inherit" href="#issue-${esc(it.id)}"><b class="gu">${esc(it.title||it.name)}</b><small>${esc(it.sub||'')}</small></a><button class="vb" data-mgrm="${esc(s.id)}|${esc(u.id)}|${esc(it.id)}">Remove</button></div>`).join('')}</div><p><button class="vb" data-mgrmf="${esc(s.id)}|${esc(u.id)}">Remove whole folder</button></p></details>`).join('')}</details>`).join('')+
+      `<details class="tdet"><summary>Faxes · ${fx.faxes.length}</summary>${fx.cats.map(c=>{const L=fx.faxes.filter(f=>f.cat===c.id);return `<details class="tdet mgsub"><summary>${esc(c.name)} · ${L.length}</summary><div class="issues">${L.map((f,i)=>`<div class="row"><a style="flex:1;text-decoration:none;color:inherit" href="#fax-${esc(f.id)}"><b>Fax ${i+1}</b><small>${esc([f.date,f.place].filter(Boolean).join(' · '))}</small></a><button class="vb" data-mgrmx="${esc(f.id)}">Remove</button></div>`).join('')}</div></details>`}).join('')}</details>`};
+  tree();
+  const busy=(el,t)=>{el.textContent=t};
+  app.onclick=async e=>{const t=e.target;
+    if(t.id==='mggemc'){try{await navigator.clipboard.writeText(GEMINI);say('Prompt copied')}catch(x){say('Select the text and copy it')}return}
+    if(t.id==='mgadd'){const info=$('mgai');t.disabled=true;try{
+        const sid=$('mgsec').value,s=pv.sections.find(x=>x.id===sid);let u=s.subs.find(x=>x.id===$('mgsub').value);
+        if(!u){const name=$('mgnew').value.trim();if(!name){info.textContent='Type a name for the new folder.';t.disabled=false;return}let id=slug(name);while(pv.sections.some(x=>x.subs.some(y=>y.id===id)))id+='-2';u={id,name,n:0,sub:'',items:[]};s.subs.push(u)}
+        u.items=u.items||[];const pk='books/pk-pv-'+u.id+'.json';let pack={};if(u.items.length){try{pack=await rawJ(pk)}catch(x){}}
+        let n=u.items.reduce((m,it)=>Math.max(m,+(it.id.match(/-(\d\d)$/)||[0,0])[1]),0);if(n+parsed.length>99){info.textContent='A folder can hold at most 99 pravachans.';t.disabled=false;return}
+        const by=$('mgby').value,vol=s.name+' · '+u.name;
+        for(const x of parsed){n++;const id='bk-pv-'+u.id+'-'+String(n).padStart(2,'0');const nm=u.name+' · '+(sid==='akshar'?'Pravachan ':'Pravachan ')+n;
+          pack[id]={id,name:nm,vol,by,articles:[{id:'a1',title:x.title,subs:[[x.dt,x.when].filter(Boolean).join(' · ')],pages:[],blocks:x.blocks}]};
+          u.items.push({id,name:nm,title:x.title,sub:['Pravachan '+n,x.dt].filter(Boolean).join(' · ')})}
+        u.n=u.items.length;busy(info,'Saving…');await mgPut([[pk,pack],['paravani/index.json',pv]]);
+        info.textContent=`Added ${parsed.length} to ${u.name}. Readers will see them next time they open the app.`;$('mgtxt').value='';parsed=[];subOpts();tree()}catch(x){info.textContent='Could not save: '+(x&&x.code||x);t.disabled=false}return}
+    if(t.id==='mgfadd'){const info=$('mgfi');const fs=[...$('mgfimg').files];const dv=$('mgfdate').value;if(!fs.length){info.textContent='Choose at least one photo.';return}
+      t.disabled=true;try{const cat=$('mgfcat').value;const L=fx.faxes.filter(f=>f.cat===cat);let mx=L.reduce((m,f)=>Math.max(m,+(f.id.match(/-(\d+)$/)||[0,0])[1]),0)+1;const id=cat+'-'+String(mx).padStart(3,'0');
+        const date=dv?dv.split('-').reverse().map(Number).join('.'):'';const files=[];const imgs=[];
+        for(let i=0;i<fs.length;i++){busy(info,`Preparing page ${i+1} of ${fs.length}…`);const u=await toDataURL(fs[i]);const p='img/'+id+'-'+(i+1)+'.jpg';imgs.push(p);files.push(['faxes/'+p,u])}
+        const key=d=>{const m=(d||'').match(/(\d+)\.(\d+)\.(\d{4})/);return m?m[3]+String(m[2]).padStart(2,'0')+String(m[1]).padStart(2,'0'):'0'};
+        const nf={id,cat,date,place:$('mgfplace').value.trim(),to:'',imgs};let pos=fx.faxes.length;const lastSame=[...fx.faxes.keys()].filter(i=>fx.faxes[i].cat===cat&&key(fx.faxes[i].date)!=='0'&&key(fx.faxes[i].date)<=key(date)).pop();
+        const firstSame=fx.faxes.findIndex(f=>f.cat===cat);pos=lastSame!=null?lastSame+1:(firstSame>=0?firstSame:pos);fx.faxes.splice(pos,0,nf);
+        files.push(['faxes/index.json',fx]);busy(info,'Saving…');await mgPut(files);info.textContent='Fax added.';$('mgfimg').value='';tree()}catch(x){info.textContent='Could not save: '+(x&&x.code||x)}t.disabled=false;return}
+    const rm=t.closest('[data-mgrm],[data-mgrmf],[data-mgrmx]');if(rm){if(rm.dataset.sure!=='1'){rm.dataset.sure='1';rm.textContent='Tap again to remove';return}
+      try{if(rm.dataset.mgrmx){fx.faxes=fx.faxes.filter(f=>f.id!==rm.dataset.mgrmx);await mgPut([['faxes/index.json',fx]])}
+        else{const [sid,uid,iid]=(rm.dataset.mgrm||rm.dataset.mgrmf).split('|');const s=pv.sections.find(x=>x.id===sid);
+          if(rm.dataset.mgrmf)s.subs=s.subs.filter(u=>u.id!==uid);else{const u=s.subs.find(x=>x.id===uid);u.items=u.items.filter(i=>i.id!==iid);u.n=u.items.length}
+          await mgPut([['paravani/index.json',pv]])}say('Removed');subOpts();tree()}catch(x){say('Could not remove: '+(x&&x.code||x))}return}
+    if(t.id==='mgbak'){t.disabled=true;try{let log=[];try{log=JSON.parse(await PSync.content(MGLOG))}catch(x){}const out={};for(const p of [...new Set([...log,'paravani/index.json','faxes/index.json'])]){try{out[p]=await PSync.content(p)}catch(x){}}
+        const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a.download='hpa-content-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();say('Backup downloaded')}catch(x){say('Backup failed: '+(x&&x.code||x))}t.disabled=false;return}
+  };
+  window.addEventListener('hashchange',()=>{app.onclick=null},{once:true});document.title='Manage · HP Aachaman'};
 const prasangView=async()=>{
   cur=null;const ex=await loadExtras();const l=await loadLib();
   const groups=l.map(x=>({x,items:ex.prasangs.filter(p=>p.issue===x.id)})).filter(g=>g.items.length);
@@ -1033,8 +582,8 @@ const hlView=async()=>{
     <input id="q" type="search" placeholder="Search your highlights…" class="field">
     <div class="seg" role="group" aria-label="Sort"><button data-sort="new">Newest first</button><button data-sort="issue">By issue</button></div> <div class="seg"><button data-liked="1" aria-pressed="false">♥ Liked only</button></div>
     <div class="chips tagf" id="tf">${tags.map(t=>`<a href="#highlights" data-tag="${esc(t)}">${esc(t)}</a>`).join('')}</div><div id="hlist"></div>
-    <div class="backup"><h3>Keep a copy</h3><p>${GATED?'Your highlights, likes, favourites and reading place are saved with your sign-in, so they are the same on every phone and computer you use. You can also save a backup file.':'Your highlights, topics and reading progress are saved on this phone only. Save a backup file to keep them safe or move them to another phone or computer.'}</p>
-    ${GATED?'':'<a class="syncbtn" href="#sync">Sync across devices (optional sign-in) →</a>'}
+    <div class="backup"><h3>Keep a copy</h3><p>Your highlights, topics and reading progress are saved on this phone only. Save a backup file to keep them safe or move them to another phone or computer.</p>
+    <a class="syncbtn" href="#sync">Sync across devices (optional sign-in) →</a>
     <div class="btns"><button data-bk="save">Save a backup</button><label class="bkin">Restore from backup<input type="file" accept="application/json,.json" hidden></label></div></div></div>`;
   app.querySelector('[data-bk=save]').onclick=saveBackup;app.querySelector('.bkin input').onchange=e=>{const f=e.target.files[0];if(f)restoreBackup(f)};
   const order=(a,b)=>sort==='issue'?(b.issue.localeCompare(a.issue)||a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s):b.ts-a.ts;
@@ -1058,7 +607,7 @@ const hlView=async()=>{
       <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></div></div>`;
       if(h.like)return `<div class="row hcard lcard">
       <div class="htext">${esc(h.t.length>420?h.t.slice(0,420)+'…':h.t).split('\n').join('<br>')}</div>
-      <small>♥ Liked vat · ${isVB(h.issue)?'':'Swamini Vato · '}${esc(issueName(h.issue))} · Vat ${h.n}</small>
+      <small>♥ Liked vat · Swamini Vato · ${esc(issueName(h.issue))} · Vat ${h.n}</small>
       <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
       <a href="#issue-${esc(h.issue)}--v${h.n}" class="hbtn" style="margin-inline-start:auto">Open →</a>
       <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></div></div>`;return `<div class="row hcard">
@@ -1093,9 +642,8 @@ const drawSync=()=>{const box=$('syncbox');if(!box||!window.PSync)return;const s
     ${wantEmail?`<p class="hint" style="margin-top:14px">We sent a link to <b>${esc(wantEmail)}</b>. Open it on this device. ${standalone()?'If it opens in Safari or Chrome instead of this app, copy the link from the email (press and hold › Copy) and paste it here:':'If the link opened somewhere else, paste it here:'}</p>
     <form id="syl" style="display:flex;gap:8px"><input id="sylink" placeholder="Paste the link" class="field" style="margin:0;flex:1"><button class="pri" style="min-width:80px">Sign in</button></form>`:''}`};
 const syncView=async()=>{
-  cur=null;app.innerHTML=(GATED?bar('Your account')+`<div class="wrap"><div class="ihead"><h1>Your account</h1><p>Your highlights, likes, favourites and reading place are saved with your sign-in, so they are the same on every phone and computer you use.</p></div>
-    <p class="hint">Only you can see them. Nothing is shared with anyone.</p>`:bar('Sync across devices')+`<div class="wrap"><div class="ihead"><h1>Sync across devices</h1><p>Optional. Sign in only if you read on more than one phone, tablet or computer, and your highlights, topics and reading progress will follow you.</p></div>
-    <p class="hint">Only your highlights, topics and reading progress are stored with your sign-in. Nothing is shared with anyone. You can keep using the app without signing in.</p>`)+`
+  cur=null;app.innerHTML=bar('Sync across devices')+`<div class="wrap"><div class="ihead"><h1>Sync across devices</h1><p>Optional. Sign in only if you read on more than one phone, tablet or computer, and your highlights, topics and reading progress will follow you.</p></div>
+    <p class="hint">Only your highlights, topics and reading progress are stored with your sign-in. Nothing is shared with anyone. You can keep using the app without signing in.</p>
     <div id="syncbox"><p class="hint">Loading…</p></div></div>`;
   document.title='Sync · HP Aachaman';
   try{await loadSync()}catch(e){$('syncbox').innerHTML='<p class="empty">Sync is turned off in this preview, so nothing here mixes with the main app.</p>';return}
@@ -1129,17 +677,16 @@ const statsView=async()=>{cur=null;app.innerHTML=bar('Stats')+`<div class="wrap"
     ${tbl('App opens per day',rows.slice(0,14).map(r=>[r.id,r.opens||0]))}`};
 const helpView=()=>{
   cur=null;
-  app.innerHTML=bar('Help')+`<div class="wrap help"><div class="ihead"><h1>How to use this app</h1></div><p><a class="ib pri" href="#tour" style="display:inline-flex;padding:0 16px;text-decoration:none">Show the short tour</a></p>
-  <h3>What's inside</h3><p><b>Patrika</b>: the monthly issues. <b>Swamini Vato</b>: all 16 Prakarans, with word meanings and an Index. <b>Nididhyaas Vaato</b>. <b>Faxes</b> from Swamishree. <b>Paravani</b>: gosthis and Sadhak Shibirs. <b>Pardarshi Paravani</b>. <b>Akshar Vani</b>: Guruhari's pravachans. <b>Granths</b>: the books.</p>
-  <h3>Add it to your home screen</h3><p><b>iPhone:</b> open the link in Safari, tap Share ${I.ios}, then <b>Add to Home Screen</b>.<br><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.<br>After that it opens like an app. Anything you have opened once can be read again without internet.</p>
-  <h3>Reading</h3><p>Everything reads top to bottom in one column, and the app remembers where you stopped. The <b>Continue</b> card on Home takes you back to the last thing you read. In an issue or a book, tap ${I.list} for the contents. A pravachan has ← Previous and Next → at the end.</p>
-  <h3>Swamini Vato and Nididhyaas</h3><p>Each vat shows on its own screen: tap ← → at the bottom, swipe, or use the arrow keys. Tap the vat number to jump to any vat. In Swamini Vato, words with a dotted line under them have a meaning: tap one to read it. The <b>Index</b> at the top of the Swamini Vato list has the word meanings, people, prasangs, topics, Swami's words about himself, Yogi Vani and lists.</p>
-  <h3>Like, Favourite, Highlight and Tags</h3><p><b>♡ Like</b> keeps a vat, a pravachan or a fax. <b>☆ Favourite</b> is for up to 10 things you are studying now; the Favourites tab opens them in one tap. <b>Highlight</b>: press and hold a word, drag over the lines you want, then tap Highlight. <b>Tags</b> are your own topics, so you can find things later. Likes, highlights and tags all show under <b>Highlights</b>.</p>
-  <h3>Search</h3><p>Search looks through everything, or pick one section. Type a word, a year (1984), a month (Dec 1978) or a place (Ukai). Common words like સ્વામીજી appear almost everywhere, so add a second word.</p>
-  <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos. Faxes can't be shared as quotes.</p>
-  <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, choose a font, and pick Light, Sepia or Night.</p>
-  <h3>Read aloud</h3><p>Tap ${I.speak} to have the text read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
-  <h3>Your account</h3><p>Your highlights, likes, favourites and reading place follow your sign-in on every device. <a href="#sync">Your account</a> shows who is signed in, and lets you sign out.</p>
+  app.innerHTML=bar('Help')+`<div class="wrap help"><div class="ihead"><h1>How to use this app</h1></div><p><a class="ib pri" href="#tour" style="display:inline-flex;padding:0 16px;text-decoration:none">Show the 3-step tour</a></p>
+  <h3>Add it to your home screen</h3><p><b>iPhone:</b> open the link in Safari, tap Share ${I.ios}, then <b>Add to Home Screen</b>.<br><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.<br>After that it opens like an app and works without internet.</p>
+  <h3>Reading</h3><p>Each issue reads top to bottom in one column. The app remembers where you stopped. Tap ${I.list} for the contents. The line under the month shows which article you're in and how much you've read.</p>
+  <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, choose a font (Standard, Shrikhand, and on iPhone, iPad or Mac also Kohinoor and Gujarati MT), and pick Light, Sepia or Night.</p>
+  <h3>Highlights and topics</h3><p>Press and hold a word, drag to select the lines you want, then tap <b>Highlight</b>. Pick or type a topic so you can find it later in <b>My highlights</b>. Tap a highlight to change its topics or remove it.</p>
+  <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos.</p>
+  <h3>Read aloud</h3><p>Tap ${I.speak} to have the issue read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. Tap <b>Voice</b> in the player to pick another voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
+  <h3>Swamini Vato</h3><p>On Home, tap <b>Swamini Vato</b> to see all Prakarans. Open one to read it; the app remembers your place in each Prakaran. Each vat shows on its own screen: tap ← → at the bottom, swipe left or right, or use the arrow keys. Tap the vat number to jump to any vat. Tap <b>♡ Like</b> to keep a vat, and <b>Tags</b> to give it topics; liked vato appear in <b>My highlights</b>. Highlights, Share quote and Read aloud work the same as in the patrika.</p>
+  <h3>Faxes</h3><p>Tap <b>Faxes</b> on Home, pick a category (AVM Team, Staff, Others) and open a fax. Pinch or double-tap to zoom, ← → for the next fax. <b>♡ Like</b> and <b>Tags</b> work like in Swamini Vato; liked faxes appear in <b>My highlights</b>.</p>
+  <h3>Search and prasangs</h3><p><b>Search</b> looks through every issue. <b>Prasangs</b> lists all the stories. Open one to read it, then tap ← to go back to the list. Your own reading place in the issue stays where it was.</p>
   <div class="foot">HP Aachaman</div></div>`;
   document.title='Help · HP Aachaman';
 };
@@ -1180,13 +727,12 @@ const route=async()=>{
     if(h==='highlights'){await hlView();return restore()}
     if(h==='favs'){await favView();return restore()}
     if(h==='readers'){await readersView();return restore()}
-    if(h==='manage'||h.startsWith('manage/')){await manageView(h);return restore()}
+    if(h==='manage'){await manageView();return restore()}
     if(h==='upload'){uploadView();return restore()}
     if(h==='search'){await searchView();return restore()}
     if(h==='prasang'){await prasangView();return restore()}
     if(h==='help'){helpView();return restore()}
     if(h==='sv'){await svView();return restore()}
-    if(h==='sv-index'||h.startsWith('sv-index/')){await svIndexView(h.split('/')[1]);return restore()}
     if(h==='patrika'){await libraryView('patrika');return restore()}
     if(h==='faxes'){await faxesView();return restore()}
     if(h==='paravani'){await paravaniView();return restore()}
@@ -1199,7 +745,7 @@ const route=async()=>{
     if(h.startsWith('fax-')){await faxView(h.slice(4));return scrollTo(0,0)}
     if(h==='sync'){await syncView();return restore()}
     if(h==='stats'){await statsView();return restore()}
-    const m=h.match(/^issue-(\d{4}-\d{2}|sv-\d{2}|bk-[a-z0-9]+(?:-[a-z0-9]+)*)(?:--(.+))?$/);
+    const m=h.match(/^issue-(\d{4}-\d{2}|sv-\d{2}|bk-[a-z0-9-]+)(?:--(.+))?$/);
     if(m){
       const id=m[1],t=m[2];const block=t&&/^a\d+-\d+$/.test(t);
       if(block){ // came from a list: mark the spot, keep the reader's own place
@@ -1216,7 +762,7 @@ const route=async()=>{
     }
     if(h==='library'||!h){
       const last=store.get(K.last,null);
-      
+      if(!h&&last&&!stack.slice(0,-1).length){history.replaceState(null,'','#issue-'+last);stack[stack.length-1]='issue-'+last;curHash='issue-'+last;saveNav();await issueView(last);return await restoreReading(last)}
       await libraryView();return restore();
     }
     await libraryView();restore();
@@ -1473,16 +1019,16 @@ document.addEventListener('click',e=>{
   const d=e.target.closest('[data-do="index"]');if(d&&cur){
     let here=null;for(const s of app.querySelectorAll('section.art')){if(s.getBoundingClientRect().top<120)here=s.id}
     if(isSV(cur)){let v=null;for(const p of app.querySelectorAll('p.vat')){if(p.getBoundingClientRect().top<innerHeight*.4)v=p.id;else break}
-      openSheet(`<h3>${isND(cur)?issueName(cur):'Prakaran '+svNum(cur)} · go to vat</h3><p class="hint">${esc(cur.theme)}</p>${vatGrid(cur)}<div class="btns" style="grid-template-columns:1fr"><button data-x="close">Close</button></div>`);
+      openSheet(`<h3>${isND(cur)?'Nididhyaas Vaato':'Prakaran '+svNum(cur)} · go to vat</h3><p class="hint">${esc(cur.theme)}</p>${vatGrid(cur)}<div class="btns" style="grid-template-columns:1fr"><button data-x="close">Close</button></div>`);
       panel.querySelector('[data-x="close"]').addEventListener('click',closeSheet);const h=v&&panel.querySelector(`[data-goto="${v}"]`);if(h){h.classList.add('here');h.scrollIntoView({block:'center'})}return}
     openSheet(`<h3>Contents · ${esc(issueName(cur))}</h3><ol class="toc">${tocHTML(cur,extras||{prasangs:[]},here)}</ol><div class="btns" style="grid-template-columns:1fr"><button data-x="close">Close</button></div>`);
     panel.querySelector('[data-x="close"]').addEventListener('click',closeSheet);
     const h=panel.querySelector('li.here');if(h)h.scrollIntoView({block:'start'})}
 });
-const SECN={patrika:'Patrika',sv:'Swamini Vato',nd:'Nididhyaas Vaato',faxes:'Faxes',paravani:'Paravani',akshar:'Akshar Vani',pardarshi:'Pardarshi Paravani',granths:'Granths'};
+const SECN={patrika:'Patrika',sv:'Swamini Vato',nd:'Nididhyaas Vaato',faxes:'Faxes',paravani:'Paravani PDFs',akshar:'Akshar Vani',pardarshi:'Pardarshi Paravani',granths:'Granths'};
 const inAK=id=>!!(pvIdx&&pvIdx.sections.some(x=>x.id==='akshar'&&x.subs.some(u=>(u.items||[]).some(i=>i.id===id))));
 const recordLast=()=>{const h=location.hash.slice(1);let sec=null,id=null;const m=h.match(/^issue-(.+?)(?:--.*)?$/);
-  if(m){id=m[1];sec=isVB(id)?'granths':isND(id)?'nd':isSV(id)?'sv':/^bk-pp-/.test(id)?'pardarshi':/^bk-g-/.test(id)?'granths':inAK(id)?'akshar':/^bk-/.test(id)?'paravani':'patrika'}
+  if(m){id=m[1];sec=isND(id)?'nd':isSV(id)?'sv':/^bk-pp-/.test(id)?'pardarshi':/^bk-g-/.test(id)?'granths':inAK(id)?'akshar':/^bk-/.test(id)?'paravani':'patrika'}
   else if(h.startsWith('fax-'))sec='faxes';else if(h.startsWith('pvd-'))sec='paravani';
   if(!sec)return;let t=document.title.replace(/ · HP Aachaman$/,'');if(cur&&isPP(cur)&&cur.articles[0])t=cur.articles[0].title+'\n'+t;
   const it={h:m?'issue-'+id:h,id,sec,t,at:Date.now()};const ls=store.get('pv.lastsec',{});ls[sec]=it;store.set('pv.lastsec',ls);store.set('pv.lastany',it)};
@@ -1493,7 +1039,6 @@ tabbar.addEventListener('click',e=>{const a=e.target.closest('[data-tab]');if(!a
 const markTab=()=>{const h=location.hash.slice(1)||'library';for(const a of tabbar.children){const on=a.dataset.tab===h;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}};
 const TOUR=[['favs','Favourites','Tap ☆ Favourite on a Patrika article or a pravachan you are studying. You can keep up to 10, and the Favourites tab opens them in one tap.'],
  ['hl','Like and Tags','Tap ♡ Like on a vat or a pravachan, and add Tags (topics) to group them. Select any text to highlight it. Everything you keep shows under Highlights, where you can filter by topic.'],
- ['sv','Word meanings','In Swamini Vato, words with a dotted line under them have a meaning. Tap one to read it. The Index at the top of the Swamini Vato list has all meanings, people, prasangs and topics.'],
  ['share','Share','Use “Share link” to send a pravachan or article to someone. Select a few lines and tap Share to send them as a quote image.']];
 const tour=(k=0)=>{const [ic,t,x]=TOUR[k];openSheet(`<div class="tour"><div class="tico">${ic==='share'?I.share.replace(/width="18" height="18"/,'width="34" height="34"'):tsvg(ic,34)}</div><h3>${t}</h3><p>${x}</p><div class="dots">${TOUR.map((_,i)=>`<i${i===k?' class="on"':''}></i>`).join('')}</div>
   <div class="btns"><button data-tour="skip">${k<TOUR.length-1?'Skip':'Close'}</button><button class="pri" data-tour="${k<TOUR.length-1?k+1:'done'}">${k<TOUR.length-1?'Next':'Start reading'}</button></div></div>`);
@@ -1527,7 +1072,7 @@ const gateBoot=async()=>{const ok=store.get('pv.gate',null);
   for(;;){const st=PSync.state();if(!st.user){store.set('pv.gate',null);await signInScreen();continue}
     const em=String(st.user.email||'').toLowerCase();let allowed=await ownerEmail(em);
     if(!allowed){gateScreen('<p class="hint">Checking access…</p>');try{allowed=await PSync.isReader(em)}catch(e){if(ok===em)return}}
-    if(allowed){GEN=!!(allowed&&allowed.g==='general');store.set('pv.gen',GEN);store.set('pv.gate',em);try{CMETA=await PSync.meta();store.set('pv.cmeta',CMETA)}catch(e){}tabbar.hidden=false;PSync.on(x=>{if(gateOK&&!x.user)location.reload()});return}
+    if(allowed){store.set('pv.gate',em);try{CMETA=await PSync.meta();store.set('pv.cmeta',CMETA)}catch(e){}tabbar.hidden=false;PSync.on(x=>{if(gateOK&&!x.user)location.reload()});return}
     store.set('pv.gate',null);await blockedScreen(em)}};
 addEventListener('hashchange',()=>{if(gateOK)route2()});
 (GATED?gateBoot():Promise.resolve()).then(()=>{gateOK=true;route2()});
