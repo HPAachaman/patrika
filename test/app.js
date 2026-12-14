@@ -1340,10 +1340,12 @@ const quoteImage=async(text,meta)=>{
   /* design C: lighter maroon, faint mandala, gold lotus ornaments, centred text */
   const QF='"Noto Sans Gujarati", sans-serif',GOLD='#e2bf7a';
   let size=text.length>500?38:text.length>220?44:54;
-  try{await document.fonts.load(`600 ${size}px "Noto Sans Gujarati"`,text);await document.fonts.load('700 38px "Noto Serif Gujarati"','પ. પૂ. હરિપ્રસાદ પ્રબોધ સ્વામી મહારાજ');await document.fonts.load('26px "Noto Sans Gujarati"','તા.')}catch(e){}
+  try{await document.fonts.load(`600 96px "Noto Sans Gujarati"`,text);await document.fonts.load(`600 ${size}px "Noto Sans Gujarati"`,text);await document.fonts.load('700 38px "Noto Serif Gujarati"','પ. પૂ. હરિપ્રસાદ પ્રબોધ સ્વામી મહારાજ');await document.fonts.load('26px "Noto Sans Gujarati"','તા.')}catch(e){}
   const W=1080,P=130,c=document.createElement('canvas');let ctx=c.getContext('2d'),lines,LH;
-  for(;;){ctx.font=`600 ${size}px ${QF}`;lines=wrapLines(ctx,text,W-2*P);LH=Math.round(size*1.65);if(lines.length*LH<4200||size<=28)break;size-=4}
-  const top=290,foot=360,H=Math.max(1080,top+lines.length*LH+foot);
+  if(text.length<=260){let ok=0;for(size=96;size>=66;size-=4){ctx.font=`600 ${size}px ${QF}`;lines=wrapLines(ctx,text,W-2*P);LH=Math.round(size*1.5);if(lines.length*LH<=1080-290-390+40){ok=1;break}}if(!ok)for(size=66;size>54;size-=4){ctx.font=`600 ${size}px ${QF}`;lines=wrapLines(ctx,text,W-2*P);LH=Math.round(size*1.5);if(lines.length*LH<=1350-290-390)break}}
+  for(;;){ctx.font=`600 ${size}px ${QF}`;lines=wrapLines(ctx,text,W-2*P);LH=Math.round(size*(size>54?1.5:1.65));if(lines.length*LH<4200||size<=28)break;size-=4}
+  {ctx.font=`600 ${size}px ${QF}`;const n=lines.filter(Boolean).length;let lo=200,hi=W-2*P;while(hi-lo>6){const mid=(lo+hi)>>1;if(wrapLines(ctx,text,mid).filter(Boolean).length<=n)hi=mid;else lo=mid}lines=wrapLines(ctx,text,hi)}
+  const top=290,foot=390,H=Math.max(1080,top+lines.length*LH+foot);
   c.width=W;c.height=H;ctx=c.getContext('2d');
   const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#a33d57');g.addColorStop(1,'#83283f');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
   ctx.save();ctx.strokeStyle='rgba(255,255,255,.035)';ctx.lineWidth=1;for(let x=-H;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+H,H);ctx.stroke()}ctx.restore();
@@ -1360,10 +1362,10 @@ const quoteImage=async(text,meta)=>{
   ctx.fillStyle='#fff8ee';ctx.font=`600 ${size}px ${QF}`;ctx.textAlign='center';
   let y=top+Math.max(0,(H-top-foot-lines.length*LH)/2)+size;for(const ln of lines){if(ln)ctx.fillText(ln.w.join(' '),W/2,y);y+=LH}
   const fy=H-foot+60;lotus(W/2,fy,1);
-  if(meta.by){ctx.fillStyle=GOLD;ctx.font='700 38px "Noto Serif Gujarati", "Noto Sans Gujarati", serif';ctx.fillText(meta.by,W/2,fy+95,W-2*P)}
+  if(meta.by){ctx.fillStyle=GOLD;ctx.font='700 48px "Noto Serif Gujarati", "Noto Sans Gujarati", serif';ctx.fillText(meta.by,W/2,fy+100,W-2*P)}
   const sub=[meta.title,meta.name].filter(Boolean).join(' · ');
-  ctx.fillStyle='#f3dcd2';ctx.font='26px "Noto Sans Gujarati", sans-serif';
-  wrapLines(ctx,sub,W-240).filter(Boolean).slice(0,2).forEach((ln,i)=>ctx.fillText(ln.w.join(' '),W/2,fy+(meta.by?150:90)+i*40,W-240));
+  ctx.fillStyle='#f3dcd2';ctx.font='34px "Noto Sans Gujarati", sans-serif';
+  wrapLines(ctx,sub,W-200).filter(Boolean).slice(0,2).forEach((ln,i)=>ctx.fillText(ln.w.join(' '),W/2,fy+(meta.by?165:95)+i*48,W-200));
   return new Promise(r=>c.toBlob(r,'image/png'));
 };
 
