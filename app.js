@@ -268,6 +268,36 @@ const installCard=()=>{if(standalone()||store.get('patrika.noinstall',false))ret
 
 let todNow=null;
 const pvTile=d=>{const S=(d&&d.sections||[]).filter(x=>x.id!=='akshar');return S.length===1?S[0].name:'Paravani'};
+
+const TDM=['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const TDGUM=[['જાન્યુ',1],['ફેબ્રુ',2],['માર્ચ',3],['એપ્રિલ',4],['મે',5],['જૂન',6],['જુન',6],['જુલા',7],['ઑગ',8],['ઓગ',8],['સપ્ટે',9],['ઑક્ટો',10],['ઓક્ટો',10],['નવે',11],['ડિસે',12]];
+const tdDate=s=>{s=String(s||'').replace(/[૦-૯]/g,c=>String(c.charCodeAt(0)-0xAE6));let m=s.match(/(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?,?\s+(\d{4})/);if(m)return[TDM.indexOf(m[2]),+m[1],+m[3]];
+  m=s.match(/(?:^|[^\d])(\d{1,2})\s*[-\/.]\s*(\d{1,2})\s*[-\/.]\s*(\d{4}|\d{2})(?!\d)/);if(m&&+m[2]>=1&&+m[2]<=12&&+m[1]>=1&&+m[1]<=31)return[+m[2],+m[1],+m[3]<100?1900+ +m[3]:+m[3]];
+  for(const[k,v]of TDGUM){m=s.match(new RegExp('(\\d{1,2})\\s*'+k+'[^\\d]{0,8}(\\d{4})'));if(m)return[v,+m[1],+m[2]]}return null};
+const TDSTOP=/^(પણ|એટલે|ને|અને|તો|કારણ|એ|આ|તે|પછી|હવે|બાકી|છતાં|કે|જે|એમ|એવું|એવી|એવા|ત્યારે|જ્યારે|તેથી|માટે|હા|ના|શું|કેમ)[\s,]/;
+const TDKEY=/ભગવાન|પ્રભુ|ગુણાતીત|ભક્ત|સંત|ભજન|મહિમા|રાજી|નિષ્ઠા|સંબંધ|સુહૃદ|દિવ્ય|આત્મા|ગુરુ|સેવા|પ્રાર્થના|અક્ષર|બ્રહ્મ|સાધુ|દાસ|કથાવાર્તા|આશરો|મહાત્મ્ય/g;
+const tdPick=(is,seed)=>{const C=[];(is.articles||[]).forEach(a=>(a.blocks||[]).forEach((b,bi)=>{if(b.k&&b.k!=='p')return;const x=plain(b.x);
+  for(const s0 of x.split(/(?<=[.!।])\s+/)){const w=s0.trim(),n=w.split(/\s+/).length;if(n<7||n>24||w.length>170)continue;
+    if(!/[.!।]$/.test(w)||/[?…:;]|\.\.|\(|\)/.test(w)||TDSTOP.test(w)||/[A-Za-z]{2}/.test(w)||/[0-9૦-૯]/.test(w))continue;
+    if(/[‘’“”"']/.test(w))continue;
+    const k=(w.match(TDKEY)||[]).length;if(!k)continue;if((w.match(/સ્વામી|ભાઈ|બેન|બહેન|દાસ\b/g)||[]).length>1||(w.match(/,/g)||[]).length>2)continue;let sc=Math.min(k,3)*2+(w.endsWith('!')?1:0)+(n>=9&&n<=18?2:0);if(/(જોઈએ|છે|રહેવું|કરવું|થવું|થાય|કરવાનું|રહેવાનું|જીવવાનું|નથી|શકાય|કહેવાય)[.!।]$/.test(w))sc+=3;if(/(હતા|હતી|હતો|હતું|ગયા|ગયો|ગઈ|આવ્યા|કહ્યું|બોલ્યા)\b|(હતા|હતી|હતો|હતું|ગયા|ગઈ)[.!।]$/.test(w))sc-=4;C.push({t:w,b:a.id+'-'+bi,s:sc})}}));
+  if(!C.length)return null;const top=Math.max(...C.map(c=>c.s));const T=C.filter(c=>c.s>=top-1);return T[seed%T.length]};
+const tdKey=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const todHtml=T=>`<div class="tod"><small>Thought of the day</small><a href="#${esc(T.h)}" class="todq">${esc(T.t)}</a>
+      <div class="todm"><span>${esc(T.by)}<br>${esc(T.line)}</span><button class="ib" data-tod="1" aria-label="Share as image">${I.share}<span>Share</span></button></div></div>`;
+const todDay=async()=>{const now=new Date(),M=now.getMonth()+1,D=now.getDate(),Y=now.getFullYear(),dk=tdKey(),g=GEN?1:0;
+  const t1=[],t2=[],t3=[];
+  try{const pv=await loadPV();for(const s of pv.sections||[])for(const u of s.subs||[]){if(GEN&&(s.id==='gosthi'||u.avm))continue;for(const it of u.items||[]){const dt=tdDate((it.sub||'')+' '+(it.title||''));if(!dt||dt[0]!==M||dt[1]!==D)continue;
+    (s.id==='gosthi'?t1:t3).push({id:it.id,y:dt[2],col:s.id==='gosthi'?'Gosthi to AVM Team':u.name,title:it.title,by:u.id==='guruhari'||s.id==='akshar'?'પ. પૂ. પ્રબોધ સ્વામી મહારાજ':'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ'})}}}catch(e){}
+  try{const pp=await loadPP();for(const f of pp.folders||[])for(const it of f.items||[]){const dt=tdDate(it.sub);if(dt&&dt[0]===M&&dt[1]===D)t3.push({id:it.id,y:dt[2],col:'Pardarshi Paravani',title:it.title,by:'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ'})}}catch(e){}
+  try{const l=await loadLib(true),ex=await loadExtras();for(const t of ex.thoughts||[]){if(!l.some(x=>x.id===t.issue))continue;const is=await loadIssue(t.issue);const a=articleOf(is,t.b);const dt=tdDate((a.subs||[]).join(' '));
+    if(dt&&dt[0]===M&&dt[1]===D)t2.push({pat:1,t:t.t,h:'issue-'+t.issue+'--'+t.b,by:guBy(a)||shortSwami(a),line:shortDate(a,is),share:{t:t.t,title:a.title,name:spokenOf(a,is),by:guBy(a)}})}}catch(e){}
+  let T=null;
+  for(const L of [t1,t2,t3]){if(T)break;const o=L.map((x,i)=>L[(i+Y)%L.length]);
+    for(const c of o){if(c.pat){T=c;break}try{const is=await loadIssue(c.id);const k=tdPick(is,Y+D);if(!k)continue;const by=is.by||BKBY[c.id]||c.by;const line=D+' '+TDM[M]+' '+c.y+' · '+c.col;
+      T={t:k.t,h:'issue-'+c.id+'--'+k.b,by,line,share:{t:k.t,title:c.title||c.col,name:line,by}};break}catch(e){}}}
+  const R={d:dk,g,...(T||{t:null})};store.set('pv.tod2',R);
+  if(T){todNow=T.share;const el=document.querySelector('.tod');if(el)el.outerHTML=todHtml(T)}};
 const libraryView=async(mode)=>{
   cur=null;const l=await loadLib(true);const fresh=l.filter(x=>isNew(x.id));const last=store.get(K.last,null);
   const lastIssue=last&&l.find(x=>x.id===last);
@@ -280,6 +310,7 @@ const libraryView=async(mode)=>{
     tod=`<div class="tod"><small>Thought of the day</small><a href="#issue-${esc(t.issue)}--${esc(t.b)}" class="todq">${esc(t.t)}</a>
       <div class="todm"><span>${esc(guBy(a)||shortSwami(a))}<br>${esc(shortDate(a,is))}</span><button class="ib" data-tod="1" aria-label="Share as image">${I.share}<span>Share</span></button></div></div>`;
     todNow={t:t.t,title:a.title,name:spokenOf(a,is),by:guBy(a)}}catch(e){}}
+  {const TD=store.get('pv.tod2',null);if(TD&&TD.d===tdKey()&&TD.g===(GEN?1:0)){if(TD.t){tod=todHtml(TD);todNow=TD.share}}else if(!mode)setTimeout(()=>todDay().catch(()=>{}),80)}
   let main='';
   if(fresh.length){const f=fresh[0];const other=lastIssue&&lastIssue.id!==f.id&&pct(lastIssue.id)?lastIssue:null;
     main=`<div class="resume newbar"><a href="#issue-${esc(f.id)}" class="rmain"><span style="flex:1"><small>New issue is here</small><b>${esc(issueName(f))}</b></span><span aria-hidden="true">→</span></a>${other&&!store.get('pv.lastany',null)?`<a class="rsub" href="#issue-${esc(other.id)}">Or continue ${esc(issueName(other))} · ${pct(other.id)}% read →</a>`:''}</div>`}
@@ -1166,7 +1197,7 @@ const route=async()=>{
     if(h.startsWith('fax-')){await faxView(h.slice(4));return scrollTo(0,0)}
     if(h==='sync'){await syncView();return restore()}
     if(h==='stats'){await statsView();return restore()}
-    const m=h.match(/^issue-(\d{4}-\d{2}|sv-\d{2}|bk-[a-z0-9-]+)(?:--(.+))?$/);
+    const m=h.match(/^issue-(\d{4}-\d{2}|sv-\d{2}|bk-[a-z0-9]+(?:-[a-z0-9]+)*)(?:--(.+))?$/);
     if(m){
       const id=m[1],t=m[2];const block=t&&/^a\d+-\d+$/.test(t);
       if(block){ // came from a list: mark the spot, keep the reader's own place
