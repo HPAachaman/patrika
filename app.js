@@ -5,7 +5,7 @@ const app=$('app'),act=$('act'),sheet=$('sheet'),panel=$('panel'),toast=$('toast
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}if(window.PSync&&SYNCED.includes(k))window.PSync.touch()}};
 const GATED=/(^|\.)hpaachaman\.github\.io$/.test(location.hostname)||localStorage.getItem('hpa.gate')==='1';let GEN=GATED&&store.get('pv.gen',false);
-const SYNCED_LIVE=['pv.hl','pv.tags','pv.pos','pv.seen','pv.last','pv.hldel','pv.likes','pv.likedel','pv.favs','pv.favdel'];
+const SYNCED_LIVE=['pv.hl','pv.tags','pv.pos','pv.seen','pv.last','pv.hldel','pv.likes','pv.likedel','pv.favs','pv.favdel','pv.recent','pv.recdel'];
 const SYNCED=GATED?SYNCED_LIVE:[];
 if(GATED)for(const k of ['hl','hldel','pos','seen','last','tags','hlsort','lastq','nav']){try{const o=localStorage.getItem('patrika.'+k);if(o!=null&&localStorage.getItem('pv.'+k)==null)localStorage.setItem('pv.'+k,o)}catch(e){}}
 const K={seen:'pv.seen',theme:'patrika.theme',fs:'patrika.fs',pos:'pv.pos',last:'pv.last',hl:'pv.hl',tags:'pv.tags'};
@@ -101,15 +101,15 @@ const hlGroup=h=>HL.filter(x=>x.issue===h.issue&&x.ts===h.ts).sort((a,b)=>a.b.lo
 const hlGroups=()=>{const m=new Map();for(const h of HL){const k=h.issue+'|'+h.ts;if(!m.has(k))m.set(k,[]);m.get(k).push(h)}
   return [...m.values()].map(g=>{g.sort((a,b)=>a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s);const f=g[0];return{...f,t:g.map(x=>x.t).join('\n'),tags:[...new Set(g.flatMap(x=>x.tags||[]))],parts:g}})};
 /* ---------- my data: snapshot + merge (used by backup/restore and sync) ---------- */
-const snapshot=()=>({app:'patrika',v:1,at:Date.now(),hl:HL,hldel:store.get('pv.hldel',{}),tags:store.get(K.tags,[]),pos:store.get(K.pos,{}),seen:store.get(K.seen,[]),last:store.get(K.last,null),likes:store.get('pv.likes',[]),likedel:store.get('pv.likedel',{}),favs:store.get('pv.favs',[]),favdel:store.get('pv.favdel',{})});
+const snapshot=()=>({app:'patrika',v:1,at:Date.now(),hl:HL,hldel:store.get('pv.hldel',{}),tags:store.get(K.tags,[]),pos:store.get(K.pos,{}),seen:store.get(K.seen,[]),last:store.get(K.last,null),likes:store.get('pv.likes',[]),likedel:store.get('pv.likedel',{}),favs:store.get('pv.favs',[]),favdel:store.get('pv.favdel',{}),recent:store.get('pv.recent',[]),recdel:store.get('pv.recdel',{})});
 const mergeData=(a,b)=>{const del={...(a.hldel||{})};for(const[k,v]of Object.entries(b.hldel||{}))del[k]=Math.max(del[k]||0,v);
   const m=new Map();for(const h of [...(a.hl||[]),...(b.hl||[])]){const o=m.get(h.id);if(!o||(h.u||h.ts)>(o.u||o.ts))m.set(h.id,h)}
   const hl=[...m.values()].filter(h=>!(del[h.id]&&del[h.id]>=(h.u||h.ts)));
   const pos={...(a.pos||{})};for(const[k,p]of Object.entries(b.pos||{})){const o=pos[k];if(!o||(p.t||0)>(o.t||0))pos[k]={...p,done:!!(p.done||o&&o.done)};else if(p.done)pos[k]={...o,done:true}}
   return{hl,hldel:del,tags:[...new Set([...(a.tags||[]),...(b.tags||[])])],pos,seen:[...new Set([...(a.seen||[]),...(b.seen||[])])],last:a.last||b.last,...mergeKeep(a,b)}};
 const mergeKeep=(a,b)=>{const mx=(x,y)=>{const o={...(x||{})};for(const[k,v]of Object.entries(y||{}))o[k]=Math.max(o[k]||0,v);return o};const one=(A,B,del,key,cap)=>{const m=new Map();for(const x of [...(A||[]),...(B||[])]){const k=key(x),o=m.get(k);if(!o||(x.u||x.ts||0)>(o.u||o.ts||0))m.set(k,x)}let L=[...m.values()].filter(x=>!(del[key(x)]&&del[key(x)]>=(x.u||x.ts||0)));if(cap)L=L.sort((p,q)=>(q.ts||0)-(p.ts||0)).slice(0,cap);return L};
-  const likedel=mx(a.likedel,b.likedel),favdel=mx(a.favdel,b.favdel);return{likes:one(a.likes,b.likes,likedel,x=>x.id),likedel,favs:one(a.favs,b.favs,favdel,x=>x.issue+'|'+x.a,10),favdel}};
-const applyData=d=>{HL=d.hl;store.set(K.hl,HL);store.set('pv.hldel',d.hldel);store.set(K.tags,d.tags);store.set(K.pos,d.pos);store.set(K.seen,d.seen);if(d.last)store.set(K.last,d.last);if(d.likes){LIKES=d.likes;LIKES0=LIKES.map(x=>x.id);store.set('pv.likes',LIKES);store.set('pv.likedel',d.likedel||{})}if(d.favs){FAVS=d.favs;FAVS0=FAVS.map(x=>x.issue+'|'+x.a);store.set('pv.favs',FAVS);store.set('pv.favdel',d.favdel||{})}};
+  const likedel=mx(a.likedel,b.likedel),favdel=mx(a.favdel,b.favdel);return{likes:one(a.likes,b.likes,likedel,x=>x.id),likedel,favs:one(a.favs,b.favs,favdel,x=>x.issue+'|'+x.a,10),favdel,...(a.recent||b.recent?(()=>{const recdel=mx(a.recdel,b.recdel);return{recent:one((a.recent||[]).map(x=>({...x,ts:x.at})),(b.recent||[]).map(x=>({...x,ts:x.at})),recdel,x=>x.k,10),recdel}})():{})}};
+const applyData=d=>{HL=d.hl;store.set(K.hl,HL);store.set('pv.hldel',d.hldel);store.set(K.tags,d.tags);store.set(K.pos,d.pos);store.set(K.seen,d.seen);if(d.last)store.set(K.last,d.last);if(d.likes){LIKES=d.likes;LIKES0=LIKES.map(x=>x.id);store.set('pv.likes',LIKES);store.set('pv.likedel',d.likedel||{})}if(d.favs){FAVS=d.favs;FAVS0=FAVS.map(x=>x.issue+'|'+x.a);store.set('pv.favs',FAVS);store.set('pv.favdel',d.favdel||{})}if(d.recent){store.set('pv.recent',d.recent.map(({ts,...x})=>x));store.set('pv.recdel',d.recdel||{})}};
 const saveBackup=async()=>{const blob=new Blob([JSON.stringify(snapshot())],{type:'application/json'});const name='patrika-backup-'+new Date().toISOString().slice(0,10)+'.json';const file=new File([blob],name,{type:'application/json'});
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e&&e.name==='AbortError')return}
   const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);say('Backup saved to Downloads')};
@@ -323,7 +323,9 @@ const libraryView=async(mode)=>{
   if(fresh.length){const f=fresh[0];const other=lastIssue&&lastIssue.id!==f.id&&pct(lastIssue.id)?lastIssue:null;
     main=`<div class="resume newbar"><a href="#issue-${esc(f.id)}" class="rmain"><span style="flex:1"><small>New issue is here</small><b>${esc(issueName(f))}</b></span><span aria-hidden="true">→</span></a>${other&&!store.get('pv.lastany',null)?`<a class="rsub" href="#issue-${esc(other.id)}">Or continue ${esc(issueName(other))} · ${pct(other.id)}% read →</a>`:''}</div>`}
   const LA=store.get('pv.lastany',null);
-  if(LA){const tl=String(LA.t||'').split('\n');const pc=LA.id?pct(LA.id):0;
+  const REC=store.get('pv.recent',[]);if(!REC.length&&LA){REC.push({...LA,k:LA.id||LA.h});store.set('pv.recent',REC)}
+  if(REC.length){main+=`<div class="cr"><h3>Continue reading</h3>${REC.slice(0,3).map(x=>recRow(x,1)).join('')}<a class="all" href="#recent">See all recent (${REC.length}) →</a></div>`}
+  if(0){const tl=String(LA.t||'').split('\n');const pc=LA.id?pct(LA.id):0;
     main+=`<div class="resume"><a href="#${esc(LA.h)}" class="rmain"><span style="flex:1"><small>Continue · ${esc(SECN[LA.sec]||'')}${pc?' · '+pc+'% read':''}</small><b${LA.sec==='pardarshi'?' class="gu"':''}>${esc(tl[0])}</b>${tl[1]?`<small>${esc(tl[1])}</small>`:''}</span><span aria-hidden="true">→</span></a></div>`}
   if(mode==='patrika'){
     app.innerHTML=bar('Patrika')+`<div class="wrap"><div class="ihead"><h1>Patrika</h1><p>Monthly issues, newest first.</p></div>${offlineNote()}${body||'<p class="empty">No issues yet.</p>'}<div class="foot">New issues appear here automatically.</div></div>`;
@@ -1187,6 +1189,7 @@ const route=async()=>{
   try{
     if(h==='highlights'){await hlView();return restore()}
     if(h==='favs'){await favView();return restore()}
+    if(h==='recent'){recentView();return restore()}
     if(h==='readers'){await readersView();return restore()}
     if(h==='manage'||h.startsWith('manage/')){await manageView(h);return restore()}
     if(h==='upload'){uploadView();return restore()}
@@ -1495,7 +1498,16 @@ const recordLast=()=>{const h=location.hash.slice(1);let sec=null,id=null;const 
   if(m){id=m[1];sec=isVB(id)?'granths':isND(id)?'nd':isSV(id)?'sv':/^bk-pp-/.test(id)?'pardarshi':/^bk-g-/.test(id)?'granths':inAK(id)?'akshar':/^bk-/.test(id)?'paravani':'patrika'}
   else if(h.startsWith('fax-'))sec='faxes';else if(h.startsWith('pvd-'))sec='paravani';
   if(!sec)return;let t=document.title.replace(/ · HP Aachaman$/,'');if(cur&&isPP(cur)&&cur.articles[0])t=cur.articles[0].title+'\n'+t;
-  const it={h:m?'issue-'+id:h,id,sec,t,at:Date.now()};const ls=store.get('pv.lastsec',{});ls[sec]=it;store.set('pv.lastsec',ls);store.set('pv.lastany',it)};
+  const it={h:m?'issue-'+id:h,id,sec,t,at:Date.now()};const ls=store.get('pv.lastsec',{});ls[sec]=it;store.set('pv.lastsec',ls);store.set('pv.lastany',it);
+  const k=id||it.h;let R=store.get('pv.recent',[]).filter(x=>x.k!==k);R.unshift({...it,k});const gone=R.slice(10).map(x=>x.k);R=R.slice(0,10);store.set('pv.recent',R);if(gone.length){const d=store.get('pv.recdel',{});for(const g of gone)d[g]=Date.now();store.set('pv.recdel',d)}};
+const recRow=(x,home)=>{const tl=String(x.t||'').split('\n');const pc=x.id?libPct(x.id):0;const st=pc>=100?(home?'Read':'<span class="rdone">✓ Read</span>'):pc?pc+'% read':(x.sec==='faxes'?'':'Just opened');
+  const sn=SECN[x.sec]||'';const t1=String(tl[1]||'').split(' · ').filter(z=>z&&z!==sn&&z!==tl[0]).join(' · ');const sub=[sn,t1,st].filter(Boolean).join(' · ');const bar=pc&&pc<100?`<span class="rbar"><i style="width:${pc}%"></i></span>`:'';
+  return home?`<a class="it" href="#${esc(x.h)}"><span class="tx"><b class="gu">${esc(tl[0])}</b><small>${sub}</small>${bar}</span><span aria-hidden="true">→</span></a>`
+   :`<div class="row rrow"><a href="#${esc(x.h)}" style="flex:1;min-width:0;text-decoration:none;color:inherit"><b class="gu">${esc(tl[0])}</b><small>${sub}</small>${bar}</a><button class="vb rx" data-rdel="${esc(x.k)}" aria-label="Remove from Recent">×</button></div>`};
+const recentView=()=>{cur=null;const R=store.get('pv.recent',[]);
+  app.innerHTML=bar('Recent')+`<div class="wrap"><div class="ihead">${crumbs([['Home','library']])}<h1>Recent</h1><p>Your last 10 readings from every section. The oldest drops off when you open a new one.</p></div>${R.length?`<div class="issues">${R.map(x=>recRow(x,0)).join('')}</div>`:'<p class="empty">Nothing yet. Whatever you open will show here.</p>'}<div class="foot"></div></div>`;
+  app.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=()=>{const k=b.dataset.rdel;store.set('pv.recent',store.get('pv.recent',[]).filter(x=>x.k!==k));const d=store.get('pv.recdel',{});d[k]=Date.now();store.set('pv.recdel',d);say('Removed from Recent');recentView()});
+  document.title='Recent · HP Aachaman'};
 const TABS=[['library','home','Home'],['search','search','Search'],['favs','favs','Favourites'],['highlights','hl','Highlights']];
 const tabbar=document.createElement('nav');tabbar.className='tabbar';tabbar.setAttribute('aria-label','Main');
 tabbar.innerHTML=TABS.map(([h,k,l])=>`<a href="#${h}" data-tab="${h}">${tsvg(k,24)}<span>${l}</span></a>`).join('');document.body.appendChild(tabbar);
