@@ -1,0 +1,15 @@
+# round 54: Thought of the day picker only for the main owner accounts (not the second manager)
+s=open(p).read()
+def rep(a,b):
+  global s;assert s.count(a)==1,(a[:80],s.count(a));s=s.replace(a,b)
+rep("a=ADMIN_HS.includes(h)}localStorage.setItem('patrika.admin',a?'1':'0')","a=ADMIN_HS.includes(h);localStorage.setItem('patrika.tod',a&&!TOD_NO.includes(h)?'1':'0')}localStorage.setItem('patrika.admin',a?'1':'0')")
+rep("const isAdmin=()=>localStorage.getItem('patrika.admin')==='1';","const isAdmin=()=>localStorage.getItem('patrika.admin')==='1';\nconst TOD_NO=['5a496c51b3cf0d0a9704dd832b6e013288e184abc199eefe3bfaff34d19d6e9e'];const isTodAdmin=()=>isAdmin()&&localStorage.getItem('patrika.tod')==='1';")
+rep("else if(v==='tod'){act='tod';main=mgTod()}","else if(v==='tod'&&isTodAdmin()){act='tod';main=mgTod()}")
+rep("else if(v==='tod')await tdInit();else if(!v){try{","else if(v==='tod'&&isTodAdmin())await tdInit();else if(!v&&isTodAdmin()){try{")
+rep("  if(!TDS.auto){TDS.auto=1;","  if(!TDS.auto&&isTodAdmin()){TDS.auto=1;")
+rep("`<h4>Home page</h4><a href=\"#manage/tod\"","(isTodAdmin()?`<h4>Home page</h4><a href=\"#manage/tod\"")
+open(p,'w').write(s)
+s=open(p).read()
+i=s.index("(isTodAdmin()?`<h4>Home page</h4>");j=s.index("Thought of the day</a>",i)+len("Thought of the day</a>")
+s=s[:j]+"`:'')+`"+s[j:]
+open(p,'w').write(s);print('r54 ok')
