@@ -290,10 +290,21 @@ const tdPick=(is,seed)=>{const C=[];(is.articles||[]).forEach(a=>(a.blocks||[]).
     if(/[‘’“”"']/.test(w))continue;
     const k=(w.match(TDKEY)||[]).length;if(!k)continue;if((w.match(/સ્વામી|ભાઈ|બેન|બહેન|દાસ\b/g)||[]).length>1||(w.match(/,/g)||[]).length>2)continue;let sc=Math.min(k,3)*2+(w.endsWith('!')?1:0)+(n>=9&&n<=18?2:0);if(/(જોઈએ|છે|રહેવું|કરવું|થવું|થાય|કરવાનું|રહેવાનું|જીવવાનું|નથી|શકાય|કહેવાય)[.!।]$/.test(w))sc+=3;if(/(હતા|હતી|હતો|હતું|ગયા|ગયો|ગઈ|આવ્યા|કહ્યું|બોલ્યા)\b|(હતા|હતી|હતો|હતું|ગયા|ગઈ)[.!।]$/.test(w))sc-=4;C.push({t:w,b:a.id+'-'+bi,s:sc})}}));
   if(!C.length)return null;const top=Math.max(...C.map(c=>c.s));const T=C.filter(c=>c.s>=top-1);return T[seed%T.length]};
+const tdAll=is=>{const C=[];(is.articles||[]).forEach(a=>(a.blocks||[]).forEach((b,bi)=>{if(b.k&&b.k!=='p')return;const x=plain(b.x);
+  for(const s0 of x.split(/(?<=[.!।])\s+/)){const w=s0.trim(),n=w.split(/\s+/).length;if(n<7||n>24||w.length>170)continue;
+    if(!/[.!।]$/.test(w)||/[?…:;]|\.\.|\(|\)/.test(w)||TDSTOP.test(w)||/[A-Za-z]{2}/.test(w)||/[0-9૦-૯]/.test(w))continue;
+    if(/[‘’“”"']/.test(w))continue;
+    const k=(w.match(TDKEY)||[]).length;if(!k)continue;if((w.match(/સ્વામી|ભાઈ|બેન|બહેન|દાસ\b/g)||[]).length>1||(w.match(/,/g)||[]).length>2)continue;let sc=Math.min(k,3)*2+(w.endsWith('!')?1:0)+(n>=9&&n<=18?2:0);if(/(જોઈએ|છે|રહેવું|કરવું|થવું|થાય|કરવાનું|રહેવાનું|જીવવાનું|નથી|શકાય|કહેવાય)[.!।]$/.test(w))sc+=3;if(/(હતા|હતી|હતો|હતું|ગયા|ગયો|ગઈ|આવ્યા|કહ્યું|બોલ્યા)\b|(હતા|હતી|હતો|હતું|ગયા|ગઈ)[.!।]$/.test(w))sc-=4;C.push({t:w,b:a.id+'-'+bi,s:sc})}}));
+  return C.sort((x,y)=>y.s-x.s)};
+
+const tdChosen=async(auto)=>{const d=new Date();const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const F=auto?['tod/auto.json','tod/auto-avm.json']:['tod/picks.json','tod/picks-avm.json'];
+  for(const f of GEN?[F[0]]:F){if(!CMETA[f]&&GATED)continue;try{const v=(JSON.parse(await cget(f)).days||{})[k];if(v&&!(GEN&&v.avm))return v}catch(e){}}return null};
 const tdKey=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
 const todHtml=T=>`<div class="tod"><small>Thought of the day</small><a href="#${esc(T.h)}" class="todq">${esc(T.t)}</a>
       <div class="todm"><span>${esc(T.by)}<br>${esc(T.line)}</span><button class="ib" data-tod="1" aria-label="Share as image">${I.share}<span>Share</span></button></div></div>`;
 const todDay=async()=>{const now=new Date(),M=now.getMonth()+1,D=now.getDate(),Y=now.getFullYear(),dk=tdKey(),g=GEN?1:0;
+  {const P=await tdChosen().catch(()=>null);if(P){store.set('pv.tod2',{d:dk,g,...P,pk:1});todNow=P.share;const el=document.querySelector('.tod');if(el)el.outerHTML=todHtml(P);return}}
   const t1=[],t2=[],t3=[];
   try{const pv=await loadPV();for(const s of pv.sections||[])for(const u of s.subs||[]){if(GEN&&(s.id==='gosthi'||u.avm))continue;for(const it of u.items||[]){const dt=tdDate((it.sub||'')+' '+(it.title||''));if(!dt||dt[0]!==M||dt[1]!==D)continue;
     (s.id==='gosthi'?t1:t3).push({id:it.id,y:dt[2],col:s.id==='gosthi'?'Gosthi to AVM Team':u.name,title:it.title,by:u.id==='guruhari'||s.id==='akshar'?'પ. પૂ. પ્રબોધ સ્વામી મહારાજ':'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ'})}}}catch(e){}
@@ -304,6 +315,7 @@ const todDay=async()=>{const now=new Date(),M=now.getMonth()+1,D=now.getDate(),Y
   for(const L of [t1,t2,t3]){if(T)break;const o=L.map((x,i)=>L[(i+Y)%L.length]);
     for(const c of o){if(c.pat){T=c;break}try{const is=await loadIssue(c.id);const k=tdPick(is,Y+D);if(!k)continue;const by=is.by||BKBY[c.id]||c.by;const line=D+' '+TDM[M]+' '+c.y+' · '+c.col;
       T={t:k.t,h:'issue-'+c.id+'--'+k.b,by,line,share:{t:k.t,title:c.title||c.col,name:line,by}};break}catch(e){}}}
+  if(!T){const A=await tdChosen(1).catch(()=>null);if(A)T=A}
   const R={d:dk,g,...(T||{t:null})};store.set('pv.tod2',R);
   if(T){todNow=T.share;const el=document.querySelector('.tod');if(el)el.outerHTML=todHtml(T)}};
 const libraryView=async(mode)=>{
@@ -318,7 +330,7 @@ const libraryView=async(mode)=>{
     tod=`<div class="tod"><small>Thought of the day</small><a href="#issue-${esc(t.issue)}--${esc(t.b)}" class="todq">${esc(t.t)}</a>
       <div class="todm"><span>${esc(guBy(a)||shortSwami(a))}<br>${esc(shortDate(a,is))}</span><button class="ib" data-tod="1" aria-label="Share as image">${I.share}<span>Share</span></button></div></div>`;
     todNow={t:t.t,title:a.title,name:spokenOf(a,is),by:guBy(a)}}catch(e){}}
-  {const TD=store.get('pv.tod2',null);if(TD&&TD.d===tdKey()&&TD.g===(GEN?1:0)){if(TD.t){tod=todHtml(TD);todNow=TD.share}}else if(!mode)setTimeout(()=>todDay().catch(()=>{}),80)}
+  {const TD=store.get('pv.tod2',null);if(TD&&TD.d===tdKey()&&TD.g===(GEN?1:0)){if(TD.t){tod=todHtml(TD);todNow=TD.share}if(!mode&&!TD.pk)setTimeout(()=>tdChosen().then(P=>{if(P)todDay()}).catch(()=>{}),150)}else if(!mode)setTimeout(()=>todDay().catch(()=>{}),80)}
   let main='';
   if(fresh.length){const f=fresh[0];const other=lastIssue&&lastIssue.id!==f.id&&pct(lastIssue.id)?lastIssue:null;
     main=`<div class="resume newbar"><a href="#issue-${esc(f.id)}" class="rmain"><span style="flex:1"><small>New issue is here</small><b>${esc(issueName(f))}</b></span><span aria-hidden="true">→</span></a>${other&&!store.get('pv.lastany',null)?`<a class="rsub" href="#issue-${esc(other.id)}">Or continue ${esc(issueName(other))} · ${pct(other.id)}% read →</a>`:''}</div>`}
@@ -620,7 +632,7 @@ const mgAcl=async(files=[])=>{const pick=(p,d)=>{const f=files.find(x=>x[0]===p)
   const pv=pick('paravani/index.json',MG.pv)||{sections:[]},fx=pick('faxes/index.json',MG.fx)||{cats:[],faxes:[]};const m={};const id=p=>p.replace(/\//g,'|');
   for(const s of pv.sections||[])for(const u of s.subs||[])if(u.avm){for(const it of u.items||[]){const pk=packOf(it.id);m[id('books/'+(pk||it.id)+'.json')]=true}if(u.book)m[id('books/'+u.book+'.json')]=true}
   const hid=new Set((fx.cats||[]).filter(c=>c.avm).map(c=>c.id));for(const f of fx.faxes||[])if(hid.has(f.cat))for(const p of f.imgs||[])m[id('faxes/'+p)]=true;
-  await PSync.setAcl(m);return Object.keys(m).length};
+  m[id('tod/picks-avm.json')]=true;m[id('tod/auto-avm.json')]=true;await PSync.setAcl(m);return Object.keys(m).length};
 const MGERR=x=>(x&&(x.code||x.message))||String(x);
 /* --- Gemini --- */
 const GK='hpa.gkey',GMD='hpa.gmodel',GAPI='https://generativelanguage.googleapis.com/v1beta/';
@@ -717,7 +729,7 @@ const mgCount=c=>{const n=a=>a.reduce((t,u)=>t+(u.items||[]).length,0);
   if(c==='faxes')return [MG.fx.faxes.length,MG.fx.cats.length+' categories · '+MG.fx.faxes.length+' faxes'];return [0,'']};
 const mgShell=(act,main)=>{const nav=[['Overview','manage','']];
   const L=`<a href="#manage"${act==='overview'?' class="on" aria-current="page"':''}>Overview</a><h4>Content</h4>`+MGSEC.map(([c,n])=>`<a href="#${c==='patrika'?'manage/patrika':c==='faxes'?'manage/faxes':'manage/sec/'+c}"${act===c?' class="on" aria-current="page"':''}>${n}<span>${mgCount(c)[0]}</span></a>`).join('')+
-    `<h4>People</h4><a href="#manage/readers"${act==='readers'?' class="on" aria-current="page"':''}>Readers<span id="mgnr"></span></a><a href="#stats">Stats</a>`;
+    `<h4>Home page</h4><a href="#manage/tod"${act==='tod'?' class="on" aria-current="page"':''}>Thought of the day</a><h4>People</h4><a href="#manage/readers"${act==='readers'?' class="on" aria-current="page"':''}>Readers<span id="mgnr"></span></a><a href="#stats">Stats</a>`;
   return `<div class="mg2"><header class="mgtop"><div class="mgbrand"><b>HP Aachaman</b><span>Manage</span></div><a href="#library">Open the app</a><span class="mgwho" id="mgwho"></span></header>
   <div class="mgbody"><nav class="mgnav" aria-label="Manage menu">${L}</nav><main class="mgmain">${main}</main></div></div><dialog id="mgdlg" class="mgdlg"></dialog>`};
 const mgCrumb=a=>`<div class="mgcrumb">${a.map(([t,h],i)=>h&&i<a.length-1?`<a href="#${h}">${esc(t)}</a>`:esc(t)).join(' › ')}</div>`;
@@ -739,7 +751,7 @@ const mgTwice=(b,t='Press again to remove')=>{if(b.dataset.sure==='1')return tru
 const mgOverview=()=>{const cards=[['patrika','Add issue','manage/patrika'],['sv','',''],['nd','Add vat','manage/sec/nd'],['paravani','Add pravachans','manage/add/paravani'],['pardarshi','Add pravachans','manage/add/pardarshi'],['akshar','Add pravachans','manage/add/akshar'],['granths','Add book','manage/sec/granths'],['faxes','Add faxes','manage/faxes']];
   const open=c=>c==='patrika'?'manage/patrika':c==='faxes'?'manage/faxes':'manage/sec/'+c;
   return mgHead('Manage the app','Add, check and remove what readers see. A change shows in the app the next time a reader opens it.')+
-  `<section aria-label="Quick actions" class="mgquick"><a class="mgbtn p" href="#manage/patrika">${MGI.plus} Patrika issue</a><a class="mgbtn p" href="#manage/add/akshar">${MGI.plus} Pravachans</a><a class="mgbtn p" href="#manage/faxes">${MGI.plus} Faxes</a><a class="mgbtn p" href="#manage/readers">${MGI.plus} Reader</a></section>
+  `<a class="mgnudge" id="mgnudge" href="#manage/tod" hidden></a><section aria-label="Quick actions" class="mgquick"><a class="mgbtn p" href="#manage/patrika">${MGI.plus} Patrika issue</a><a class="mgbtn p" href="#manage/add/akshar">${MGI.plus} Pravachans</a><a class="mgbtn p" href="#manage/faxes">${MGI.plus} Faxes</a><a class="mgbtn p" href="#manage/readers">${MGI.plus} Reader</a></section>
   <section class="mgstack"><h2>Sections</h2><div class="mggrid4">${cards.map(([c,a,h])=>`<div class="mgcard mgpad mgsc"><div><h3>${esc(MGSEC.find(x=>x[0]===c)[1])}</h3><div class="mgmute">${esc(mgCount(c)[1])}</div></div><div class="mgbtns"><a class="mgbtn s" href="#${open(c)}">Open</a>${a?`<a class="mgbtn s" href="#${h}">${MGI.plus} ${a}</a>`:''}</div></div>`).join('')}</div></section>
   <div class="mggrid3"><section class="mgcard mgpad mgstack mgspan2"><h2>Recent changes</h2><div class="mglog">${MG.ch.length?MG.ch.slice(0,8).map(x=>`<div><span>${esc(x.m)}</span><span class="mgmute">${mgWhen(x.t)}</span></div>`).join(''):'<p class="mgmute">Changes you make here will be listed.</p>'}</div></section>
   <div class="mgstack"><section class="mgcard mgpad mgstack"><h2>Readers</h2><div><b class="mgbig" id="mgrc">…</b> <span class="mgmute">invited readers</span></div><a class="mgbtn s" href="#manage/readers">Manage readers</a></section>
@@ -997,6 +1009,85 @@ const mgRAct=async(a,b)=>{if(a==='rchk'){const P=mgRParse($('mgrp').value);const
   if(a==='rgnew'){MGR.g=b.dataset.g;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(MGR.P&&$('mgrchk').innerHTML)mgRAct('rchk');return}
   if(a==='rgrp'){const g=b.dataset.g,em=b.dataset.email;const r=(MGR.L||[]).find(x=>x.email===em);if(!r||(r.g==='general'?'general':'full')===g)return;mgBusy(b,1,'…');try{await PSync.setReaderGroup(em,g);r.g=g;await mgPut([],'Set '+em.split('@')[0]+' to '+(g==='general'?'General':'Full'));say(g==='general'?'Now a General reader':'Now a Full reader');mgRDraw($('mgrq')?$('mgrq').value:'')}catch(e){say('Could not change: '+MGERR(e));mgBusy(b,0)}return}
   if(a==='rrm'){if(!mgTwice(b))return;mgBusy(b,1,'Removing…');try{await PSync.removeReader(b.dataset.email);await mgPut([],'Removed a reader');MGR.L=null;say('Removed');mgRDraw($('mgrq')?$('mgrq').value:'');mgNavCounts()}catch(e){say('Could not remove: '+MGERR(e));mgBusy(b,0)}}};
+/* ---------- Thought of the day: weekly picker ---------- */
+const TODF='tod/picks.json',TODA='tod/picks-avm.json';
+const tdISO=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const TDW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const TDS={ab:0,P:null,A:null,st:{},ed:{}};
+const tdLoadP=async()=>{const g=async p=>{try{return JSON.parse(await PSync.content(p)).days||{}}catch(e){return {}}};[TDS.P,TDS.A,TDS.U,TDS.UA]=await Promise.all([g(TODF),g(TODA),g('tod/auto.json'),g('tod/auto-avm.json')])};
+const tdGet=k=>(TDS.P&&TDS.P[k])||(TDS.A&&TDS.A[k])||null;
+const tdUsed=()=>new Set([...Object.values(TDS.P||{}),...Object.values(TDS.A||{})].map(x=>x.t));
+const tdSrcs=async d=>{const M=d.getMonth()+1,D=d.getDate(),Y=d.getFullYear();const t1=[],t2=[],t3=[],any=[];
+  const by0=(s,u)=>u.id==='guruhari'||s.id==='akshar'?'પ. પૂ. પ્રબોધ સ્વામી મહારાજ':'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ';
+  try{const pv=await loadPV();for(const s of pv.sections||[])for(const u of s.subs||[])for(const it of u.items||[]){const dt=tdDate((it.sub||'')+' '+(it.title||''));
+    const c={id:it.id,y:dt?dt[2]:0,m:dt?dt[0]:0,dd:dt?dt[1]:0,col:s.id==='gosthi'?'Gosthi to AVM Team':u.name,title:it.title,by:by0(s,u),avm:s.id==='gosthi'||!!u.avm};
+    if(dt&&dt[0]===M&&dt[1]===D)(s.id==='gosthi'?t1:t3).push({...c,k:s.id==='gosthi'?'avm':'date'});else any.push({...c,k:'any'})}}catch(e){}
+  try{const pp=await loadPP();for(const f of pp.folders||[])for(const it of f.items||[]){const dt=tdDate(it.sub);const c={id:it.id,y:dt?dt[2]:0,m:dt?dt[0]:0,dd:dt?dt[1]:0,col:'Pardarshi Paravani',title:it.title,by:'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ'};
+    if(dt&&dt[0]===M&&dt[1]===D)t3.push({...c,k:'date'});else any.push({...c,k:'any'})}}catch(e){}
+  try{const l=await loadLib(true),ex=await loadExtras();for(const t of ex.thoughts||[]){if(!l.some(x=>x.id===t.issue))continue;const is=await loadIssue(t.issue);const a=articleOf(is,t.b);const dt=tdDate((a.subs||[]).join(' '));
+    const th={k:dt&&dt[0]===M&&dt[1]===D?'pat':'any',ready:{t:t.t,h:'issue-'+t.issue+'--'+t.b,by:guBy(a)||shortSwami(a),line:shortDate(a,is),share:{t:t.t,title:a.title,name:spokenOf(a,is),by:guBy(a)}}};(th.k==='pat'?t2:any).push(th)}}catch(e){}
+  let sd=Y*400+M*31+D;const rnd=()=>(sd=(sd*1103515245+12345)%2147483648)/2147483648;for(let i=any.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[any[i],any[j]]=[any[j],any[i]]}
+  const rot=L=>L.map((x,i)=>L[(i+Y)%L.length]);return [...rot(t1),...t2,...rot(t3),...any]};
+const tdNext=async k=>{const S=TDS.st[k]||(TDS.st[k]={srcs:null,si:0,buf:[],n:0,cur:null});if(!S.srcs){const [y,m,d]=k.split('-').map(Number);S.srcs=await tdSrcs(new Date(y,m-1,d));const au=(TDS.U||{})[k]||(TDS.UA||{})[k];if(au)S.srcs.unshift({ready:au,k:'hl'})}
+  const used=tdUsed();
+  for(let guard=0;guard<80;guard++){while(S.buf.length){const x=S.buf.shift();if(!used.has(x.t)){S.n++;S.cur=x;return x}}
+    if(S.si>=S.srcs.length){S.si=0;if(!S.srcs.length)return null}
+    const c=S.srcs[S.si++];if(c.ready){S.buf.push({...c.ready,k:c.k});continue}
+    try{const is=await loadIssue(c.id);const C=tdAll(is);if(!C.length)continue;const top=C[0].s;const by=is.by||BKBY[c.id]||c.by;const line=(c.y?c.dd+' '+TDM[c.m]+' '+c.y+' · ':'')+c.col;
+      for(const x of C.filter(z=>z.s>=top-3).slice(0,6))S.buf.push({t:x.t,h:'issue-'+c.id+'--'+x.b,by,line,share:{t:x.t,title:c.title||c.col,name:line,by},k:c.k,avm:!!c.avm})}catch(e){}}
+  return null};
+const TDL={hl:['From your highlights','avm'],avm:['AVM gosthi on this date','avm'],pat:['Patrika on this date',''],date:['Pravachan on this date',''],any:['Nothing dated · any day','rnd']};
+const tdCard=k=>{const [y,m,d]=k.split('-').map(Number);const dt=new Date(y,m-1,d);const head=TDW[dt.getDay()]+' '+d+' '+MON3[m];const P=tdGet(k);const S=TDS.st[k];const E=TDS.ed[k];
+  const from=x=>`<div class="tdfrom">${esc(x.by)} · ${esc(x.line)}${x.avm?' <span class="tdsrc avm">AVM</span>':''}</div>`;
+  if(E!=null){const x=E.x;return `<div class="tdh"><span>${head}</span></div><textarea class="tdta gu" id="tdta-${k}">${esc(x.t)}</textarea><div class="mgmute mgsmall">Editing · the pravachan text itself is not changed</div>${from(x)}<div class="mgbtns"><button class="mgbtn p" data-mg="td" data-td="save" data-k="${k}">✓ Save and use</button><button class="mgbtn" data-mg="td" data-td="cancel" data-k="${k}">Cancel</button></div>`}
+  if(P&&!(S&&S.chg))return `<div class="tdh"><span>${head}</span><span class="tdck">✓ Chosen</span></div><a class="tdq gu" href="#${esc(P.h)}" target="_blank">${esc(P.t)}</a>${from(P)}<div class="mgbtns"><button class="mgbtn s" data-mg="td" data-td="chg" data-k="${k}">Change</button><button class="mgbtn s" data-mg="td" data-td="auto" data-k="${k}">Use automatic pick</button></div>`;
+  if(!S||!S.cur)return `<div class="tdh"><span>${head}</span></div><p class="mgmute">${S&&S.none?'No more suggestions.':'Finding a thought…'}</p>`;
+  const x=S.cur,L=TDL[x.k]||TDL.any;
+  return `<div class="tdh"><span>${head}</span><span class="tdsrc ${L[1]}">${L[0]}</span></div><div class="tdq gu">${esc(x.t)}</div>${from(x)}<div class="mgmute mgsmall">Suggestion ${S.n} · <a href="#${esc(x.h)}" target="_blank">Open the pravachan</a></div>
+  <div class="mgbtns tdbt"><button class="mgbtn tdyes" data-mg="td" data-td="yes" data-k="${k}">✓ Use this</button><button class="mgbtn tdno" data-mg="td" data-td="no" data-k="${k}">✗ Another</button><button class="mgbtn" data-mg="td" data-td="edit" data-k="${k}">Edit</button>${P?`<button class="mgbtn" data-mg="td" data-td="keep" data-k="${k}">Keep chosen</button>`:''}</div>`};
+const tdDraw1=k=>{const e=$('tdc-'+k);if(!e)return;e.className='mgcard mgpad mgstack tdc'+(tdGet(k)&&!(TDS.st[k]&&TDS.st[k].chg)&&TDS.ed[k]==null?' ok':'');e.innerHTML=tdCard(k)};
+const tdDays=()=>{const t=new Date();t.setHours(12,0,0,0);t.setDate(t.getDate()+TDS.ab*7);return [...Array(7)].map((_,i)=>{const d=new Date(t);d.setDate(t.getDate()+i);return tdISO(d)})};
+const tdOpen=()=>{const t=new Date();const L=[...Array(7)].map((_,i)=>{const d=new Date(t);d.setDate(t.getDate()+1+i);return tdISO(d)});return L.filter(k=>!tdGet(k)).length};
+const mgTod=()=>mgHead('Thought of the day','Pick one thought for each day. Days you skip get the automatic pick, as before.')+
+  `<div class="tdwk"><button class="mgbtn" data-mg="td" data-td="prev" aria-label="Earlier week">‹</button><b id="tdwk"></b><button class="mgbtn" data-mg="td" data-td="nextw" aria-label="Later week">›</button></div><p class="mgmute tdprog" id="tdprog"></p><div class="mgstack" id="tdlist"></div>`;
+const tdInit=async()=>{await tdLoadP();await tdWeek()};
+const tdWeek=async()=>{const D=tdDays();const f=k=>{const [y,m,d]=k.split('-').map(Number);return TDW[new Date(y,m-1,d).getDay()]+' '+d+' '+MON3[m]};
+  $('tdwk').textContent=f(D[0])+' – '+f(D[6]);$('tdlist').innerHTML=D.map(k=>`<div id="tdc-${k}" class="mgcard mgpad mgstack tdc"></div>`).join('');tdProg();
+  for(const k of D){tdDraw1(k);if(!tdGet(k)&&!(TDS.st[k]&&TDS.st[k].cur)){await tdNext(k).then(x=>{if(!x)TDS.st[k].none=1});tdDraw1(k)}}};
+const tdProg=()=>{const D=tdDays();const e=$('tdprog');if(e)e.textContent=D.filter(tdGet).length+' of 7 days chosen'};
+const tdSave=async(k,x)=>{const P=TDS.P,A=TDS.A;const was=!!A[k];delete P[k];delete A[k];if(x){const v={t:x.t,h:x.h,by:x.by,line:x.line,share:{...x.share,t:x.t},avm:!!x.avm};(x.avm?A:P)[k]=v}
+  const fl=[[TODF,{days:P}]];if(x&&x.avm||was)fl.push([TODA,{days:A}]);const [y,m,d]=k.split('-').map(Number);
+  await mgPut(fl,(x?'Thought of the day chosen for ':'Thought of the day set back to automatic for ')+d+' '+MON3[m]);if(x&&x.avm)await mgAcl()};
+const mgTodAct=async(a,b)=>{const k=b.dataset.k;
+  if(a==='prev'||a==='nextw'){TDS.ab+=a==='prev'?-1:1;await tdWeek();return}
+  const S=TDS.st[k]||(TDS.st[k]={srcs:null,si:0,buf:[],n:0,cur:null});
+  if(a==='no'){mgBusy(b,1,'Finding…');const x=await tdNext(k);if(!x)S.none=1;tdDraw1(k);return}
+  if(a==='chg'){S.chg=1;if(!S.cur){tdDraw1(k);await tdNext(k)}tdDraw1(k);return}
+  if(a==='keep'){S.chg=0;tdDraw1(k);return}
+  if(a==='edit'){TDS.ed[k]={x:{...S.cur}};tdDraw1(k);$('tdta-'+k).focus();return}
+  if(a==='cancel'){delete TDS.ed[k];tdDraw1(k);return}
+  if(a==='yes'||a==='save'){const x=a==='save'?{...TDS.ed[k].x,t:$('tdta-'+k).value.replace(/\s+/g,' ').trim()}:S.cur;if(!x||!x.t)return;mgBusy(b,1,'Saving…');
+    try{await tdSave(k,x);delete TDS.ed[k];S.chg=0;S.cur=null;say('Chosen for '+k.slice(8).replace(/^0/,'')+' '+MON3[+k.slice(5,7)])}catch(e){mgBusy(b,0);say('Could not save: '+MGERR(e));return}tdDraw1(k);tdProg();return}
+  if(a==='auto'){mgBusy(b,1,'Saving…');try{await tdSave(k,null);say('This day goes back to the automatic pick')}catch(e){say('Could not save: '+MGERR(e))}S.chg=0;if(!S.cur)await tdNext(k);tdDraw1(k);tdProg()}};
+/* highlights -> auto schedule for days with nothing dated (each highlight at most once a year) */
+const TODU='tod/auto.json',TODUA='tod/auto-avm.json';
+const tdAutoBuild=async()=>{if(!HL||!HL.length)return 0;const g=async p=>{try{return JSON.parse(await PSync.content(p)).days||{}}catch(e){return {}}};
+  const [U,UA]=await Promise.all([g(TODU),g(TODUA)]);if(!TDS.P)await tdLoadP();
+  const now=new Date();now.setHours(12,0,0,0);const today=tdISO(now);const old=new Date(now);old.setDate(old.getDate()-365);const oldK=tdISO(old);
+  const keep={},keepA={};for(const[k,v]of Object.entries(U))if(k<today&&k>=oldK)keep[k]=v;for(const[k,v]of Object.entries(UA))if(k<today&&k>=oldK)keepA[k]=v;
+  const used=new Set([...Object.values(keep),...Object.values(keepA),...Object.entries({...TDS.P,...TDS.A}).filter(([k])=>k>=oldK).map(([,v])=>v)].map(x=>x.t));
+  const dated=new Set();const md=dt=>dt[0]+'-'+dt[1];
+  const avmIds=new Set();try{const pv=await loadPV();for(const s of pv.sections||[])for(const u of s.subs||[])for(const it of u.items||[]){if(s.id==='gosthi'||u.avm)avmIds.add(it.id);const dt=tdDate((it.sub||'')+' '+(it.title||''));if(dt)dated.add(md(dt))}}catch(e){}
+  try{const pp=await loadPP();for(const f of pp.folders||[])for(const it of f.items||[]){const dt=tdDate(it.sub);if(dt)dated.add(md(dt))}}catch(e){}
+  try{const l=await loadLib(true),ex=await loadExtras();for(const t of ex.thoughts||[]){if(!l.some(x=>x.id===t.issue))continue;const is=await loadIssue(t.issue);const a=articleOf(is,t.b);const dt=tdDate((a.subs||[]).join(' '));if(dt)dated.add(md(dt))}}catch(e){}
+  const pool=[];const G=hlGroups().filter(x=>{const n=x.t.trim().split(/\s+/).length;return n>=5&&n<=70}).sort((a,b)=>(a.ts||0)-(b.ts||0));
+  const c0=cur;try{for(const x of G){const t=x.t.replace(/\s*\n\s*/g,' ').trim();if(used.has(t))continue;try{const is=await loadIssue(x.issue);const a=articleOf(is,x.b)||is.articles[0];cur=is;
+      const by=guBy(a,x.b)||(!isBK(is)?shortSwami(a):'')||is.by||BKBY[x.issue]||'';const name=spokenOf(a,is,x.b)||issueName(is);
+      pool.push({t,h:'issue-'+x.issue+'--'+x.b,by,line:name,share:{t,title:isSV(is)?'':a.title,name,by},avm:avmIds.has(x.issue),hl:1})}catch(e){}}}finally{cur=c0}
+  const N={...keep},NA={...keepA};let i=0;const d=new Date(now);
+  for(let n=0;n<365&&i<pool.length;n++,d.setDate(d.getDate()+1)){if(dated.has((d.getMonth()+1)+'-'+d.getDate()))continue;const k=tdISO(d);const x=pool[i++];(x.avm?NA:N)[k]=x}
+  const fl=[];if(JSON.stringify(N)!==JSON.stringify(U))fl.push([TODU,{days:N}]);if(JSON.stringify(NA)!==JSON.stringify(UA))fl.push([TODUA,{days:NA}]);
+  if(fl.length){await mgPut(fl,'');if(fl.some(f=>f[0]===TODUA))await mgAcl()}return pool.length};
 const mgNavCounts=async()=>{try{const L=MGR.L||(MGR.L=await PSync.readers());const n=L.length;if($('mgnr'))$('mgnr').textContent=n;if($('mgrc'))$('mgrc').textContent=n}catch(e){}};
 let mgH='';
 const mgRoute=async()=>{const h=mgH;const p=h.split('/').map(decodeURIComponent);await mgLoad();const v=p[1]||'';let act='overview',main;
@@ -1005,10 +1096,12 @@ const mgRoute=async()=>{const h=mgH;const p=h.split('/').map(decodeURIComponent)
   else if(v==='patrika'){act='patrika';main=mgPatrika(p[2])}
   else if(v==='faxes'){act='faxes';main=mgFaxes(p[2])}
   else if(v==='readers'){act='readers';main=mgReaders()}
+  else if(v==='tod'){act='tod';main=mgTod()}
   else main=mgOverview();
   app.innerHTML=mgShell(act,main);
   try{const w=await PSync.who();if(w&&$('mgwho'))$('mgwho').textContent='Signed in'}catch(e){}
-  if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();
+  if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();else if(v==='tod')await tdInit();else if(!v){try{await tdLoadP();const n=tdOpen();const e=$('mgnudge');if(e&&n){e.hidden=false;e.textContent='💭 '+n+' day'+(n>1?'s':'')+' in the next week '+(n>1?'have':'has')+' no thought chosen yet. Choose now →'}}catch(e){}}
+  if(!TDS.auto){TDS.auto=1;setTimeout(()=>tdAutoBuild().catch(e=>console.warn('tod auto',e)),1500)}
   mgNavCounts()};
 const mgAvm=async b=>{const on=b.checked;const fax=b.dataset.k==='fax';const o=fax?MGF.c:MGS.f&&MGS.f.obj;if(!o)return;b.disabled=true;
   try{if(on)o.avm=true;else delete o.avm;const n0=o.name;await mgPut([[fax?'faxes/index.json':'paravani/index.json',fax?MG.fx:MG.pv]],(on?'Marked ':'Unmarked ')+n0+(on?' AVM only':' (open to all)'));say(on?n0+' is now AVM only':n0+' is open to all readers')}catch(e){b.checked=!on;say('Could not save: '+MGERR(e))}b.disabled=false};
@@ -1023,6 +1116,7 @@ const manageView=async h=>{cur=null;if(!GATED||!isAdmin()){location.hash='librar
       if(a.startsWith('fax')||a==='newcat'){await mgFaxAct(a,b);return}
       if(['rchk','radd','rrm','rgnew','rgrp'].includes(a)){await mgRAct(a,b);return}
       if(a==='avm'){await mgAvm(b);return}
+      if(b.dataset.td){await mgTodAct(b.dataset.td,b);return}
       await mgSecAct(a,b)}catch(x){say('Something went wrong: '+MGERR(x))}};
   window.addEventListener('hashchange',()=>{app.onclick=null;if(!location.hash.startsWith('#manage')){document.body.classList.remove('mgmode');tabbar.hidden=false}},{once:true})};
 
