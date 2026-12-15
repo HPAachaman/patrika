@@ -22,8 +22,8 @@ const tdNext=async k=>{const S=TDS.st[k]||(TDS.st[k]={srcs:null,si:0,buf:[],n:0,
   for(let guard=0;guard<80;guard++){while(S.buf.length){const x=S.buf.shift();if(!used.has(x.t)){S.n++;S.cur=x;return x}}
     if(S.si>=S.srcs.length){S.si=0;if(!S.srcs.length)return null}
     const c=S.srcs[S.si++];if(c.ready){S.buf.push({...c.ready,k:c.k});continue}
-    try{const is=await loadIssue(c.id);const C=tdAll(is);if(!C.length)continue;const top=C[0].s;const by=is.by||BKBY[c.id]||c.by;const line=(c.y?c.dd+' '+TDM[c.m]+' '+c.y+' · ':'')+c.col;
-      for(const x of C.filter(z=>z.s>=top-3).slice(0,6))S.buf.push({t:x.t,h:'issue-'+c.id+'--'+x.b,by,line,share:{t:x.t,title:c.title||c.col,name:line,by},k:c.k,avm:!!c.avm})}catch(e){}}
+    try{const is=await loadIssue(c.id);const dated=c.k==='avm'||c.k==='date';let C=tdAll(is);if(dated){const seen=new Set(C.map(z=>z.t));(is.articles||[]).forEach(ar=>(ar.blocks||[]).forEach((bl,bi)=>{if(bl.k&&bl.k!=='p')return;for(const s0 of plain(bl.x).split(/(?<=[.!।?])\s+/)){const w=s0.trim(),n=w.split(/\s+/).length;if(n>=6&&n<=32&&!seen.has(w)&&!/[A-Za-z]{3}/.test(w)){seen.add(w);C.push({t:w,b:ar.id+'-'+bi,s:-9})}}}))}if(!C.length)continue;const top=C[0].s;const by=is.by||BKBY[c.id]||c.by;const line=(c.y?c.dd+' '+TDM[c.m]+' '+c.y+' · ':'')+c.col;
+      for(const x of (dated?C:C.filter(z=>z.s>=top-3).slice(0,6)))S.buf.push({t:x.t,h:'issue-'+c.id+'--'+x.b,by,line,share:{t:x.t,title:c.title||c.col,name:line,by},k:c.k,avm:!!c.avm})}catch(e){}}
   return null};
 const TDL={hl:['From your highlights','avm'],avm:['AVM gosthi on this date','avm'],pat:['Patrika on this date',''],date:['Pravachan on this date',''],any:['Nothing dated · any day','rnd']};
 const tdCard=k=>{const [y,m,d]=k.split('-').map(Number);const dt=new Date(y,m-1,d);const head=TDW[dt.getDay()]+' '+d+' '+MON3[m];const P=tdGet(k);const S=TDS.st[k];const E=TDS.ed[k];
