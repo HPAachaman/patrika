@@ -5,7 +5,14 @@ const mgPut=async(files,msg)=>{const meta=await PSync.meta();let log=[],ch=[];tr
     let err=null;for(let t=0;t<3;t++){try{await PSync.putContent(path,str,h);err=null;break}catch(e){err=e;try{await PSync.refresh()}catch(x){}await new Promise(r=>setTimeout(r,2000*(t+1)))}}if(err)throw err;
     meta[path]=h;if(!log.includes(path))log.push(path)}
   await PSync.putContent(MGLOG,JSON.stringify(log),'');if(msg){ch.unshift({t:Date.now(),m:msg});await PSync.putContent(MGCH,JSON.stringify(ch.slice(0,40)),'')}
-  await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);mgReset()};
+  await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);
+  if(files.some(([p])=>p==='paravani/index.json'||p==='faxes/index.json'))await mgAcl(files);mgReset()};
+/* AVM-only: content/_acl lists every file General readers may not open (Firestore rules check it) */
+const mgAcl=async(files=[])=>{const pick=(p,d)=>{const f=files.find(x=>x[0]===p);const v=f?f[1]:d;return typeof v==='string'?JSON.parse(v):v};
+  const pv=pick('paravani/index.json',MG.pv)||{sections:[]},fx=pick('faxes/index.json',MG.fx)||{cats:[],faxes:[]};const m={};const id=p=>p.replace(/\//g,'|');
+  for(const s of pv.sections||[])for(const u of s.subs||[])if(u.avm){for(const it of u.items||[]){const pk=packOf(it.id);m[id('books/'+(pk||it.id)+'.json')]=true}if(u.book)m[id('books/'+u.book+'.json')]=true}
+  const hid=new Set((fx.cats||[]).filter(c=>c.avm).map(c=>c.id));for(const f of fx.faxes||[])if(hid.has(f.cat))for(const p of f.imgs||[])m[id('faxes/'+p)]=true;
+  m[id('tod/picks-avm.json')]=true;m[id('tod/auto-avm.json')]=true;await PSync.setAcl(m);return Object.keys(m).length};
 const MGERR=x=>(x&&(x.code||x.message))||String(x);
 /* --- Gemini --- */
 const GK='hpa.gkey',GMD='hpa.gmodel',GAPI='https://generativelanguage.googleapis.com/v1beta/';

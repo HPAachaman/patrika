@@ -6,11 +6,15 @@ const mgRoute=async()=>{const h=mgH;const p=h.split('/').map(decodeURIComponent)
   else if(v==='patrika'){act='patrika';main=mgPatrika(p[2])}
   else if(v==='faxes'){act='faxes';main=mgFaxes(p[2])}
   else if(v==='readers'){act='readers';main=mgReaders()}
+  else if(v==='tod'){act='tod';main=mgTod()}
   else main=mgOverview();
   app.innerHTML=mgShell(act,main);
   try{const w=await PSync.who();if(w&&$('mgwho'))$('mgwho').textContent='Signed in'}catch(e){}
-  if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();
+  if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();else if(v==='tod')await tdInit();else if(!v){try{await tdLoadP();const n=tdOpen();const e=$('mgnudge');if(e&&n){e.hidden=false;e.textContent='💭 '+n+' day'+(n>1?'s':'')+' in the next week '+(n>1?'have':'has')+' no thought chosen yet. Choose now →'}}catch(e){}}
+  if(!TDS.auto){TDS.auto=1;setTimeout(()=>tdAutoBuild().catch(e=>console.warn('tod auto',e)),1500)}
   mgNavCounts()};
+const mgAvm=async b=>{const on=b.checked;const fax=b.dataset.k==='fax';const o=fax?MGF.c:MGS.f&&MGS.f.obj;if(!o)return;b.disabled=true;
+  try{if(on)o.avm=true;else delete o.avm;const n0=o.name;await mgPut([[fax?'faxes/index.json':'paravani/index.json',fax?MG.fx:MG.pv]],(on?'Marked ':'Unmarked ')+n0+(on?' AVM only':' (open to all)'));say(on?n0+' is now AVM only':n0+' is open to all readers')}catch(e){b.checked=!on;say('Could not save: '+MGERR(e))}b.disabled=false};
 const manageView=async h=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';return}mgH=h;document.body.classList.add('mgmode');tabbar.hidden=true;document.title='Manage · HP Aachaman';MGR.L=null;
   app.innerHTML='<div class="mg2"><p class="mgmute" style="padding:40px">Loading…</p></div>';
   await mgRoute();
@@ -20,6 +24,8 @@ const manageView=async h=>{cur=null;if(!GATED||!isAdmin()){location.hash='librar
       if(a==='apub'){await mgAddPub(b);return}
       if(['pread','pthrm','pedit','rmissue','ppub'].includes(a)){await mgPatAct(a,b);return}
       if(a.startsWith('fax')||a==='newcat'){await mgFaxAct(a,b);return}
-      if(['rchk','radd','rrm'].includes(a)){await mgRAct(a,b);return}
+      if(['rchk','radd','rrm','rgnew','rgrp'].includes(a)){await mgRAct(a,b);return}
+      if(a==='avm'){await mgAvm(b);return}
+      if(b.dataset.td){await mgTodAct(b.dataset.td,b);return}
       await mgSecAct(a,b)}catch(x){say('Something went wrong: '+MGERR(x))}};
   window.addEventListener('hashchange',()=>{app.onclick=null;if(!location.hash.startsWith('#manage')){document.body.classList.remove('mgmode');tabbar.hidden=false}},{once:true})};

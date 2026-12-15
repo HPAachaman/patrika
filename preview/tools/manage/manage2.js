@@ -65,7 +65,14 @@ const mgPut=async(files,msg)=>{const meta=await PSync.meta();let log=[],ch=[];tr
     let err=null;for(let t=0;t<3;t++){try{await PSync.putContent(path,str,h);err=null;break}catch(e){err=e;try{await PSync.refresh()}catch(x){}await new Promise(r=>setTimeout(r,2000*(t+1)))}}if(err)throw err;
     meta[path]=h;if(!log.includes(path))log.push(path)}
   await PSync.putContent(MGLOG,JSON.stringify(log),'');if(msg){ch.unshift({t:Date.now(),m:msg});await PSync.putContent(MGCH,JSON.stringify(ch.slice(0,40)),'')}
-  await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);mgReset()};
+  await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);
+  if(files.some(([p])=>p==='paravani/index.json'||p==='faxes/index.json'))await mgAcl(files);mgReset()};
+/* AVM-only: content/_acl lists every file General readers may not open (Firestore rules check it) */
+const mgAcl=async(files=[])=>{const pick=(p,d)=>{const f=files.find(x=>x[0]===p);const v=f?f[1]:d;return typeof v==='string'?JSON.parse(v):v};
+  const pv=pick('paravani/index.json',MG.pv)||{sections:[]},fx=pick('faxes/index.json',MG.fx)||{cats:[],faxes:[]};const m={};const id=p=>p.replace(/\//g,'|');
+  for(const s of pv.sections||[])for(const u of s.subs||[])if(u.avm){for(const it of u.items||[]){const pk=packOf(it.id);m[id('books/'+(pk||it.id)+'.json')]=true}if(u.book)m[id('books/'+u.book+'.json')]=true}
+  const hid=new Set((fx.cats||[]).filter(c=>c.avm).map(c=>c.id));for(const f of fx.faxes||[])if(hid.has(f.cat))for(const p of f.imgs||[])m[id('faxes/'+p)]=true;
+  m[id('tod/picks-avm.json')]=true;m[id('tod/auto-avm.json')]=true;await PSync.setAcl(m);return Object.keys(m).length};
 const MGERR=x=>(x&&(x.code||x.message))||String(x);
 /* --- Gemini --- */
 const GK='hpa.gkey',GMD='hpa.gmodel',GAPI='https://generativelanguage.googleapis.com/v1beta/';
@@ -104,11 +111,11 @@ const pdfText=async f=>{const pj=await pdfJs();const doc=await pj.getDocument({d
   const gu=(out.match(/[઀-૿]/g)||[]).length,la=(out.match(/[A-Za-z]/g)||[]).length;
   if(out.length<40*doc.numPages||gu<(gu+la)*.5)throw new Error('OLDFONT');return out};
 /* files -> text: .txt files as they are, PDFs through pdfText */
-const readDocs=async(files,prompt,st)=>{const fl=[...files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));let out='';
+const readDocs=async(files,prompt,st,hdr)=>{const fl=[...files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));let out='';
   for(const f of fl){let t;if(/\.txt$/i.test(f.name)||f.type==='text/plain')t=await f.text();
     else if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){st('Reading '+f.name+'…');try{t=await pdfText(f)}catch(e){if(MGERR(e)==='OLDFONT'){const x=new Error('OLDFONT');x.file=f.name;throw x}throw e}}
     else throw new Error(f.name+' is not a PDF or a .txt file');
-    t=t.replace(/\r/g,'').trim();if(!/^### /m.test(t)){const nm=f.name.replace(/\.(txt|pdf)$/i,''),m=nm.match(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})/);
+    t=t.replace(/\r/g,'').trim();if(hdr&&!/^### /m.test(t)){const nm=f.name.replace(/\.(txt|pdf)$/i,''),m=nm.match(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})/);
       t='### '+(m?`${m[1]}-${m[2]}-${m[3]}`:'')+' | | '+nm.replace(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})/,'').replace(/[-_]+/g,' ').trim()+'\n'+t}
     out+=(out?'\n\n':'')+t}
   return {txt:out,warn:[]}};
@@ -126,6 +133,23 @@ const pvPack=u=>u.id==='swamishree'?'pk-gs':'pk-pv-'+u.id;
 const pvId=(u,n)=>u.id==='swamishree'?'bk-gs-'+pad2(n):'bk-pv-'+u.id+'-'+pad2(n);
 const itemNo=it=>+((it.id.match(/-(\d+)$/)||[0,0])[1]);
 const ddmm=s=>{const m=String(s||'').trim().match(/^(\d{1,2})[-./ ](\d{1,2})[-./ ](\d{4})$/);return m?`${+m[1]} ${MON3[+m[2]]} ${m[3]}`:''};
+
+/* granth "vat books": sv-91, sv-92 … read one vat per screen */
+const VBK=k=>/^sv-\d\d$/.test(k||'');
+const vbNextId=()=>{let m=90;for(const b of MG.gr.books)if(VBK(b.id))m=Math.max(m,+b.id.slice(3));return 'sv-'+(m+1)};
+const toVat=(arts,name,by,id)=>{const D='૦૧૨૩૪૫૬૭૮૯',gd=k=>String(k).replace(/\d/g,d=>D[d]);
+  const run=strict=>{let n=0,cv=null;const V=[],pre=[];const push=t=>{t=t.trim();if(!t)return;if(cv)cv.x+=(cv.x?' ':'')+t;else pre.push(t)};
+    for(const a of arts)for(const b of a.blocks||[]){let x=(b.x||'').replace(/\{\{pg:\d+\}\}/g,'');if(b.k==='h'){x=x.replace(/^[\s|]+/,'');if(!n&&!/[઀-૿]/.test(x))continue}
+      if(b.k==='h'&&!strict){if(n){V.push({k:'h',x});cv=null}else pre.push(x);continue}
+      if(!strict){n++;cv={k:'p',x:'',n};V.push(cv);push(x);continue}
+      for(;;){const k=n+1;const m=x.match(new RegExp('(^|\\s)\\(?(?:'+gd(k)+'|'+k+')\\s*[.)]\\s*'));if(!m)break;push(x.slice(0,m.index));n=k;cv={k:'p',x:'',n};V.push(cv);x=x.slice(m.index+m[0].length)}
+      push(x)}
+    return {n,V,pre}};
+  let r=run(true);if(r.n<3)r=run(false);
+  let title=(arts[0]&&arts[0].title)||'';if(/^લેખ\s*[૦-૯0-9]+$/.test(title))title='';let subs=[...((arts[0]&&arts[0].subs)||[])];const pre=r.pre;
+  if(!title&&pre.length){const p=pre.shift();const i=p.indexOf(' (');if(i>0){title=p.slice(0,i).trim();subs.push(p.slice(i+1).trim())}else title=p}
+  subs.push(...pre);title=title||name;
+  return {id,book:'sv',n:+id.slice(3),name,theme:title,by:by||'',articles:[{id:'a1',title,subs,pages:[],blocks:r.V.filter(b=>b.k!=='p'||b.x)}]}};
 /* ---------- Manage area (owner only) ---------- */
 const MGI={plus:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   up:'<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#8a1538" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>'};
@@ -145,7 +169,7 @@ const mgCount=c=>{const n=a=>a.reduce((t,u)=>t+(u.items||[]).length,0);
   if(c==='faxes')return [MG.fx.faxes.length,MG.fx.cats.length+' categories · '+MG.fx.faxes.length+' faxes'];return [0,'']};
 const mgShell=(act,main)=>{const nav=[['Overview','manage','']];
   const L=`<a href="#manage"${act==='overview'?' class="on" aria-current="page"':''}>Overview</a><h4>Content</h4>`+MGSEC.map(([c,n])=>`<a href="#${c==='patrika'?'manage/patrika':c==='faxes'?'manage/faxes':'manage/sec/'+c}"${act===c?' class="on" aria-current="page"':''}>${n}<span>${mgCount(c)[0]}</span></a>`).join('')+
-    `<h4>People</h4><a href="#manage/readers"${act==='readers'?' class="on" aria-current="page"':''}>Readers<span id="mgnr"></span></a><a href="#stats">Stats</a>`;
+    `<h4>Home page</h4><a href="#manage/tod"${act==='tod'?' class="on" aria-current="page"':''}>Thought of the day</a><h4>People</h4><a href="#manage/readers"${act==='readers'?' class="on" aria-current="page"':''}>Readers<span id="mgnr"></span></a><a href="#stats">Stats</a>`;
   return `<div class="mg2"><header class="mgtop"><div class="mgbrand"><b>HP Aachaman</b><span>Manage</span></div><a href="#library">Open the app</a><span class="mgwho" id="mgwho"></span></header>
   <div class="mgbody"><nav class="mgnav" aria-label="Manage menu">${L}</nav><main class="mgmain">${main}</main></div></div><dialog id="mgdlg" class="mgdlg"></dialog>`};
 const mgCrumb=a=>`<div class="mgcrumb">${a.map(([t,h],i)=>h&&i<a.length-1?`<a href="#${h}">${esc(t)}</a>`:esc(t)).join(' › ')}</div>`;
@@ -167,14 +191,15 @@ const mgTwice=(b,t='Press again to remove')=>{if(b.dataset.sure==='1')return tru
 const mgOverview=()=>{const cards=[['patrika','Add issue','manage/patrika'],['sv','',''],['nd','Add vat','manage/sec/nd'],['paravani','Add pravachans','manage/add/paravani'],['pardarshi','Add pravachans','manage/add/pardarshi'],['akshar','Add pravachans','manage/add/akshar'],['granths','Add book','manage/sec/granths'],['faxes','Add faxes','manage/faxes']];
   const open=c=>c==='patrika'?'manage/patrika':c==='faxes'?'manage/faxes':'manage/sec/'+c;
   return mgHead('Manage the app','Add, check and remove what readers see. A change shows in the app the next time a reader opens it.')+
-  `<section aria-label="Quick actions" class="mgquick"><a class="mgbtn p" href="#manage/patrika">${MGI.plus} Patrika issue</a><a class="mgbtn p" href="#manage/add/akshar">${MGI.plus} Pravachans</a><a class="mgbtn p" href="#manage/faxes">${MGI.plus} Faxes</a><a class="mgbtn p" href="#manage/readers">${MGI.plus} Reader</a></section>
+  `<a class="mgnudge" id="mgnudge" href="#manage/tod" hidden></a><section aria-label="Quick actions" class="mgquick"><a class="mgbtn p" href="#manage/patrika">${MGI.plus} Patrika issue</a><a class="mgbtn p" href="#manage/add/akshar">${MGI.plus} Pravachans</a><a class="mgbtn p" href="#manage/faxes">${MGI.plus} Faxes</a><a class="mgbtn p" href="#manage/readers">${MGI.plus} Reader</a></section>
   <section class="mgstack"><h2>Sections</h2><div class="mggrid4">${cards.map(([c,a,h])=>`<div class="mgcard mgpad mgsc"><div><h3>${esc(MGSEC.find(x=>x[0]===c)[1])}</h3><div class="mgmute">${esc(mgCount(c)[1])}</div></div><div class="mgbtns"><a class="mgbtn s" href="#${open(c)}">Open</a>${a?`<a class="mgbtn s" href="#${h}">${MGI.plus} ${a}</a>`:''}</div></div>`).join('')}</div></section>
   <div class="mggrid3"><section class="mgcard mgpad mgstack mgspan2"><h2>Recent changes</h2><div class="mglog">${MG.ch.length?MG.ch.slice(0,8).map(x=>`<div><span>${esc(x.m)}</span><span class="mgmute">${mgWhen(x.t)}</span></div>`).join(''):'<p class="mgmute">Changes you make here will be listed.</p>'}</div></section>
   <div class="mgstack"><section class="mgcard mgpad mgstack"><h2>Readers</h2><div><b class="mgbig" id="mgrc">…</b> <span class="mgmute">invited readers</span></div><a class="mgbtn s" href="#manage/readers">Manage readers</a></section>
-  <section class="mgcard mgpad mgstack"><h2>Backup</h2><p class="mgmute">One file with everything you added here. Keep it on your Mac.</p><button class="mgbtn s" type="button" data-mg="backup">Download backup</button></section></div></div>`};
-const mgBackup=async b=>{mgBusy(b,1,'Preparing…');try{let log=[];try{log=JSON.parse(await PSync.content(MGLOG))}catch(x){}const out={};
-  for(const p of [...new Set([...log,'paravani/index.json','faxes/index.json','issues/index.json','issues/extras.json','pardarshi/index.json','granths/index.json','sv/index.json'])]){try{out[p]=await PSync.content(p)}catch(x){}}
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a.download='hpa-content-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();say('Backup downloaded')}catch(x){say('Backup failed: '+MGERR(x))}mgBusy(b,0)};
+  <section class="mgcard mgpad mgstack"><h2>Backup</h2><p class="mgmute">One file with all the app\'s content: every issue, book, pravachan, fax and list. Keep it on your Mac. If anything is ever lost, upload it again on the Upload page. Do this once a month.</p><button class="mgbtn s" type="button" data-mg="backup">Download full backup</button></section></div></div>`};
+const mgBackup=async b=>{mgBusy(b,1,'Preparing…');try{let log=[];try{log=JSON.parse(await PSync.content(MGLOG))}catch(x){}const out={};let meta={};try{meta=await PSync.meta()}catch(x){}
+  const P=[...new Set([...Object.keys(meta),...log,'paravani/index.json','faxes/index.json','issues/index.json','issues/extras.json','pardarshi/index.json','granths/index.json','sv/index.json'])];let k=0,bad=0;
+  for(const p of P){k++;if(k%10===0&&b)b.textContent='Preparing '+k+' of '+P.length+'…';try{out[p]=await PSync.content(p)}catch(x){bad++}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a.download='hpa-content-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();say('Backup downloaded · '+Object.keys(out).length+' files'+(bad?' · '+bad+' could not be read':''))}catch(x){say('Backup failed: '+MGERR(x))}mgBusy(b,0)};
 /* ---------- one section: folders + items ---------- */
 const mgFolders=c=>{if(c==='paravani'||c==='akshar')return pvSecs(c).flatMap(s=>s.subs.map(u=>({key:u.id,name:u.name,n:(u.items||[]).length,group:c==='paravani'?s.name:'',arr:s.subs,obj:u,sec:s})));
   if(c==='pardarshi')return MG.pp.folders.map(f=>({key:f.id,name:f.name,n:(f.items||[]).length,arr:MG.pp.folders,obj:f}));
@@ -182,8 +207,8 @@ const mgFolders=c=>{if(c==='paravani'||c==='akshar')return pvSecs(c).flatMap(s=>
   if(c==='sv')return MG.svi.prakarans.map(p=>({key:p.id,name:p.name,n:p.vato,obj:p,fixed:1}));
   if(c==='nd')return [{key:'sv-90',name:'Nididhyaas Vaato',n:MG.svi.nd||0,fixed:1}];return []};
 const mgItems=async(c,f)=>{if(c==='paravani'||c==='akshar'||c==='pardarshi')return (f.obj.items||[]).map((it,i)=>({ix:i,id:it.id,title:it.title||it.name,sub:it.sub||'',it}));
-  if(c==='granths'){const b=await rawJ('books/'+f.key+'.json');return b.articles.map((a,i)=>({ix:i,title:a.title,sub:(a.subs||[]).join(' · '),chk:nUnsure(a.blocks)}))}
-  if(c==='sv'||c==='nd'){const d=await rawJ('sv/'+f.key+'.json');const bl=d.articles[0].blocks;return bl.map((b,i)=>b.n!=null?{ix:i,title:'Vat '+b.n,sub:b.x.slice(0,110)+(b.x.length>110?'…':''),gu:1}:null).filter(Boolean)}
+  if(c==='granths'&&!VBK(f.key)){const b=await rawJ('books/'+f.key+'.json');return b.articles.map((a,i)=>({ix:i,title:a.title,sub:(a.subs||[]).join(' · '),chk:nUnsure(a.blocks)}))}
+  if(c==='sv'||c==='nd'||VBK(f.key)){const d=await rawJ('sv/'+f.key+'.json');const bl=d.articles[0].blocks;return bl.map((b,i)=>b.n!=null?{ix:i,title:'Vat '+b.n,sub:b.x.slice(0,110)+(b.x.length>110?'…':''),gu:1}:null).filter(Boolean)}
   return []};
 const MGS={};
 const mgSection=async(c,fk)=>{const F=mgFolders(c);const f=F.find(x=>x.key===fk)||F[0];MGS.c=c;MGS.f=f;MGS.F=F;const name=MGSEC.find(x=>x[0]===c)[1];
@@ -199,9 +224,10 @@ const mgSection=async(c,fk)=>{const F=mgFolders(c);const f=F.find(x=>x.key===fk)
 const mgDrawItems=async(q='',lim=60)=>{const {c,f}=MGS;if(!f)return;const box=$('mgitems');let L;try{L=await mgItems(c,f)}catch(e){box.innerHTML='<p class="mgmute">Could not load: '+esc(MGERR(e))+'</p>';return}MGS.L=L;
   const isPV=c==='paravani'||c==='akshar'||c==='pardarshi';const fixed=f.fixed;
   const Q=q.trim();const M=Q?L.filter(x=>(x.title+' '+x.sub).includes(Q)||x.title==='Vat '+Q):L;
-  const fb=fixed?'':`<div class="mgbtns"><button class="mgbtn s" type="button" data-mg="renf">${c==='granths'?'Rename book':'Rename folder'}</button><button class="mgbtn s" type="button" data-mg="rmf">${c==='granths'?'Remove book':'Remove folder'}</button></div>`;
-  const what=c==='granths'?'chapter':c==='sv'||c==='nd'?'vat':'pravachan';
-  box.innerHTML=`<div class="mghead2"><h2>${esc(f.name)}</h2>${fb}</div><div class="mgrow2"><span class="mgmute">${L.length} ${what}${L.length===1?'':c==='sv'||c==='nd'?'o':'s'}${isPV?' · newest added go by date':''}</span>${L.length>20?`<label class="mgsearch"><span class="mgmute">Search</span><input id="mgq" value="${esc(Q)}" aria-label="Search this list"></label>`:''}</div>
+  const avmT=(c==='paravani'||c==='akshar')&&f.obj?`<label class="mgavm"><input type="checkbox" data-mg="avm" data-k="sec"${f.obj.avm?' checked':''}><span><b>AVM only</b><span class="mgmute">Only Full readers can see this folder. General readers won't see it in lists, search or links.</span></span></label>`:'';
+  const fb=fixed?'':`<div class="mgbtns"><button class="mgbtn s" type="button" data-mg="renf">${c==='granths'?'Rename book':'Rename folder'}</button><button class="mgbtn s" type="button" data-mg="rmf">${c==='granths'?'Remove book':'Remove folder'}</button>${c==='granths'?(VBK(f.key)?`<button class="mgbtn s" type="button" data-mg="addvat">${MGI.plus} Add vat</button>`:`<button class="mgbtn s" type="button" data-mg="tovat" title="For books of numbered vato, like Nididhyaas">One vat per screen</button>`):''}</div>`;
+  const isV=c==='sv'||c==='nd'||VBK(f.key);const what=isV?'vat':c==='granths'?'chapter':'pravachan';
+  box.innerHTML=`<div class="mghead2"><h2>${esc(f.name)}</h2>${fb}</div>${avmT}<div class="mgrow2"><span class="mgmute">${L.length} ${what}${L.length===1?'':isV?'o':'s'}${isPV?' · newest added go by date':''}</span>${L.length>20?`<label class="mgsearch"><span class="mgmute">Search</span><input id="mgq" value="${esc(Q)}" aria-label="Search this list"></label>`:''}</div>
   ${M.length?`<div class="mgtw"><table class="mgt"><thead><tr><th scope="col" style="width:6%">#</th><th scope="col" style="width:${isPV?40:58}%">Title</th>${isPV?'<th scope="col" style="width:18%">Date</th>':''}<th scope="col" style="width:${isPV?36:36}%;text-align:right">Actions</th></tr></thead><tbody>
   ${M.slice(0,lim).map(x=>`<tr><td class="mgmute">${x.ix+1}</td><td><div class="gu mgtt">${esc(x.title)}</div>${!isPV&&x.sub?`<div class="mgmute mgsmall${x.gu?' gu':''}">${esc(x.sub)}</div>`:''}${x.chk?' '+chip(x.chk):''}</td>${isPV?`<td>${esc((x.sub.split(' · ')[1]||x.sub))}</td>`:''}<td><div class="mgbtns end"><button class="mgbtn s" type="button" data-mg="edit" data-ix="${x.ix}">Edit</button>${c==='paravani'||c==='akshar'?`<button class="mgbtn s" type="button" data-mg="move" data-ix="${x.ix}">Move</button>`:''}${c==='sv'?'':`<button class="mgbtn s" type="button" data-mg="rmi" data-ix="${x.ix}">Remove</button>`}</div></td></tr>`).join('')}
   </tbody></table></div>${M.length>lim?`<div class="mgmute">Showing ${lim} of ${M.length} · <button class="mglink" type="button" data-mg="more" data-lim="${lim+100}">Show more</button></div>`:''}`:`<p class="mgmute">${Q?'Nothing matches.':'Nothing here yet.'}</p>`}
@@ -218,12 +244,12 @@ const mgPvSave=async(c,f,it,title,sub,blocks)=>{const pk=packOf(it.id);const pac
 const mgSecAct=async(a,b)=>{const {c,f,L}=MGS;const x=L&&b.dataset.ix!=null?L.find(y=>y.ix===+b.dataset.ix):null;const isPV=c==='paravani'||c==='akshar'||c==='pardarshi';const idxP=c==='pardarshi'?'pardarshi/index.json':'paravani/index.json',idxO=()=>c==='pardarshi'?MG.pp:MG.pv;
   if(a==='edit'&&x){if(isPV){const pack=await rawJ('books/'+packOf(x.id)+'.json');const ar=pack[x.id].articles[0];
       mgEditDlg({head:'Edit pravachan',title:ar.title,sub:(ar.subs||[])[0]||'',subLabel:'Date line',text:bl2txt(ar.blocks),onSave:async(t,s,tx)=>{await mgPvSave(c,f,x.it,t,s,txt2bl(tx,ar.blocks));mgDrawItems()}})}
-    else if(c==='granths'){const bk=await rawJ('books/'+f.key+'.json');const ar=bk.articles[x.ix];mgEditDlg({head:'Edit chapter',title:ar.title,text:bl2txt(ar.blocks),onSave:async(t,s,tx)=>{ar.title=t;ar.blocks=txt2bl(tx,ar.blocks);await mgPut([['books/'+f.key+'.json',bk]],'Edited '+f.name+' · '+t);mgDrawItems()}})}
+    else if(c==='granths'&&!VBK(f.key)){const bk=await rawJ('books/'+f.key+'.json');const ar=bk.articles[x.ix];mgEditDlg({head:'Edit chapter',title:ar.title,text:bl2txt(ar.blocks),onSave:async(t,s,tx)=>{ar.title=t;ar.blocks=txt2bl(tx,ar.blocks);await mgPut([['books/'+f.key+'.json',bk]],'Edited '+f.name+' · '+t);mgDrawItems()}})}
     else{const d=await rawJ('sv/'+f.key+'.json');const bl=d.articles[0].blocks;mgEditDlg({head:'Edit '+x.title,text:bl[x.ix].x,single:1,onSave:async(t,s,tx)=>{bl[x.ix].x=tx.replace(/\s*\n\s*/g,' ').trim();await mgPut([['sv/'+f.key+'.json',d]],'Edited '+(c==='nd'?'Nididhyaas ':f.name+' · ')+x.title);mgDrawItems()}})}return}
   if(a==='rmi'&&x){if(!mgTwice(b))return;mgBusy(b,1,'Removing…');try{
       if(isPV){f.obj.items=f.obj.items.filter(i=>i.id!==x.id);if('n' in f.obj)f.obj.n=f.obj.items.length;await mgPut([[idxP,idxO()]],'Removed '+x.title+' from '+f.name)}
-      else if(c==='granths'){const bk=await rawJ('books/'+f.key+'.json');bk.articles.splice(x.ix,1);bk.articles.forEach((y,i)=>y.id='a'+(i+1));await mgPut([['books/'+f.key+'.json',bk]],'Removed a chapter from '+f.name)}
-      else if(c==='nd'){const d=await rawJ('sv/sv-90.json');const bl=d.articles[0].blocks;const nx=bl[x.ix+1];bl.splice(x.ix,nx&&nx.n==null&&nx.k==='p'&&/^\(/.test(nx.x)?2:1);MG.svi.nd=bl.filter(y=>y.n!=null).length;await mgPut([['sv/sv-90.json',d],['sv/index.json',MG.svi]],'Removed Nididhyaas '+x.title)}
+      else if(c==='granths'&&!VBK(f.key)){const bk=await rawJ('books/'+f.key+'.json');bk.articles.splice(x.ix,1);bk.articles.forEach((y,i)=>y.id='a'+(i+1));await mgPut([['books/'+f.key+'.json',bk]],'Removed a chapter from '+f.name)}
+      else if(c==='nd'||VBK(f.key)){const K=c==='nd'?'sv-90':f.key;const d=await rawJ('sv/'+K+'.json');const bl=d.articles[0].blocks;const nx=bl[x.ix+1];bl.splice(x.ix,c==='nd'&&nx&&nx.n==null&&nx.k==='p'&&/^\(/.test(nx.x)?2:1);const W=[['sv/'+K+'.json',d]];if(c==='nd'){MG.svi.nd=bl.filter(y=>y.n!=null).length;W.push(['sv/index.json',MG.svi])}await mgPut(W,'Removed '+(c==='nd'?'Nididhyaas ':f.name+' · ')+x.title)}
       say('Removed');mgDrawItems();mgNavCounts()}catch(e){say('Could not remove: '+MGERR(e));mgBusy(b,0)}return}
   if(a==='move'&&x){const subs=MG.pv.sections.map(s=>`<optgroup label="${esc(s.name)}">${s.subs.filter(u=>u.id!==f.key).map(u=>`<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}</optgroup>`).join('');
     mgDlg(`<form method="dialog" class="mgcard mgpad mgstack"><h2>Move pravachan</h2><p class="gu">${esc(x.title)}</p><label class="mgfld">Move to<select id="mgmv">${subs}</select></label><p class="mgmute mgsmall">Readers' highlights in this pravachan stay behind in the old place.</p><p class="mgmute" id="mgmi"></p>
@@ -238,16 +264,19 @@ const mgSecAct=async(a,b)=>{const {c,f,L}=MGS;const x=L&&b.dataset.ix!=null?L.fi
   if(a==='more'){mgDrawItems($('mgq')?$('mgq').value:'',+b.dataset.lim);return}
   if(a==='renf'&&f){mgDlg(`<form method="dialog" class="mgcard mgpad mgstack"><h2>Rename</h2><label class="mgfld">Name<input id="mgrn" value="${esc(f.name)}"></label><p class="mgmute" id="mgri"></p><div class="mgbtns end"><button class="mgbtn" value="cancel" formnovalidate>Cancel</button><button class="mgbtn p" id="mgrnb" type="button">Save</button></div></form>`);
     $('mgrnb').onclick=async e=>{const nm=$('mgrn').value.trim();if(!nm)return;mgBusy(e.target,1,'Saving…');try{const old=f.name;f.obj.name=nm;
-      if(c==='granths'){const bk=await rawJ('books/'+f.key+'.json');bk.name=nm;await mgPut([['books/'+f.key+'.json',bk],['granths/index.json',MG.gr]],'Renamed '+old+' to '+nm)}else await mgPut([[idxP,idxO()]],'Renamed '+old+' to '+nm);
+      if(c==='granths'){const P=(VBK(f.key)?'sv/':'books/')+f.key+'.json';const bk=await rawJ(P);bk.name=nm;await mgPut([[P,bk],['granths/index.json',MG.gr]],'Renamed '+old+' to '+nm)}else await mgPut([[idxP,idxO()]],'Renamed '+old+' to '+nm);
       mgClose();mgRoute()}catch(z){$('mgri').textContent=MGERR(z);mgBusy(e.target,0)}};return}
   if(a==='rmf'&&f){if(!mgTwice(b,'Press again to remove '+f.name))return;mgBusy(b,1,'Removing…');try{f.arr.splice(f.arr.indexOf(f.obj),1);await mgPut([[c==='granths'?'granths/index.json':idxP,c==='granths'?MG.gr:idxO()]],'Removed '+f.name);say('Removed');location.hash='manage/sec/'+c}catch(e){say('Could not remove: '+MGERR(e));mgBusy(b,0)}return}
   if(a==='newf'){const secSel=c==='paravani'?`<label class="mgfld">Where<select id="mgnfs">${pvSecs(c).map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select></label>`:'';
     mgDlg(`<form method="dialog" class="mgcard mgpad mgstack"><h2>New folder</h2>${secSel}<label class="mgfld">Folder name<input id="mgnf" placeholder="e.g. Pune Shibir 2023"></label><p class="mgmute" id="mgnfi"></p><div class="mgbtns end"><button class="mgbtn" value="cancel" formnovalidate>Cancel</button><button class="mgbtn p" id="mgnfb" type="button">Create</button></div></form>`);
     $('mgnfb').onclick=async e=>{const nm=$('mgnf').value.trim();if(!nm){$('mgnfi').textContent='Type a name.';return}mgBusy(e.target,1,'Creating…');try{const id=mgNewFolder(c,nm,$('mgnfs')?$('mgnfs').value:'akshar');
       await mgPut([[idxP,idxO()]],'New folder '+nm);mgClose();location.hash='manage/sec/'+c+'/'+encodeURIComponent(id)}catch(z){$('mgnfi').textContent=MGERR(z);mgBusy(e.target,0)}};return}
-  if(a==='addvat'){mgDlg(`<form method="dialog" class="mgcard mgpad mgstack mgwide"><h2>Add a Nididhyaas vat</h2><label class="mgfld">Vat<textarea id="mgnv" class="gu" rows="8"></textarea></label><label class="mgfld">Reference line (optional)<input id="mgnvr" class="gu" placeholder="(સ્વામીની વાતો · પ્રકરણ 1 · વાત 1)"></label><p class="mgmute" id="mgnvi"></p><div class="mgbtns end"><button class="mgbtn" value="cancel" formnovalidate>Cancel</button><button class="mgbtn p" id="mgnvb" type="button">Add vat</button></div></form>`);
-    $('mgnvb').onclick=async e=>{const t=$('mgnv').value.replace(/\s*\n\s*/g,' ').trim();if(!t){$('mgnvi').textContent='Type or paste the vat.';return}mgBusy(e.target,1,'Saving…');try{const d=await rawJ('sv/sv-90.json');const bl=d.articles[0].blocks;const n=bl.reduce((m,y)=>Math.max(m,y.n||0),0)+1;
-      bl.push({k:'p',x:t,n});const r=$('mgnvr').value.trim();if(r)bl.push({k:'p',x:r});MG.svi.nd=bl.filter(y=>y.n!=null).length;await mgPut([['sv/sv-90.json',d],['sv/index.json',MG.svi]],'Added Nididhyaas vat '+n);mgClose();say('Added');mgDrawItems();mgNavCounts()}catch(z){$('mgnvi').textContent=MGERR(z);mgBusy(e.target,0)}};return}
+  if(a==='addvat'){mgDlg(`<form method="dialog" class="mgcard mgpad mgstack mgwide"><h2>Add a vat${c==='nd'?' to Nididhyaas':' to '+esc(f.name)}</h2><label class="mgfld">Vat<textarea id="mgnv" class="gu" rows="8"></textarea></label><label class="mgfld">Reference line (optional)<input id="mgnvr" class="gu" placeholder="(સ્વામીની વાતો · પ્રકરણ 1 · વાત 1)"></label><p class="mgmute" id="mgnvi"></p><div class="mgbtns end"><button class="mgbtn" value="cancel" formnovalidate>Cancel</button><button class="mgbtn p" id="mgnvb" type="button">Add vat</button></div></form>`);
+    $('mgnvb').onclick=async e=>{const t=$('mgnv').value.replace(/\s*\n\s*/g,' ').trim();if(!t){$('mgnvi').textContent='Type or paste the vat.';return}mgBusy(e.target,1,'Saving…');try{const K=c==='nd'?'sv-90':f.key;const d=await rawJ('sv/'+K+'.json');const bl=d.articles[0].blocks;const n=bl.reduce((m,y)=>Math.max(m,y.n||0),0)+1;
+      bl.push({k:'p',x:t,n});const r=$('mgnvr').value.trim();if(r)bl.push({k:'p',x:r});const W=[['sv/'+K+'.json',d]];if(c==='nd'){MG.svi.nd=bl.filter(y=>y.n!=null).length;W.push(['sv/index.json',MG.svi])}await mgPut(W,'Added '+(c==='nd'?'Nididhyaas':f.name)+' vat '+n);mgClose();say('Added');mgDrawItems();mgNavCounts()}catch(z){$('mgnvi').textContent=MGERR(z);mgBusy(e.target,0)}};return}
+  if(a==='tovat'&&f){if(!mgTwice(b,'Press again: show '+f.name+' one vat per screen'))return;mgBusy(b,1,'Changing…');try{const bk=await rawJ('books/'+f.key+'.json');const id=vbNextId();const d=toVat(bk.articles,f.name,bk.by,id);
+    const nv=d.articles[0].blocks.filter(y=>y.n!=null).length;if(!nv)throw new Error('No vato found in this book');const i=MG.gr.books.indexOf(f.obj);MG.gr.books[i]={id,name:f.name};
+    await mgPut([['sv/'+id+'.json',d],['granths/index.json',MG.gr]],f.name+' now shows one vat per screen ('+nv+' vato)');say(nv+' vato · one per screen');location.hash='manage/sec/granths/'+id}catch(z){say('Could not change: '+MGERR(z));mgBusy(b,0)}return}
   if(a==='addbook'){mgBookDlg();return}};
 const mgNewFolder=(c,nm,sid)=>{if(c==='pardarshi'){const n=MG.pp.folders.reduce((m,f)=>Math.max(m,+(f.id.match(/(\d+)$/)||[0,0])[1]),0)+1;const id='pp-'+pad2(n);MG.pp.folders.push({id,name:nm,sub:'',items:[]});return id}
   const s=MG.pv.sections.find(x=>x.id===(c==='akshar'?'akshar':sid));let id=slug(nm);while(MG.pv.sections.some(x=>x.subs.some(y=>y.id===id))||id==='swamishree')id+='-2';s.subs.push({id,name:nm,n:0,sub:'',items:[]});return id};
@@ -273,7 +302,7 @@ const mgDropInit=(id,fn)=>{const z=$(id+'z'),inp=$(id);if(!z)return;inp.onchange
   z.ondragover=e=>{e.preventDefault();z.classList.add('over')};z.ondragleave=()=>z.classList.remove('over');z.ondrop=e=>{e.preventDefault();z.classList.remove('over');if(e.dataTransfer.files.length)fn([...e.dataTransfer.files])}};
 const mgGemRow=k=>`<div class="mgrow2"><span class="mgmute">PDF in an old font or a scan? Convert it with Gemini using this prompt, then drop the .txt here.</span><button class="mgbtn s" type="button" data-mg="gprompt" data-p="${k}">Copy Gemini prompt</button></div>`;
 const mgReadFiles=async(files,prompt,box,k)=>{const st=t=>{box.innerHTML=`<div class="mgsoft mgpad"><span>${esc(t)}</span></div>`};
-  try{const r=await readDocs(files,prompt,st);box.innerHTML='';return r.txt}
+  try{const r=await readDocs(files,prompt,st,k==='pv');box.innerHTML='';return r.txt}
   catch(e){if(MGERR(e)==='OLDFONT')box.innerHTML=`<div class="mgsoft mgpad mgstack"><b>${esc(e.file||'This PDF')} can't be read directly</b><span>It uses an old Gujarati font or is a scan. Give the PDF to Gemini with the prompt, save its answer as a .txt file, and drop that here.</span><button class="mgbtn s" type="button" data-mg="gprompt" data-p="${k}">Copy Gemini prompt</button></div>`;
     else box.innerHTML=`<div class="mgsoft mgpad">Could not read the file: ${esc(MGERR(e))}</div>`;return null}};
 const mgAddTargets=()=>{const T=[];for(const s of MG.pv.sections)T.push({v:s.id==='akshar'?'akshar':'paravani:'+s.id,c:s.id==='akshar'?'akshar':'paravani',name:s.id==='akshar'?'Akshar Vani':'Paravani › '+s.name,subs:s.subs,sec:s});
@@ -313,12 +342,13 @@ const mgAddPub=async b=>{const info=$('mgai');const P=MGA.P,t=MGA.t;for(const x 
     await mgPut(files,`Added ${P.length} pravachan${P.length===1?'':'s'} to ${u.name}`);say('Published');location.hash='manage/sec/'+t.c+'/'+encodeURIComponent(u.id)}catch(e){info.textContent='Could not publish: '+MGERR(e);mgBusy(b,0)}};
 /* ---------- add a granth ---------- */
 const mgBookDlg=()=>{let CH=[];mgDlg(`<form method="dialog" class="mgcard mgpad mgstack mgwide"><h2>Add a book</h2><div class="mggrid2"><label class="mgfld">Book name<input id="mgbn" placeholder="e.g. Amrut Bindu 2"></label><label class="mgfld">By<select id="mgbb">${BYS.map(b=>`<option>${b}</option>`).join('')}</select></label></div>
-  ${mgDrop('mgbf','.pdf,.txt,application/pdf,text/plain','Drop the book PDF or a .txt file','Chapters are found from the headings (lines starting with #).')}${mgGemRow('book')}<div id="mgbst"></div><div id="mgbp"></div><p class="mgmute" id="mgbi"></p>
+  ${mgDrop('mgbf','.pdf,.txt,application/pdf,text/plain','Drop the book PDF or a .txt file','Chapters are found from the headings (lines starting with #).')}<label class="mgchk"><input type="checkbox" id="mgbv"> One vat per screen (a book of numbered vato, like Nididhyaas)</label>${mgGemRow('book')}<div id="mgbst"></div><div id="mgbp"></div><p class="mgmute" id="mgbi"></p>
   <div class="mgbtns end"><button class="mgbtn" value="cancel" formnovalidate>Cancel</button><button class="mgbtn p" id="mgbsave" type="button" disabled>Add book</button></div></form>`);
   mgDropInit('mgbf',async files=>{$('mgbsave').disabled=true;const txt=await mgReadFiles(files,GEMINI_G,$('mgbst'),'book');if(txt==null)return;CH=parseIssueTxt(txt);if(!$('mgbn').value)$('mgbn').value=files[0].name.replace(/\.(txt|pdf)$/i,'');
     $('mgbp').innerHTML=CH.length?`<p class="mgmute">${CH.length} chapter${CH.length===1?'':'s'} found:</p><ol class="mgol gu">${CH.map(x=>`<li>${esc(x.title)} ${nUnsure(x.blocks)?chip(nUnsure(x.blocks)):''}</li>`).join('')}</ol>`:'<p class="mgmute">No text found.</p>';$('mgbsave').disabled=!CH.length});
   $('mgbsave').onclick=async e=>{const nm=$('mgbn').value.trim();if(!nm){$('mgbi').textContent='Type the book name.';return}mgBusy(e.target,1,'Saving…');try{let id='bk-g-'+slug(nm);while(MG.gr.books.some(b=>b.id===id))id+='-2';
-    MG.gr.books.push({id,name:nm});await mgPut([['books/'+id+'.json',{id,name:nm,vol:nm,by:$('mgbb').value,articles:CH}],['granths/index.json',MG.gr]],'Added book '+nm);mgClose();location.hash='manage/sec/granths/'+id}catch(z){$('mgbi').textContent=MGERR(z);mgBusy(e.target,0)}}};
+    if($('mgbv').checked){id=vbNextId();const d=toVat(CH,nm,$('mgbb').value,id);MG.gr.books.push({id,name:nm});await mgPut([['sv/'+id+'.json',d],['granths/index.json',MG.gr]],'Added book '+nm+' ('+d.articles[0].blocks.filter(y=>y.n!=null).length+' vato)')}else{
+    MG.gr.books.push({id,name:nm});await mgPut([['books/'+id+'.json',{id,name:nm,vol:nm,by:$('mgbb').value,articles:CH}],['granths/index.json',MG.gr]],'Added book '+nm)}mgClose();location.hash='manage/sec/granths/'+id}catch(z){$('mgbi').textContent=MGERR(z);mgBusy(e.target,0)}}};
 /* ---------- Patrika ---------- */
 const MGP={};
 const mgPatrika=id=>{const it=MG.pi.find(x=>x.id===id);MGP.id=it?id:'';
@@ -368,6 +398,7 @@ const faxInsert=(fx,nf)=>{const key=faxKey(nf.date);const idx=[...fx.faxes.keys(
 const mgFaxes=cat=>{const fx=MG.fx;const c=fx.cats.find(x=>x.id===cat)||fx.cats[0];MGF.c=c;MGF.files=[];MGF.lim=12;
   return mgCrumb([['Overview','manage'],['Faxes','']])+mgHead('Faxes','Each category lists faxes oldest first. Numbers (Fax 1, Fax 2…) follow the dates.')+
   `<div class="mgbtns">${fx.cats.map(x=>`<a class="mgbtn s${x===c?' on':''}" href="#manage/faxes/${esc(x.id)}">${esc(x.name)} <span class="mgmute">${fx.faxes.filter(f=>f.cat===x.id).length}</span></a>`).join('')}<button class="mgbtn s" type="button" data-mg="newcat">${MGI.plus} New category</button></div>
+  <label class="mgavm"><input type="checkbox" data-mg="avm" data-k="fax"${c.avm?' checked':''}><span><b>AVM only</b><span class="mgmute">Only Full readers can see faxes in ${esc(c.name)}. General readers won't see this category.</span></span></label>
   <section class="mgcard mgpad mgstack"><h2>Add a fax to ${esc(c.name)}</h2><div class="mgfaxadd">${mgDrop('mgff','image/*,.pdf,application/pdf','Drop the fax pages here','Photos or scans (JPG, PNG) or a PDF. One fax can have several pages.')}
   <div class="mgstack"><div id="mgfprev" class="mgthumbs"></div><div class="mggrid2"><label class="mgfld">Date<input id="mgfd" placeholder="e.g. 14.2.2019"></label><label class="mgfld">Place<input id="mgfp" placeholder="optional"></label></div>
   <label class="mgfld">Typed text (optional)<textarea id="mgft" class="gu" rows="3" placeholder="Only for typed faxes, so they can be searched"></textarea></label><span class="mgmute mgsmall">It will be placed by date. With no date it goes at the end.</span><p class="mgmute" id="mgfi"></p>
@@ -401,20 +432,102 @@ const mgFaxAct=async(a,b)=>{const fx=MG.fx,c=MGF.c;
 const MGR={};
 const mgReaders=()=>mgCrumb([['Overview','manage'],['Readers','']])+mgHead('Readers','Only people on this list can open the app. They sign in with Google or an email link.')+
   `<section class="mgcard mgpad mgstack"><h2>Add readers</h2><label class="mgfld">Paste names and emails (copy the rows straight from Excel)<textarea id="mgrp" rows="4" placeholder="Name    email@yourschool.org"></textarea></label><div id="mgrchk"></div>
+  <div class="mgrow2"><span class="mgacc"><b>Access for these people</b><span class="mgseg" role="group" aria-label="Access">${['full','general'].map(g=>`<button type="button" data-mg="rgnew" data-g="${g}" aria-pressed="${(MGR.g||'full')===g}">${g==='full'?'Full':'General'}</button>`).join('')}</span><span class="mgmute">General = everything except AVM-only folders</span></span></div>
   <div class="mgrow2"><span class="mgmute">You’ll see the list before anyone is added.</span><button class="mgbtn p" type="button" data-mg="rchk">Check list</button></div></section>
   <section class="mgstack" id="mgrl"><p class="mgmute">Loading…</p></section>`;
 const mgRParse=t=>t.split(/\n/).map(l=>{const m=l.match(/[^\s<>,;]+@[^\s<>,;]+\.[a-z]{2,}/i);return m?{email:m[0].toLowerCase(),name:l.replace(m[0],'').replace(/[\t,;<>"]+/g,' ').replace(/\s+/g,' ').trim()}:null}).filter(Boolean);
 const mgRDraw=async(q='')=>{const box=$('mgrl');if(!MGR.L){try{MGR.L=await PSync.readers()}catch(e){box.innerHTML='<p class="mgmute">Could not load the list: '+esc(MGERR(e))+'</p>';return}}const L=[...MGR.L].sort((a,b)=>(a.name||a.email).localeCompare(b.name||b.email));
   const Q=q.trim().toLowerCase();const M=Q?L.filter(r=>(r.name+' '+r.email).toLowerCase().includes(Q)):L;
   box.innerHTML=`<div class="mgrow2"><h2>${L.length} reader${L.length===1?'':'s'} can open the app</h2><label class="mgsearch"><span class="mgmute">Search</span><input id="mgrq" value="${esc(q)}" aria-label="Search readers"></label></div>
-  <div class="mgtw"><table class="mgt"><thead><tr><th scope="col" style="width:34%">Name</th><th scope="col" style="width:46%">Email</th><th scope="col" style="width:20%;text-align:right">Action</th></tr></thead><tbody>
-  ${M.map(r=>`<tr><td>${esc(r.name||'')}</td><td class="mgmute">${esc(r.email)}</td><td><div class="mgbtns end"><button class="mgbtn s" type="button" data-mg="rrm" data-email="${esc(r.email)}">Remove</button></div></td></tr>`).join('')||'<tr><td class="mgmute">No one yet.</td><td><br></td><td><br></td></tr>'}</tbody></table></div>
-  <p class="mgmute mgsmall">You and the other admin account always have access and are not listed. Removing someone stops their access the next time they open the app.</p>`;
+  <div class="mgtw"><table class="mgt"><thead><tr><th scope="col" style="width:28%">Name</th><th scope="col" style="width:36%">Email</th><th scope="col" style="width:20%">Access</th><th scope="col" style="width:16%;text-align:right">Action</th></tr></thead><tbody>
+  ${M.map(r=>`<tr><td>${esc(r.name||'')}</td><td class="mgmute">${esc(r.email)}</td><td><span class="mgseg" role="group" aria-label="Access">${['full','general'].map(g=>`<button type="button" data-mg="rgrp" data-email="${esc(r.email)}" data-g="${g}" aria-pressed="${(r.g==='general'?'general':'full')===g}">${g==='full'?'Full':'General'}</button>`).join('')}</span></td><td><div class="mgbtns end"><button class="mgbtn s" type="button" data-mg="rrm" data-email="${esc(r.email)}">Remove</button></div></td></tr>`).join('')||'<tr><td class="mgmute">No one yet.</td><td><br></td><td><br></td><td><br></td></tr>'}</tbody></table></div>
+  <p class="mgmute mgsmall">You and the other admin account always have access and are not listed. Removing someone stops their access the next time they open the app. Full readers see everything. General readers see everything except folders and fax categories marked AVM only.</p>`;
   const qi=$('mgrq');qi.oninput=()=>{clearTimeout(qi.t);qi.t=setTimeout(async()=>{await mgRDraw(qi.value);const n=$('mgrq');n.focus();n.setSelectionRange(n.value.length,n.value.length)},300)}};
 const mgRAct=async(a,b)=>{if(a==='rchk'){const P=mgRParse($('mgrp').value);const have=new Set((MGR.L||[]).map(r=>r.email));MGR.P=P.filter(r=>!have.has(r.email));const dup=P.length-MGR.P.length;
-    $('mgrchk').innerHTML=P.length?`<div class="mgsoft mgpad mgstack"><b>${MGR.P.length} new reader${MGR.P.length===1?'':'s'}${dup?` · ${dup} already on the list`:''}</b>${MGR.P.length?`<ul class="mgol">${MGR.P.map(r=>`<li>${esc(r.name||'(no name)')} · ${esc(r.email)}</li>`).join('')}</ul><div class="mgbtns end"><button class="mgbtn p" type="button" data-mg="radd">Add ${MGR.P.length}</button></div>`:''}</div>`:'<p class="mgmute">No email address found.</p>';return}
-  if(a==='radd'){mgBusy(b,1,'Adding…');try{for(const r of MGR.P)await PSync.addReader(r.email,r.name);await mgPut([],'Added '+MGR.P.length+' reader'+(MGR.P.length===1?'':'s'));say('Added');$('mgrp').value='';$('mgrchk').innerHTML='';MGR.L=null;mgRDraw();mgNavCounts()}catch(e){say('Could not add: '+MGERR(e));mgBusy(b,0)}return}
+    $('mgrchk').innerHTML=P.length?`<div class="mgsoft mgpad mgstack"><b>${MGR.P.length} new ${(MGR.g||'full')==='general'?'General':'Full'} reader${MGR.P.length===1?'':'s'}${dup?` · ${dup} already on the list`:''}</b>${MGR.P.length?`<ul class="mgol">${MGR.P.map(r=>`<li>${esc(r.name||'(no name)')} · ${esc(r.email)}</li>`).join('')}</ul><div class="mgbtns end"><button class="mgbtn p" type="button" data-mg="radd">Add ${MGR.P.length}</button></div>`:''}</div>`:'<p class="mgmute">No email address found.</p>';return}
+  if(a==='radd'){mgBusy(b,1,'Adding…');try{for(const r of MGR.P)await PSync.addReader(r.email,r.name,MGR.g||'full');await mgPut([],'Added '+MGR.P.length+' reader'+(MGR.P.length===1?'':'s'));say('Added');$('mgrp').value='';$('mgrchk').innerHTML='';MGR.L=null;mgRDraw();mgNavCounts()}catch(e){say('Could not add: '+MGERR(e));mgBusy(b,0)}return}
+  if(a==='rgnew'){MGR.g=b.dataset.g;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(MGR.P&&$('mgrchk').innerHTML)mgRAct('rchk');return}
+  if(a==='rgrp'){const g=b.dataset.g,em=b.dataset.email;const r=(MGR.L||[]).find(x=>x.email===em);if(!r||(r.g==='general'?'general':'full')===g)return;mgBusy(b,1,'…');try{await PSync.setReaderGroup(em,g);r.g=g;await mgPut([],'Set '+em.split('@')[0]+' to '+(g==='general'?'General':'Full'));say(g==='general'?'Now a General reader':'Now a Full reader');mgRDraw($('mgrq')?$('mgrq').value:'')}catch(e){say('Could not change: '+MGERR(e));mgBusy(b,0)}return}
   if(a==='rrm'){if(!mgTwice(b))return;mgBusy(b,1,'Removing…');try{await PSync.removeReader(b.dataset.email);await mgPut([],'Removed a reader');MGR.L=null;say('Removed');mgRDraw($('mgrq')?$('mgrq').value:'');mgNavCounts()}catch(e){say('Could not remove: '+MGERR(e));mgBusy(b,0)}}};
+/* ---------- Thought of the day: weekly picker ---------- */
+const TODF='tod/picks.json',TODA='tod/picks-avm.json';
+const tdISO=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const TDW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const TDS={ab:0,P:null,A:null,st:{},ed:{}};
+const tdLoadP=async()=>{const g=async p=>{try{return JSON.parse(await PSync.content(p)).days||{}}catch(e){return {}}};[TDS.P,TDS.A,TDS.U,TDS.UA]=await Promise.all([g(TODF),g(TODA),g('tod/auto.json'),g('tod/auto-avm.json')])};
+const tdGet=k=>(TDS.P&&TDS.P[k])||(TDS.A&&TDS.A[k])||null;
+const tdUsed=()=>new Set([...Object.values(TDS.P||{}),...Object.values(TDS.A||{})].map(x=>x.t));
+const tdSrcs=async d=>{const M=d.getMonth()+1,D=d.getDate(),Y=d.getFullYear();const t1=[],t2=[],t3=[],any=[];
+  const by0=(s,u)=>u.id==='guruhari'||s.id==='akshar'?'પ. પૂ. પ્રબોધ સ્વામી મહારાજ':'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ';
+  try{const pv=await loadPV();for(const s of pv.sections||[])for(const u of s.subs||[])for(const it of u.items||[]){const dt=tdDate((it.sub||'')+' '+(it.title||''));
+    const c={id:it.id,y:dt?dt[2]:0,m:dt?dt[0]:0,dd:dt?dt[1]:0,col:s.id==='gosthi'?'Gosthi to AVM Team':u.name,title:it.title,by:by0(s,u),avm:s.id==='gosthi'||!!u.avm};
+    if(dt&&dt[0]===M&&dt[1]===D)(s.id==='gosthi'?t1:t3).push({...c,k:s.id==='gosthi'?'avm':'date'});else any.push({...c,k:'any'})}}catch(e){}
+  try{const pp=await loadPP();for(const f of pp.folders||[])for(const it of f.items||[]){const dt=tdDate(it.sub);const c={id:it.id,y:dt?dt[2]:0,m:dt?dt[0]:0,dd:dt?dt[1]:0,col:'Pardarshi Paravani',title:it.title,by:'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ'};
+    if(dt&&dt[0]===M&&dt[1]===D)t3.push({...c,k:'date'});else any.push({...c,k:'any'})}}catch(e){}
+  try{const l=await loadLib(true),ex=await loadExtras();for(const t of ex.thoughts||[]){if(!l.some(x=>x.id===t.issue))continue;const is=await loadIssue(t.issue);const a=articleOf(is,t.b);const dt=tdDate((a.subs||[]).join(' '));
+    const th={k:dt&&dt[0]===M&&dt[1]===D?'pat':'any',ready:{t:t.t,h:'issue-'+t.issue+'--'+t.b,by:guBy(a)||shortSwami(a),line:shortDate(a,is),share:{t:t.t,title:a.title,name:spokenOf(a,is),by:guBy(a)}}};(th.k==='pat'?t2:any).push(th)}}catch(e){}
+  let sd=Y*400+M*31+D;const rnd=()=>(sd=(sd*1103515245+12345)%2147483648)/2147483648;for(let i=any.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[any[i],any[j]]=[any[j],any[i]]}
+  const rot=L=>L.map((x,i)=>L[(i+Y)%L.length]);return [...rot(t1),...t2,...rot(t3),...any]};
+const tdNext=async k=>{const S=TDS.st[k]||(TDS.st[k]={srcs:null,si:0,buf:[],n:0,cur:null});if(!S.srcs){const [y,m,d]=k.split('-').map(Number);S.srcs=await tdSrcs(new Date(y,m-1,d));const au=(TDS.U||{})[k]||(TDS.UA||{})[k];if(au)S.srcs.unshift({ready:au,k:'hl'})}
+  const used=tdUsed();
+  for(let guard=0;guard<80;guard++){while(S.buf.length){const x=S.buf.shift();if(!used.has(x.t)){S.n++;S.cur=x;return x}}
+    if(S.si>=S.srcs.length){S.si=0;if(!S.srcs.length)return null}
+    const c=S.srcs[S.si++];if(c.ready){S.buf.push({...c.ready,k:c.k});continue}
+    try{const is=await loadIssue(c.id);const C=tdAll(is);if(!C.length)continue;const top=C[0].s;const by=is.by||BKBY[c.id]||c.by;const line=(c.y?c.dd+' '+TDM[c.m]+' '+c.y+' · ':'')+c.col;
+      for(const x of C.filter(z=>z.s>=top-3).slice(0,6))S.buf.push({t:x.t,h:'issue-'+c.id+'--'+x.b,by,line,share:{t:x.t,title:c.title||c.col,name:line,by},k:c.k,avm:!!c.avm})}catch(e){}}
+  return null};
+const TDL={hl:['From your highlights','avm'],avm:['AVM gosthi on this date','avm'],pat:['Patrika on this date',''],date:['Pravachan on this date',''],any:['Nothing dated · any day','rnd']};
+const tdCard=k=>{const [y,m,d]=k.split('-').map(Number);const dt=new Date(y,m-1,d);const head=TDW[dt.getDay()]+' '+d+' '+MON3[m];const P=tdGet(k);const S=TDS.st[k];const E=TDS.ed[k];
+  const from=x=>`<div class="tdfrom">${esc(x.by)} · ${esc(x.line)}${x.avm?' <span class="tdsrc avm">AVM</span>':''}</div>`;
+  if(E!=null){const x=E.x;return `<div class="tdh"><span>${head}</span></div><textarea class="tdta gu" id="tdta-${k}">${esc(x.t)}</textarea><div class="mgmute mgsmall">Editing · the pravachan text itself is not changed</div>${from(x)}<div class="mgbtns"><button class="mgbtn p" data-mg="td" data-td="save" data-k="${k}">✓ Save and use</button><button class="mgbtn" data-mg="td" data-td="cancel" data-k="${k}">Cancel</button></div>`}
+  if(P&&!(S&&S.chg))return `<div class="tdh"><span>${head}</span><span class="tdck">✓ Chosen</span></div><a class="tdq gu" href="#${esc(P.h)}" target="_blank">${esc(P.t)}</a>${from(P)}<div class="mgbtns"><button class="mgbtn s" data-mg="td" data-td="chg" data-k="${k}">Change</button><button class="mgbtn s" data-mg="td" data-td="auto" data-k="${k}">Use automatic pick</button></div>`;
+  if(!S||!S.cur)return `<div class="tdh"><span>${head}</span></div><p class="mgmute">${S&&S.none?'No more suggestions.':'Finding a thought…'}</p>`;
+  const x=S.cur,L=TDL[x.k]||TDL.any;
+  return `<div class="tdh"><span>${head}</span><span class="tdsrc ${L[1]}">${L[0]}</span></div><div class="tdq gu">${esc(x.t)}</div>${from(x)}<div class="mgmute mgsmall">Suggestion ${S.n} · <a href="#${esc(x.h)}" target="_blank">Open the pravachan</a></div>
+  <div class="mgbtns tdbt"><button class="mgbtn tdyes" data-mg="td" data-td="yes" data-k="${k}">✓ Use this</button><button class="mgbtn tdno" data-mg="td" data-td="no" data-k="${k}">✗ Another</button><button class="mgbtn" data-mg="td" data-td="edit" data-k="${k}">Edit</button>${P?`<button class="mgbtn" data-mg="td" data-td="keep" data-k="${k}">Keep chosen</button>`:''}</div>`};
+const tdDraw1=k=>{const e=$('tdc-'+k);if(!e)return;e.className='mgcard mgpad mgstack tdc'+(tdGet(k)&&!(TDS.st[k]&&TDS.st[k].chg)&&TDS.ed[k]==null?' ok':'');e.innerHTML=tdCard(k)};
+const tdDays=()=>{const t=new Date();t.setHours(12,0,0,0);t.setDate(t.getDate()+TDS.ab*7);return [...Array(7)].map((_,i)=>{const d=new Date(t);d.setDate(t.getDate()+i);return tdISO(d)})};
+const tdOpen=()=>{const t=new Date();const L=[...Array(7)].map((_,i)=>{const d=new Date(t);d.setDate(t.getDate()+1+i);return tdISO(d)});return L.filter(k=>!tdGet(k)).length};
+const mgTod=()=>mgHead('Thought of the day','Pick one thought for each day. Days you skip get the automatic pick, as before.')+
+  `<div class="tdwk"><button class="mgbtn" data-mg="td" data-td="prev" aria-label="Earlier week">‹</button><b id="tdwk"></b><button class="mgbtn" data-mg="td" data-td="nextw" aria-label="Later week">›</button></div><p class="mgmute tdprog" id="tdprog"></p><div class="mgstack" id="tdlist"></div>`;
+const tdInit=async()=>{await tdLoadP();await tdWeek()};
+const tdWeek=async()=>{const D=tdDays();const f=k=>{const [y,m,d]=k.split('-').map(Number);return TDW[new Date(y,m-1,d).getDay()]+' '+d+' '+MON3[m]};
+  $('tdwk').textContent=f(D[0])+' – '+f(D[6]);$('tdlist').innerHTML=D.map(k=>`<div id="tdc-${k}" class="mgcard mgpad mgstack tdc"></div>`).join('');tdProg();
+  for(const k of D){tdDraw1(k);if(!tdGet(k)&&!(TDS.st[k]&&TDS.st[k].cur)){await tdNext(k).then(x=>{if(!x)TDS.st[k].none=1});tdDraw1(k)}}};
+const tdProg=()=>{const D=tdDays();const e=$('tdprog');if(e)e.textContent=D.filter(tdGet).length+' of 7 days chosen'};
+const tdSave=async(k,x)=>{const P=TDS.P,A=TDS.A;const was=!!A[k];delete P[k];delete A[k];if(x){const v={t:x.t,h:x.h,by:x.by,line:x.line,share:{...x.share,t:x.t},avm:!!x.avm};(x.avm?A:P)[k]=v}
+  const fl=[[TODF,{days:P}]];if(x&&x.avm||was)fl.push([TODA,{days:A}]);const [y,m,d]=k.split('-').map(Number);
+  await mgPut(fl,(x?'Thought of the day chosen for ':'Thought of the day set back to automatic for ')+d+' '+MON3[m]);if(x&&x.avm)await mgAcl()};
+const mgTodAct=async(a,b)=>{const k=b.dataset.k;
+  if(a==='prev'||a==='nextw'){TDS.ab+=a==='prev'?-1:1;await tdWeek();return}
+  const S=TDS.st[k]||(TDS.st[k]={srcs:null,si:0,buf:[],n:0,cur:null});
+  if(a==='no'){mgBusy(b,1,'Finding…');const x=await tdNext(k);if(!x)S.none=1;tdDraw1(k);return}
+  if(a==='chg'){S.chg=1;if(!S.cur){tdDraw1(k);await tdNext(k)}tdDraw1(k);return}
+  if(a==='keep'){S.chg=0;tdDraw1(k);return}
+  if(a==='edit'){TDS.ed[k]={x:{...S.cur}};tdDraw1(k);$('tdta-'+k).focus();return}
+  if(a==='cancel'){delete TDS.ed[k];tdDraw1(k);return}
+  if(a==='yes'||a==='save'){const x=a==='save'?{...TDS.ed[k].x,t:$('tdta-'+k).value.replace(/\s+/g,' ').trim()}:S.cur;if(!x||!x.t)return;mgBusy(b,1,'Saving…');
+    try{await tdSave(k,x);delete TDS.ed[k];S.chg=0;S.cur=null;say('Chosen for '+k.slice(8).replace(/^0/,'')+' '+MON3[+k.slice(5,7)])}catch(e){mgBusy(b,0);say('Could not save: '+MGERR(e));return}tdDraw1(k);tdProg();return}
+  if(a==='auto'){mgBusy(b,1,'Saving…');try{await tdSave(k,null);say('This day goes back to the automatic pick')}catch(e){say('Could not save: '+MGERR(e))}S.chg=0;if(!S.cur)await tdNext(k);tdDraw1(k);tdProg()}};
+/* highlights -> auto schedule for days with nothing dated (each highlight at most once a year) */
+const TODU='tod/auto.json',TODUA='tod/auto-avm.json';
+const tdAutoBuild=async()=>{if(!HL||!HL.length)return 0;const g=async p=>{try{return JSON.parse(await PSync.content(p)).days||{}}catch(e){return {}}};
+  const [U,UA]=await Promise.all([g(TODU),g(TODUA)]);if(!TDS.P)await tdLoadP();
+  const now=new Date();now.setHours(12,0,0,0);const today=tdISO(now);const old=new Date(now);old.setDate(old.getDate()-365);const oldK=tdISO(old);
+  const keep={},keepA={};for(const[k,v]of Object.entries(U))if(k<today&&k>=oldK)keep[k]=v;for(const[k,v]of Object.entries(UA))if(k<today&&k>=oldK)keepA[k]=v;
+  const used=new Set([...Object.values(keep),...Object.values(keepA),...Object.entries({...TDS.P,...TDS.A}).filter(([k])=>k>=oldK).map(([,v])=>v)].map(x=>x.t));
+  const dated=new Set();const md=dt=>dt[0]+'-'+dt[1];
+  const avmIds=new Set();try{const pv=await loadPV();for(const s of pv.sections||[])for(const u of s.subs||[])for(const it of u.items||[]){if(s.id==='gosthi'||u.avm)avmIds.add(it.id);const dt=tdDate((it.sub||'')+' '+(it.title||''));if(dt)dated.add(md(dt))}}catch(e){}
+  try{const pp=await loadPP();for(const f of pp.folders||[])for(const it of f.items||[]){const dt=tdDate(it.sub);if(dt)dated.add(md(dt))}}catch(e){}
+  try{const l=await loadLib(true),ex=await loadExtras();for(const t of ex.thoughts||[]){if(!l.some(x=>x.id===t.issue))continue;const is=await loadIssue(t.issue);const a=articleOf(is,t.b);const dt=tdDate((a.subs||[]).join(' '));if(dt)dated.add(md(dt))}}catch(e){}
+  const pool=[];const G=hlGroups().filter(x=>{const n=x.t.trim().split(/\s+/).length;return n>=5&&n<=70}).sort((a,b)=>(a.ts||0)-(b.ts||0));
+  const c0=cur;try{for(const x of G){const t=x.t.replace(/\s*\n\s*/g,' ').trim();if(used.has(t))continue;try{const is=await loadIssue(x.issue);const a=articleOf(is,x.b)||is.articles[0];cur=is;
+      const by=guBy(a,x.b)||(!isBK(is)?shortSwami(a):'')||is.by||BKBY[x.issue]||'';const name=spokenOf(a,is,x.b)||issueName(is);
+      pool.push({t,h:'issue-'+x.issue+'--'+x.b,by,line:name,share:{t,title:isSV(is)?'':a.title,name,by},avm:avmIds.has(x.issue),hl:1})}catch(e){}}}finally{cur=c0}
+  const N={...keep},NA={...keepA};let i=0;const d=new Date(now);
+  for(let n=0;n<365&&i<pool.length;n++,d.setDate(d.getDate()+1)){if(dated.has((d.getMonth()+1)+'-'+d.getDate()))continue;const k=tdISO(d);const x=pool[i++];(x.avm?NA:N)[k]=x}
+  const fl=[];if(JSON.stringify(N)!==JSON.stringify(U))fl.push([TODU,{days:N}]);if(JSON.stringify(NA)!==JSON.stringify(UA))fl.push([TODUA,{days:NA}]);
+  if(fl.length){await mgPut(fl,'');if(fl.some(f=>f[0]===TODUA))await mgAcl()}return pool.length};
 const mgNavCounts=async()=>{try{const L=MGR.L||(MGR.L=await PSync.readers());const n=L.length;if($('mgnr'))$('mgnr').textContent=n;if($('mgrc'))$('mgrc').textContent=n}catch(e){}};
 let mgH='';
 const mgRoute=async()=>{const h=mgH;const p=h.split('/').map(decodeURIComponent);await mgLoad();const v=p[1]||'';let act='overview',main;
@@ -423,11 +536,15 @@ const mgRoute=async()=>{const h=mgH;const p=h.split('/').map(decodeURIComponent)
   else if(v==='patrika'){act='patrika';main=mgPatrika(p[2])}
   else if(v==='faxes'){act='faxes';main=mgFaxes(p[2])}
   else if(v==='readers'){act='readers';main=mgReaders()}
+  else if(v==='tod'){act='tod';main=mgTod()}
   else main=mgOverview();
   app.innerHTML=mgShell(act,main);
   try{const w=await PSync.who();if(w&&$('mgwho'))$('mgwho').textContent='Signed in'}catch(e){}
-  if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();
+  if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();else if(v==='tod')await tdInit();else if(!v){try{await tdLoadP();const n=tdOpen();const e=$('mgnudge');if(e&&n){e.hidden=false;e.textContent='💭 '+n+' day'+(n>1?'s':'')+' in the next week '+(n>1?'have':'has')+' no thought chosen yet. Choose now →'}}catch(e){}}
+  if(!TDS.auto){TDS.auto=1;setTimeout(()=>tdAutoBuild().catch(e=>console.warn('tod auto',e)),1500)}
   mgNavCounts()};
+const mgAvm=async b=>{const on=b.checked;const fax=b.dataset.k==='fax';const o=fax?MGF.c:MGS.f&&MGS.f.obj;if(!o)return;b.disabled=true;
+  try{if(on)o.avm=true;else delete o.avm;const n0=o.name;await mgPut([[fax?'faxes/index.json':'paravani/index.json',fax?MG.fx:MG.pv]],(on?'Marked ':'Unmarked ')+n0+(on?' AVM only':' (open to all)'));say(on?n0+' is now AVM only':n0+' is open to all readers')}catch(e){b.checked=!on;say('Could not save: '+MGERR(e))}b.disabled=false};
 const manageView=async h=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';return}mgH=h;document.body.classList.add('mgmode');tabbar.hidden=true;document.title='Manage · HP Aachaman';MGR.L=null;
   app.innerHTML='<div class="mg2"><p class="mgmute" style="padding:40px">Loading…</p></div>';
   await mgRoute();
@@ -437,6 +554,8 @@ const manageView=async h=>{cur=null;if(!GATED||!isAdmin()){location.hash='librar
       if(a==='apub'){await mgAddPub(b);return}
       if(['pread','pthrm','pedit','rmissue','ppub'].includes(a)){await mgPatAct(a,b);return}
       if(a.startsWith('fax')||a==='newcat'){await mgFaxAct(a,b);return}
-      if(['rchk','radd','rrm'].includes(a)){await mgRAct(a,b);return}
+      if(['rchk','radd','rrm','rgnew','rgrp'].includes(a)){await mgRAct(a,b);return}
+      if(a==='avm'){await mgAvm(b);return}
+      if(b.dataset.td){await mgTodAct(b.dataset.td,b);return}
       await mgSecAct(a,b)}catch(x){say('Something went wrong: '+MGERR(x))}};
   window.addEventListener('hashchange',()=>{app.onclick=null;if(!location.hash.startsWith('#manage')){document.body.classList.remove('mgmode');tabbar.hidden=false}},{once:true})};
