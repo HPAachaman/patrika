@@ -126,7 +126,7 @@ const crumbs=l=>l.length?`<nav class="crumbs" aria-label="You are here">${l.map(
 const crumbFor=is=>{const id=is.id;const H=['Home','library'];
   if(isVB(id))return [H,['Granths','granths']];if(isND(id))return [H];if(isSV(id))return [H,['Swamini Vato','sv']];
   if(/^bk-pp-/.test(id)){const f=ppIdx&&ppIdx.folders&&ppIdx.folders.find(f=>f.items.some(x=>x.id===id));return [H,['Pardarshi Paravani','pardarshi'],...(f?[[f.name,'pardarshi-'+f.id.slice(3)]]:[])]}
-  if(isGS(id)&&pvIdx){for(const x of pvIdx.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id))return [H,...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani','paravani'],[x.name,'']]),...(u.items.length>1?[[u.name,'pvs-'+x.id+'-'+u.id]]:[])]}
+  if(isGS(id)&&pvIdx){for(const x of pvIdx.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id))return [H,...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani','paravani'],[x.name,'']]),...(u.items.length>1?[[u.name,'pvs-'+x.id+'-'+u.id]]:[]),...(yrsOf(x,u).length>1?(()=>{const y=itYear(u.items.find(i=>i.id===id));return [[y||'Other','pvs-'+x.id+'-'+u.id+'~'+(y||'other')]]})():[])]}
   if(/^bk-g-/.test(id))return [H,['Granths','granths']];if(isBK(id))return [H,['Paravani','paravani']];return [H,['Patrika','patrika']]};
 const ppFolderView=async fid=>{cur=null;const d=await loadPP();const f=d.folders.find(x=>x.id===fid);if(!f){location.hash='pardarshi';return}
   app.innerHTML=bar(f.name)+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],['Pardarshi Paravani','pardarshi']])}<h1>${esc(f.name)}</h1>${f.sub?`<p>${esc(f.sub)}</p>`:''}</div>
@@ -178,8 +178,16 @@ const pvDocView=async key=>{cur=null;const [k,id]=key.split('--');const d=await 
   <div class="vnav"><button class="ib${prev?'':' edge'}" data-pvgo="${prev?esc(k+'--'+prev.id):''}" aria-label="Previous">←</button><a class="vmid" href="#pvs-${esc(k)}">${esc(b.name)}</a><button class="ib${next?'':' edge'}" data-pvgo="${next?esc(k+'--'+next.id):''}" aria-label="Next">→</button></div><div class="foot"></div></div>`;
   app.querySelectorAll('[data-pvgo]').forEach(e=>e.onclick=()=>{if(e.dataset.pvgo)location.replace('#pvd-'+e.dataset.pvgo)});
   document.title=p.title+' · HP Aachaman'};
-const pvSubView=async k=>{cur=null;const d=await loadPV();let x,b;for(const s of d.sections)for(const u of s.subs)if(s.id+'-'+u.id===k){x=s;b=u}
+const itYear=it=>{const t=tdDate((it.sub||'')+' '+(it.title||''));if(t)return String(t[2]);const m=String(it.sub||'').match(/\b(19|20)\d\d\b/);return m?m[0]:''};
+const yrsOf=(x,b)=>x&&x.id==='akshar'&&b.items?[...new Set(b.items.map(itYear))].sort((p,q)=>(q||'0').localeCompare(p||'0')):[];
+const pvSubView=async k=>{cur=null;const d=await loadPV();let YR=null;if(k.includes('~')){[k,YR]=k.split('~')}let x,b;for(const s of d.sections)for(const u of s.subs)if(s.id+'-'+u.id===k){x=s;b=u}
   if(!b){app.innerHTML=bar('Paravani')+'<div class="wrap"><p class="empty">Not found.</p></div>';return}const L=b.pdfs||[];
+  const YS=b&&b.items?yrsOf(x,b):[];
+  if(b.items&&YS.length>1&&YR==null){app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],['Akshar Vani','akshar']])}<h1>${esc(b.name)}</h1><p>${esc(x.name)}</p></div>
+  <div class="issues">${YS.map(y=>`<a class="row" href="#pvs-${esc(k)}~${esc(y||'other')}"><span style="flex:1"><b class="en">${esc(y||'Other')}</b></span><span aria-hidden="true">→</span></a>`).join('')}</div><div class="foot"></div></div>`;document.title=b.name+' · HP Aachaman';return}
+  if(b.items&&YR!=null){const yy=YR==='other'?'':YR;const IT=b.items.filter(it=>itYear(it)===yy).sort((p,q)=>{const a=tdDate(p.sub),c=tdDate(q.sub);return a&&c?(a[2]-c[2])||(a[0]-c[0])||(a[1]-c[1]):0});const W=((b.items[0]&&b.items[0].sub||'').match(/^(Pravachan|Sabha)/)||[,'Pravachan'])[1];const nm=yy||'Other';
+    app.innerHTML=bar(nm,{sub:b.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],['Akshar Vani','akshar'],[b.name,'pvs-'+k]])}<h1>${esc(nm)}</h1><p>${esc(b.name)}</p></div>
+  <div class="issues">${IT.map((it,ix)=>`<a class="row" href="#issue-${esc(it.id)}"><span style="flex:1"><b>${esc(it.title)}</b><small>${esc(String(it.sub||'').replace(/^(Pravachan|Sabha) \d+/,()=>W+' '+(ix+1)))}${likeOf(it.id,1)?' · ♥':''}${FAVS.some(f=>f.issue===it.id)?' · ★':''}</small>${libPct(it.id)?`<span class="mini"><i style="width:${libPct(it.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join('')||'<p class="empty">Nothing here.</p>'}</div><div class="foot"></div></div>`;document.title=nm+' · '+b.name+' · HP Aachaman';return}
   if(b.items){app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani','paravani'],[x.name,'']])])}<h1>${esc(b.name)}</h1><p>${esc(x.name)}${b.sub?' · '+esc(b.sub):''}</p></div>
   <div class="issues">${b.items.map(it=>`<a class="row" href="#issue-${esc(it.id)}"><span style="flex:1"><b>${esc(it.title)}</b><small>${esc(it.sub)}${likeOf(it.id,1)?' · ♥':''}${FAVS.some(f=>f.issue===it.id)?' · ★':''}</small>${libPct(it.id)?`<span class="mini"><i style="width:${libPct(it.id)}%"></i></span>`:''}</span><span aria-hidden="true">→</span></a>`).join('')}</div><div class="foot"></div></div>`;document.title=b.name+' · HP Aachaman';return}
   app.innerHTML=bar(b.name,{sub:x.name})+`<div class="wrap"><div class="ihead">${crumbs([['Home','library'],...(x.id==='akshar'?[['Akshar Vani','akshar']]:[['Paravani','paravani'],[x.name,'']])])}<h1>${esc(b.name)}</h1><p>${esc(x.name)} · ${L.length} PDFs</p></div>
@@ -400,7 +408,7 @@ const issueView=async(id,opt={})=>{
     <div class="txt">${a.blocks.map((b,i)=>blockHTML(b,a.id+'-'+i)).join('')}</div>
     ${nx&&!isSV(is)?`<button class="nextart" data-goto="${esc(nx.id)}"><small>Next article</small><b>${esc(nx.title)}</b><span aria-hidden="true">→</span></button>`:''}</section>`}).join('');
   const extra=`<button class="ib" data-do="index" aria-label="Contents">${I.list}</button><button class="ib" data-do="speak" aria-label="Read aloud">${I.speak}</button><button class="ib" data-do="look" aria-label="Text size and theme">Aa</button>`;
-  const pa=pp&&is.articles[0],pcr=crumbFor(is),pcoll=pcr.length>1?pcr[pcr.length-1][0]:'';
+  const pa=pp&&is.articles[0],pcr=crumbFor(is),pcoll=(()=>{const c=pcr.filter(x=>!String(x[1]).includes('~'));return c.length>1?c[c.length-1][0]:''})();
   app.innerHTML=bar(issueName(is),{sub:'',extra:pp?extra.replace(/<button class="ib" data-do="index"[^>]*>.*?<\/button>/,''):extra,prog:true})+`<div class="wrap"><div class="ihead">${crumbs(pcr)}${pa?`<h1 class="gu pph">${esc(pa.title)}</h1><p>${esc([pcoll,...(pa.subs||[])].filter(Boolean).filter((x,k,A)=>A.indexOf(x)===k).join(' · '))}</p>`:`<h1 class="en">${esc(issueName(is))}</h1>${is.vol?`<p>${esc(volText(is.vol))}</p>`:''}`}</div>
     ${isSV(is)?svHead(is):isPP(is)?'':`<h3 class="cap">Contents</h3><ol class="toc" id="toc">${tocHTML(is,ex,null)}</ol>`}${arts}
     <div class="end">End of ${esc(sv&&!isND(is)?'Prakaran '+svNum(is):issueName(is))}</div>
