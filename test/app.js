@@ -487,27 +487,27 @@ const qDate=q=>{const t=toAsc(q).trim();let m;
   if((m=t.match(/^((?:19|20)\d\d)[-/](\d{1,2})$/)))return {y1:+m[1],y2:+m[1],m:+m[2]};
   if((m=t.match(/^(\d{1,2})?\s*([A-Za-z]{3,9}|[઀-૿]{2,9})\.?,?\s+((?:19|20)\d\d)$/))&&monOf(m[2]))return {y1:+m[3],y2:+m[3],m:monOf(m[2]),d:m[1]?+m[1]:0};
   return null};
-const SEX={all:['સુહૃદભાવ','ગોપીભાવ','1984','Ukai'],pat:['સુહૃદભાવ','ભક્તિ','2024'],sv:['માહાત્મ્ય','મોક્ષ','અક્ષરધામ'],pv:['સુહૃદભાવ','1984','Dec 1978','Ukai','Chhavani'],gr:['નિષ્ઠા','આજ્ઞા','સુહૃદભાવ']};
+const SEX={all:['સુહૃદભાવ','ગોપીભાવ','1984','Ukai'],pat:['સુહૃદભાવ','ભક્તિ','2024'],sv:['માહાત્મ્ય','મોક્ષ','અક્ષરધામ'],pv:['સુહૃદભાવ','1984','Dec 1978','Ukai','Chhavani'],gr:['નિષ્ઠા','આજ્ઞા','સુહૃદભાવ'],pp:['સરળતા','1982','Dec 1979'],ak:['સેવા','2024','Switzerland']};
 const searchView=async()=>{
   cur=null;
   app.innerHTML=bar('Search')+`<div class="wrap"><div class="ihead"><h1>Search</h1></div>
-    <div class="seg sseg" role="group" aria-label="Search in"><button data-scope="all">All</button><button data-scope="pat">Patrika</button><button data-scope="sv">Swamini Vato</button><button data-scope="pv">Paravani</button><button data-scope="gr">Granths</button></div>
+    <div class="seg sseg" role="group" aria-label="Search in"><button data-scope="all">All</button><button data-scope="pat">Patrika</button><button data-scope="sv">Swamini Vato</button><button data-scope="pv">Paravani</button><button data-scope="pp">Pardarshi Paravani</button><button data-scope="ak">Akshar Vani</button><button data-scope="gr">Granths</button></div>
     <input id="sq" type="search" placeholder="A word, a year (1984) or a place (Ukai)" autocomplete="off" class="field">
     <p class="hint snote" id="snote"></p><div class="sfilt" id="sfilt"></div><div id="shint"></div>
     <p class="hint" id="sinfo"></p><div id="sres"></div></div>`;
-  let t,scope=store.get('pv.sscope2','all');const NOTE={all:'Searches Patrika, Swamini Vato, Paravani, Pardarshi Paravani, Akshar Vani and Granths.',pv:'Includes Paravani, Pardarshi Paravani and Akshar Vani.'};const IX={};let F={c:'',y1:'',y2:''};
+  let t,scope=(s0=>['all','pat','sv','pv','pp','ak','gr'].includes(s0)?s0:'all')(store.get('pv.sscope2','all'));const NOTE={all:'Searches Patrika, Swamini Vato, Paravani, Pardarshi Paravani, Akshar Vani and Granths.',pv:'Gosthis and Sadhak Shibirs.'};const IX={};let F={c:'',y1:'',y2:''};
   const drawScope=()=>{app.querySelectorAll('[data-scope]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scope===scope));const n=$('snote');if(n)n.textContent=NOTE[scope]||''};drawScope();
   app.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-scope]');if(!b)return;scope=b.dataset.scope;store.set('pv.sscope2',scope);F={c:'',y1:'',y2:''};drawScope();setup()});
   const collOf=async id=>{if(isSV(id))return issueName(id);if(/^bk-pp-/.test(id)){const d=await loadPP();const f=(d.folders||[]).find(f=>f.items.some(x=>x.id===id));return f?f.name:'Pardarshi Paravani'}
     if(isBK(id)){const d=await loadPV().catch(()=>null);if(d)for(const x of d.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id)||u.book===id)return u.name;return BKN[id]||''}return ''};
-  const load=async(sc=scope)=>{if(sc==='all')return loadAll();if(IX[sc])return IX[sc];const l=sc==='sv'?(await loadSV()).prakarans:sc==='pv'?[...pvBooks(await loadPV()),...(await loadPP().catch(()=>({books:[]}))).books]:sc==='gr'?(await loadGR()).books:await loadLib();
+  const load=async(sc=scope)=>{if(sc==='all')return loadAll();if(IX[sc])return IX[sc];const l=sc==='sv'?(await loadSV()).prakarans:sc==='pv'?pvBooks((d=>({...d,sections:d.sections.filter(x=>x.id!=='akshar')}))(await loadPV())):sc==='ak'?pvBooks((d=>({...d,sections:d.sections.filter(x=>x.id==='akshar')}))(await loadPV())):sc==='pp'?(await loadPP().catch(()=>({books:[]}))).books:sc==='gr'?(await loadGR()).books:await loadLib();
     const docs=[],paras=[];if(sc!=='pat')$('sinfo').textContent='Loading (first time takes a moment)…';
     for(const x of l){try{const is=await loadIssue(x.id);const coll=sc==='pat'?'':await collOf(is.id);
       for(const a of is.articles){const one=isPP(is)||isSV(is);const dt=dateOf((a.subs||[]).join(' ')+' '+a.title)||(sc==='pat'?{y:is.year,m:is.month}:dateOf(is.vol||''));
         const d={is,a,coll:coll||(sc==='pat'?'Patrika':sc==='sv'?'Swamini Vato':sc==='gr'?'Granths':''),dt,href:'#issue-'+is.id+(one?'':'--'+a.id),title:a.title,ctx:issueName(is)+((a.subs||[]).find(x=>/\d/.test(toAsc(x)))?' · '+(a.subs||[]).find(x=>/\d/.test(toAsc(x))).replace(/^(Pravachan|Gosthi) \d+ · /,''):'')};docs.push(d);
         a.blocks.forEach((b,k)=>paras.push({d,b:a.id+'-'+k,x:plain(b.x)}))}}catch(e){}}
     return IX[sc]={docs,paras}};
-  const loadAll=()=>{if(!IX.all){IX.all={docs:[],paras:[],done:0};(async()=>{for(const p of ['pat','sv','pv','gr']){try{const r=await load(p);IX.all.docs.push(...r.docs);IX.all.paras.push(...r.paras)}catch(e){}IX.all.done++;if(scope==='all'&&$('sq')){if(IX.all.done===4)setup();else run()}}})()}return IX.all};
+  const loadAll=()=>{if(!IX.all){IX.all={docs:[],paras:[],done:0};(async()=>{for(const p of ['pat','sv','pv','pp','ak','gr']){try{const r=await load(p);IX.all.docs.push(...r.docs);IX.all.paras.push(...r.paras)}catch(e){}IX.all.done++;if(scope==='all'&&$('sq')){if(IX.all.done===6)setup();else run()}}})()}return IX.all};
   const passF=d=>(!F.c||d.coll===F.c)&&(!F.y1||(d.dt&&d.dt.y>=+F.y1))&&(!F.y2||(d.dt&&d.dt.y<=+F.y2));
   const setup=async()=>{const sf=$('sfilt');sf.innerHTML='';$('shint').innerHTML='';const {docs}=await load();
     const colls=[...new Set(docs.map(d=>d.coll).filter(Boolean))];const yrs=[...new Set(docs.map(d=>d.dt&&d.dt.y).filter(Boolean))].sort();
@@ -528,7 +528,7 @@ const searchView=async()=>{
       info.textContent=L.length?`${L.length} from ${q}`:`Nothing dated ${q} here. Try another section or just the year.`;res.innerHTML=`<div class="tlist">${L.slice(0,300).map(row).join('')}</div>`;return}
     const ql=q.toLowerCase();const th=docs.filter(d=>passF(d)&&(d.title+' '+d.ctx+' '+d.coll).toLowerCase().includes(ql));
     const hits=[];let total=0;for(const r of paras){if(!passF(r.d))continue;const xl=r.x.toLowerCase();let i=xl.indexOf(ql);if(i<0)continue;let c=0;while(i>=0){c++;i=xl.indexOf(ql,i+ql.length)}total+=c;hits.push(r)}
-    const still=scope==='all'&&IX.all&&IX.all.done<4?' · still searching…':'';info.textContent=th.length||hits.length?`${th.length} in titles · ${total} times in the text${still}`:still?'Searching…':'Nothing found. Try a shorter word, or another section.';
+    const still=scope==='all'&&IX.all&&IX.all.done<6?' · still searching…':'';info.textContent=th.length||hits.length?`${th.length} in titles · ${total} times in the text${still}`:still?'Searching…':'Nothing found. Try a shorter word, or another section.';
     const snipOf=r=>{const i=r.x.toLowerCase().indexOf(ql);let st=Math.max(0,i-70),en=Math.min(r.x.length,i+q.length+110);if(st>0){const k=r.x.lastIndexOf(' ',st);st=k<0?0:k+1}if(en<r.x.length){const k=r.x.indexOf(' ',en);en=k<0?r.x.length:k}
       return (st?'…':'')+esc(r.x.slice(st,i))+'<mark class="hl">'+esc(r.x.slice(i,i+q.length))+'</mark>'+esc(r.x.slice(i+q.length,en))+(en<r.x.length?'…':'')};
     const txt=hits.slice(0,200).map(r=>`<a class="row hit" href="#issue-${esc(r.d.is.id)}--${esc(r.b)}"><span><small>${isSV(r.d.is)?esc(issueName(r.d.is))+(vatOf(r.d.is,r.b)?' · Vat '+vatOf(r.d.is,r.b):''):esc(r.d.title)+' · '+esc(r.d.ctx)}</small><span class="snip">${snipOf(r)}</span></span></a>`).join('')+(hits.length>200?'<p class="empty">Showing the first 200. Add another word to narrow it down.</p>':'');
