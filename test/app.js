@@ -15,6 +15,8 @@ const say=(t,ms=2600)=>{say.at=Date.now();toast.textContent=t;toast.style.displa
 let fs=store.get(K.fs,19);
 const setFs=v=>{fs=Math.max(14,Math.min(30,v));document.documentElement.style.setProperty('--fs',fs+'px');store.set(K.fs,fs)};
 setFs(fs);
+const LSP=[['Close',1.5,4],['Normal',1.8,6],['Wide',2.1,8],['Extra wide',2.4,10]];let lsp=store.get('patrika.lsp',1.8);
+const setLsp=v=>{lsp=LSP.some(o=>o[1]===v)?v:1.8;document.documentElement.style.setProperty('--lh',lsp);store.set('patrika.lsp',lsp)};setLsp(lsp);
 const THEMES=[['auto','Auto'],['light','Light'],['sepia','Sepia'],['dark','Night']];
 let theme=store.get(K.theme,'auto');
 const setTheme=t=>{theme=t;const r=document.documentElement;if(t==='auto')r.removeAttribute('data-theme');else r.dataset.theme=t;store.set(K.theme,t);
@@ -1366,7 +1368,7 @@ const helpView=()=>{
   <h3>Like, Favourite, Highlight and Tags</h3><p><b>♡ Like</b> keeps a vat, a pravachan or a fax. <b>☆ Favourite</b> is for up to 10 things you are studying now; the Favourites tab opens them in one tap. <b>Highlight</b>: press and hold a word, drag over the lines you want, then tap Highlight. <b>Tags</b> are your own topics, so you can find things later. Likes, highlights and tags all show under <b>Highlights</b>.</p>
   <h3>Search</h3><p>Search looks through everything, or pick one section. Type a word, a year (1984), a month (Dec 1978) or a place (Ukai). Common words like સ્વામીજી appear almost everywhere, so add a second word.</p>
   <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos. Faxes can't be shared as quotes.</p>
-  <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, choose a font, and pick Light, Sepia or Night.</p>
+  <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, change the line spacing, choose a font, and pick Light, Sepia or Night.</p>
   <h3>Read aloud</h3><p>Tap ${I.speak} to have the text read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
   <h3>Your account</h3><p>Your highlights, likes, favourites and reading place follow your sign-in on every device. <a href="#sync">Your account</a> shows who is signed in, and lets you sign out.</p>
   <div class="foot">HP Aachaman</div></div>`;
@@ -1555,12 +1557,14 @@ const FONTS=[['std','Standard','"Noto Sans Gujarati"'],['kohinoor','Kohinoor','"
 const fontsHere=()=>FONTS.filter(f=>!f[3]||hasFont(f[3]));
 let rfont=store.get('patrika.font','std');if(!fontsHere().some(f=>f[0]===rfont))rfont='std';const applyFont=()=>{FONTS.forEach(([k])=>document.documentElement.classList.toggle('f-'+k,k===rfont&&k!=='std'))};applyFont();
 const lookSheet=()=>{
-  openSheet(`<h3>Text size, font and theme</h3>
+  openSheet(`<h3>Text size, spacing, font and theme</h3>
   <p class="hint">Text size</p><div class="btns" style="grid-template-columns:1fr auto 1fr;align-items:center"><button data-fs="-1" aria-label="Smaller text" style="font-size:15px">A−</button><b style="padding:0 10px">${fs}</b><button data-fs="1" aria-label="Larger text" style="font-size:22px">A+</button></div>
+  <p class="hint" style="margin-top:16px">Line spacing</p><div class="lsp">${LSP.map(([l,v,g])=>`<button data-lsp="${v}"${lsp===v?' class="on"':''} aria-pressed="${lsp===v}"><span class="ic" style="gap:${g/2}px"><i></i><i></i><i></i></span>${l}</button>`).join('')}</div>
   <p class="hint" style="margin-top:16px">Theme</p><div class="themes">${THEMES.map(([k,l])=>`<button data-theme-set="${k}" class="sw${theme===k?' on':''}" aria-pressed="${theme===k}"><i class="tile tile-${k}">ક</i>${l}</button>`).join('')}</div>
   <p class="hint" style="margin-top:16px">Font</p><div class="fonts">${fontsHere().map(([k,l,f])=>`<button data-font="${k}"${rfont===k?' class="on"':''} aria-pressed="${rfont===k}"><i style='font-family:${f}'>કલ્યાણ</i>${l}</button>`).join('')}</div>
   <div class="btns" style="grid-template-columns:1fr;margin-top:16px"><button data-x="close">Done</button></div>`);
   panel.querySelector('[data-x="close"]').addEventListener('click',closeSheet);
+  panel.querySelector('.lsp').addEventListener('click',e=>{const b=e.target.closest('[data-lsp]');if(!b)return;const p=store.get(K.pos,{});setLsp(+b.dataset.lsp);lookSheet();if(cur&&p[cur.id]&&!jumpCtx){const el=app.querySelector(`[data-b="${CSS.escape(p[cur.id].b)}"]`);el&&el.scrollIntoView({block:'start'})}});
   panel.querySelector('.fonts').addEventListener('click',e=>{const b=e.target.closest('[data-font]');if(!b)return;rfont=b.dataset.font;store.set('patrika.font',rfont);applyFont();lookSheet()});
 };
 /* ---------- share a quote as an image ---------- */
