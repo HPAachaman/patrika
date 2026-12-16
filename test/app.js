@@ -1134,6 +1134,8 @@ const fxHTML=(book,a,blk,bid,spot)=>{const o=spot&&spot.orig||blk.o;
   <p class="fxhint">Saved straight to the app for every reader, and logged so later updates keep it.</p></div>`};
 /* Pardarshi only: play the recording near this paragraph (audio on Google Drive) */
 let FXA=null;const fxAudData=async()=>FXA||(FXA=await fxGet('pardarshi/audio.json').then(x=>Array.isArray(x)?null:x));
+const FXDUR='manage/audio-dur.json';let FXD=null;const fxDur=async()=>{if(FXD)return FXD;const d=await fxGet(FXDUR);return FXD=(d&&!Array.isArray(d))?d:{}};
+const fxDurSave=async(fid,sec)=>{try{const d=await fxGet(FXDUR);const o=(d&&!Array.isArray(d))?d:{};o[fid]=sec;FXD={...(FXD||{}),...o};await PSync.putContent(FXDUR,JSON.stringify(o),'')}catch(e){}};
 const fxClock=t=>{t=Math.max(0,t|0);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
 const fxAudio=async(id,book,bid)=>{const box=$('fxau');if(!box)return;const D=await fxAudData();const fk=(id.match(/^bk-pp-(\d+)-/)||[])[1];const files=D&&D.folders&&D.folders['pp-'+fk];
   if(!files||!files.length){box.innerHTML='<p class="fxhint">No recording found for this pravachan.</p>';return}
@@ -1152,8 +1154,11 @@ const fxAudio=async(id,book,bid)=>{const box=$('fxau');if(!box)return;const D=aw
   const drive=i=>`<a href="https://drive.google.com/file/d/${encodeURIComponent(files[i][0])}/view" target="_blank" rel="noopener">Open it in Google Drive</a>`;
   const go=()=>{const i=+sel.value;if(i<0){info.textContent='Pick the recording first.';return}
     if(loaded!==i){loaded=i;au.hidden=false;{const f=$('fxifr');if(f)f.remove()}$('fxjog').hidden=false;info.textContent='Loading the recording…';au.src=url(i);
-      au.onloadedmetadata=()=>{start=Math.max(0,frac*au.duration-20);seek(start);au.play().catch(()=>{});info.innerHTML=`Started at ${fxClock(start)} of ${fxClock(au.duration)}. If the line is not here, use « 15 s and 15 s ».`};
-      au.onerror=()=>{au.hidden=true;$('fxjog').hidden=true;const pc=Math.round(frac*100);let fr=$('fxifr');if(!fr){fr=document.createElement('iframe');fr.id='fxifr';fr.className='fxifr';fr.allow='autoplay';au.after(fr)}fr.src='https://drive.google.com/file/d/'+encodeURIComponent(files[i][0])+'/preview';info.innerHTML=`Playing in the Google Drive player. Press ▶ in it, then tap the wave about <b>${pc}%</b> of the way along (a little earlier is safer). ${drive(i)} if it does not load.`};
+      au.onloadedmetadata=()=>{start=Math.max(0,frac*au.duration-20);fxDur().then(D=>{if(!D[files[i][0]])fxDurSave(files[i][0],Math.round(au.duration))});seek(start);au.play().catch(()=>{});info.innerHTML=`Started at ${fxClock(start)} of ${fxClock(au.duration)}. If the line is not here, use « 15 s and 15 s ».`};
+      au.onerror=async()=>{au.hidden=true;$('fxjog').hidden=true;let fr=$('fxifr');if(!fr){fr=document.createElement('iframe');fr.id='fxifr';fr.className='fxifr';fr.allow='autoplay';au.after(fr)}fr.src='https://drive.google.com/file/d/'+encodeURIComponent(files[i][0])+'/preview';
+      const fid=files[i][0];const DU=await fxDur();const show=sec=>{const at=Math.max(0,frac*sec-20);$('fxwhen').innerHTML=`Go to about <b>${fxClock(at)}</b> in the player (the line should come within the next minute).`};
+      info.innerHTML=`Playing in the Google Drive player below. Press ▶ in it, then tap the wave to jump. ${drive(i)} if it does not load.<span class="fxwhen" id="fxwhen"></span><span class="fxdur">${DU[fid]?'':`Type the total length shown in the player (for example 30:16): <input id="fxdin" inputmode="numeric" placeholder="mm:ss" class="fxdin"> <button type="button" class="fxb fxdok" id="fxdok">Show time</button>`}</span>`;
+      if(DU[fid])show(DU[fid]);else{$('fxwhen').textContent=`The line is about ${Math.round(frac*100)}% of the way in.`;$('fxdok').onclick=async()=>{const m=String($('fxdin').value).trim().match(/^(?:(\d+):)?(\d+):(\d\d)$/);if(!m){$('fxwhen').textContent='Type it like 30:16 or 1:05:20.';return}const sec=(+(m[1]||0))*3600+(+m[2])*60+(+m[3]);show(sec);$('fxdin').parentNode.textContent='';fxDurSave(fid,sec)}}};
       au.load()}else{seek(start);au.play().catch(()=>{})}};
   $('fxplay').onclick=go;
   sel.onchange=()=>{localStorage.setItem(KP,sel.value);au.pause();loaded=-1;go()};
