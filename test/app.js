@@ -1129,9 +1129,26 @@ const fxHTML=(book,a,blk,bid,spot)=>{const o=spot&&spot.orig||blk.o;
   <label class="fxcap on" for="fxta">IN THE APP (edit here)</label><textarea id="fxta" class="gu" rows="6">${esc(blk.x)}</textarea>
   <div class="fxcap">ORIGINAL SOURCE TEXT</div>${o&&o!==blk.x?`<div class="fxo gu">${fxMark(o,blk.x)}</div><p class="fxhint">Yellow = words the computer changed or could not read.</p>`:`<p class="fxhint">Same as the app: the computer did not change this paragraph.</p>`}
   ${/^bk-pp-/.test(book.id||'')?'<div id="fxpdf" class="fxpdf"></div><div id="fxau" class="fxau"></div>':''}
+  ${FXSRC(book.id||'')?'<div id="fxpdf" class="fxpdf"></div>':''}
   ${spot&&spot.guess?`<p class="fxhint">My guess: <b class="gu">${esc(spot.guess)}</b></p>`:''}
   <p class="fxhint" id="fxinfo"></p><div class="fxbtns"><button type="button" class="fxb" id="fxno">Cancel</button><button type="button" class="fxb p" id="fxok">Save for everyone</button></div>
   <p class="fxhint">Saved straight to the app for every reader, and logged so later updates keep it.</p></div>`};
+/* scanned source books (page images + OCR line index): Basement Sabha */
+const FXSRC=id=>/^bk-pv-avd-staff-2022-\d+$/.test(id)?'basement':null;let FXSI={};
+const fxSrc=async(id,blk)=>{const box=$('fxpdf');if(!box)return;const set=FXSRC(id);box.innerHTML='<div class="fxcap on">ORIGINAL BOOK PAGE</div><p class="fxhint" id="fxpi">Loading the page…</p>';
+  let X=FXSI[set];if(!X){try{const d=JSON.parse(await PSync.content('srcpdf/'+set+'/index.json'));X={ys:Object.entries(d.years).map(([y,v])=>{let S='';const off=[];for(const l of v.lines){off.push(S.length);S+=l[3]}return {y,n:v.n,L:v.lines,S,off}})};FXSI[set]=X}catch(e){$('fxpi').textContent='The book pages have not been uploaded yet.';return}}
+  const nm=String(blk.o||blk.x).replace(/[^અ-હ]/g,'');let hit=null;
+  for(const f of [0,.33,.66]){const k0=Math.floor(nm.length*f),key=nm.slice(k0,k0+12);if(key.length<8)continue;for(const Y of X.ys){const j=Y.S.indexOf(key);if(j>=0){hit={Y,st:Math.max(0,j-k0)};break}}if(hit)break}
+  if(!hit){$('fxpi').textContent='Could not find this paragraph in the book.';return}
+  const li=o=>{let a=0,b=hit.Y.off.length-1;while(a<b){const m=(a+b+1)>>1;if(hit.Y.off[m]<=o)a=m;else b=m-1}return a};
+  const L0=hit.Y.L[li(hit.st)],L1=hit.Y.L[li(Math.min(hit.Y.S.length-1,hit.st+nm.length-1))];let pg=L0[0];const Y=hit.Y;
+  box.innerHTML=`<div class="fxcap on">ORIGINAL BOOK PAGE · ${esc(Y.y)}</div><div class="fxpw"><div class="fxpgw" id="fxpgw"><img id="fxpg" alt="Book page"><div class="fxbox" id="fxbox"></div></div></div><div class="fxbtns"><button type="button" class="fxb" id="fxpp">‹ Page before</button><button type="button" class="fxb" id="fxpn">Page after ›</button></div><p class="fxhint" id="fxpi"></p>`;
+  let zoom=1;const draw=async()=>{$('fxpi').textContent='Loading…';let b64;try{b64=await PSync.content(`srcpdf/${set}/${Y.y}/${String(pg).padStart(3,'0')}`)}catch(e){$('fxpi').textContent='Could not load this page.';return}
+    const im=$('fxpg');if(!im)return;im.src='data:image/png;base64,'+b64;$('fxpgw').style.width=(zoom*100)+'%';const bx=$('fxbox');
+    const on=pg>=L0[0]&&pg<=L1[0];if(on){const t=pg===L0[0]?L0[1]:30,b=pg===L1[0]?L1[2]:970;bx.style.display='block';bx.style.top=(t/10-0.4)+'%';bx.style.height=((b-t)/10+0.8)+'%'}else bx.style.display='none';
+    $('fxpi').textContent=`Page ${pg} of ${Y.n} in the ${Y.y} book.${pg===L0[0]&&L1[0]>L0[0]?' The paragraph continues on the next page.':''} Tap the page to zoom in or out.`;$('fxpp').disabled=pg<=1;$('fxpn').disabled=pg>=Y.n;
+    im.onload=()=>{if(on&&pg===L0[0]){const w=$('fxpgw').parentNode;w.scrollTop=Math.max(0,im.clientHeight*L0[1]/1000-60)}};im.onclick=()=>{zoom=zoom===1?1.8:1;draw()}};
+  $('fxpp').onclick=()=>{if(pg>1){pg--;draw()}};$('fxpn').onclick=()=>{if(pg<Y.n){pg++;draw()}};draw()};
 /* Pardarshi only: the matching page of the original PDF, with the paragraph boxed */
 let FXPM=null;const FXPF={};
 const fxPdf=async(id,bid)=>{const box=$('fxpdf');if(!box)return;box.innerHTML='<div class="fxcap on">ORIGINAL BOOK PAGE</div><p class="fxhint" id="fxpi">Loading the page…</p>';
@@ -1180,7 +1197,7 @@ const fxAudio=async(id,book,bid)=>{const box=$('fxau');if(!box)return;const D=aw
 const fxOpen=async(id,bid,spot,done)=>{let book,a,blk;try{book=await loadIssue(id);({a,blk}=fxBlock(book,bid))}catch(e){}if(!blk){say('Could not find that paragraph');return}
   const inMg=document.body.classList.contains('mgmode');const html=fxHTML(book,a,blk,bid,spot);
   if(inMg)mgDlg(`<div class="mgcard mgpad">${html}</div>`);else openSheet(html);
-  const close=()=>{const au=$('fxaud');if(au){au.pause();au.removeAttribute('src')}inMg?mgClose():closeSheet()};$('fxno').onclick=close;if(/^bk-pp-/.test(id)){fxPdf(id,bid);fxAudio(id,book,bid)}
+  const close=()=>{const au=$('fxaud');if(au){au.pause();au.removeAttribute('src')}inMg?mgClose():closeSheet()};$('fxno').onclick=close;if(/^bk-pp-/.test(id)){fxPdf(id,bid);fxAudio(id,book,bid)}if(FXSRC(id))fxSrc(id,blk);
   $('fxok').onclick=async e=>{const b=e.target,nx=$('fxta').value.replace(/\s+$/,'');b.disabled=true;b.textContent='Saving…';
     try{await fxSave(id,bid,nx,spot);close();say('Saved for everyone');if(done)done();else{const el=app.querySelector(`[data-b="${CSS.escape(bid)}"]`);if(el)el.textContent=nx}}catch(z){$('fxinfo').textContent='Could not save: '+MGERR(z);b.disabled=false;b.textContent='Save for everyone'}}};
 /* Manage > Review list */
