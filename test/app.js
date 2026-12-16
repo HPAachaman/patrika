@@ -1151,9 +1151,9 @@ const fxAudio=async(id,book,bid)=>{const box=$('fxau');if(!box)return;const D=aw
   const url=i=>'https://drive.google.com/uc?export=download&id='+encodeURIComponent(files[i][0]);
   const drive=i=>`<a href="https://drive.google.com/file/d/${encodeURIComponent(files[i][0])}/view" target="_blank" rel="noopener">Open it in Google Drive</a>`;
   const go=()=>{const i=+sel.value;if(i<0){info.textContent='Pick the recording first.';return}
-    if(loaded!==i){loaded=i;au.hidden=false;$('fxjog').hidden=false;info.textContent='Loading the recording…';au.src=url(i);
+    if(loaded!==i){loaded=i;au.hidden=false;{const f=$('fxifr');if(f)f.remove()}$('fxjog').hidden=false;info.textContent='Loading the recording…';au.src=url(i);
       au.onloadedmetadata=()=>{start=Math.max(0,frac*au.duration-20);seek(start);au.play().catch(()=>{});info.innerHTML=`Started at ${fxClock(start)} of ${fxClock(au.duration)}. If the line is not here, use « 15 s and 15 s ».`};
-      au.onerror=()=>{info.innerHTML=`Could not play it here. ${drive(i)} and go to ${au.duration?'about '+fxClock(start):'about '+Math.round(frac*100)+'% of the way in'}.`};
+      au.onerror=()=>{au.hidden=true;$('fxjog').hidden=true;const pc=Math.round(frac*100);let fr=$('fxifr');if(!fr){fr=document.createElement('iframe');fr.id='fxifr';fr.className='fxifr';fr.allow='autoplay';au.after(fr)}fr.src='https://drive.google.com/file/d/'+encodeURIComponent(files[i][0])+'/preview';info.innerHTML=`Playing in the Google Drive player. Press ▶ in it, then tap the wave about <b>${pc}%</b> of the way along (a little earlier is safer). ${drive(i)} if it does not load.`};
       au.load()}else{seek(start);au.play().catch(()=>{})}};
   $('fxplay').onclick=go;
   sel.onchange=()=>{localStorage.setItem(KP,sel.value);au.pause();loaded=-1;go()};
