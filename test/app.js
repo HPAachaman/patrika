@@ -1128,10 +1128,24 @@ const fxHTML=(book,a,blk,bid,spot)=>{const o=spot&&spot.orig||blk.o;
   return `<div class="fx"><h3>Fix this line</h3><p class="fxmeta">${esc(book.name||'')}${a.title?' · <span class="gu">'+esc(a.title)+'</span>':''} · paragraph ${+bid.split('-')[1]+1}</p>
   <label class="fxcap on" for="fxta">IN THE APP (edit here)</label><textarea id="fxta" class="gu" rows="6">${esc(blk.x)}</textarea>
   <div class="fxcap">ORIGINAL SOURCE TEXT</div>${o&&o!==blk.x?`<div class="fxo gu">${fxMark(o,blk.x)}</div><p class="fxhint">Yellow = words the computer changed or could not read.</p>`:`<p class="fxhint">Same as the app: the computer did not change this paragraph.</p>`}
-  ${/^bk-pp-/.test(book.id||'')?'<div id="fxau" class="fxau"></div>':''}
+  ${/^bk-pp-/.test(book.id||'')?'<div id="fxpdf" class="fxpdf"></div><div id="fxau" class="fxau"></div>':''}
   ${spot&&spot.guess?`<p class="fxhint">My guess: <b class="gu">${esc(spot.guess)}</b></p>`:''}
   <p class="fxhint" id="fxinfo"></p><div class="fxbtns"><button type="button" class="fxb" id="fxno">Cancel</button><button type="button" class="fxb p" id="fxok">Save for everyone</button></div>
   <p class="fxhint">Saved straight to the app for every reader, and logged so later updates keep it.</p></div>`};
+/* Pardarshi only: the matching page of the original PDF, with the paragraph boxed */
+let FXPM=null;const FXPF={};
+const fxPdf=async(id,bid)=>{const box=$('fxpdf');if(!box)return;box.innerHTML='<div class="fxcap on">ORIGINAL BOOK PAGE</div><p class="fxhint" id="fxpi">Loading the page…</p>';
+  try{if(!FXPM)FXPM=JSON.parse(await PSync.content('pardarshi/pdfmap.json'))}catch(e){$('fxpi').textContent='The book pages have not been uploaded yet.';return}
+  const M=FXPM[id];if(!M){$('fxpi').textContent='No book page found for this pravachan.';return}
+  let r=M.b[bid];if(!r){const ks=Object.keys(M.b);const ix=+bid.split('-')[1];let best=null;for(const k of ks){const j=+k.split('-')[1];if(j<=ix&&(!best||j>+best.split('-')[1]))best=k}r=best?M.b[best]:M.b[ks[0]]}
+  let doc;try{doc=await(FXPF[M.f]||(FXPF[M.f]=(async()=>{const b64=await PSync.content('pardarshi/pdf/'+M.f);const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const pj=await pdfJs();return pj.getDocument({data:bin}).promise})()))}catch(e){delete FXPF[M.f];$('fxpi').textContent='Could not open the book page.';return}
+  let pg=r[0];box.innerHTML=`<div class="fxcap on">ORIGINAL BOOK PAGE</div><div class="fxpw"><canvas id="fxcv"></canvas></div><div class="fxbtns"><button type="button" class="fxb" id="fxpp">‹ Page before</button><button type="button" class="fxb" id="fxpn">Page after ›</button></div><p class="fxhint" id="fxpi"></p>`;
+  let zoom=1;const draw=async()=>{const page=await doc.getPage(pg);const cv=$('fxcv');if(!cv)return;const w=(cv.parentNode.clientWidth||340)*zoom,vp0=page.getViewport({scale:1}),sc=w/vp0.width,dpr=Math.min(2,window.devicePixelRatio||1);const vp=page.getViewport({scale:sc*dpr});
+    cv.width=vp.width;cv.height=vp.height;cv.style.width=w+'px';const cx=cv.getContext('2d');await page.render({canvasContext:cx,viewport:vp}).promise;
+    if(pg===r[0]||pg===r[3]){const y0=pg===r[0]?r[1]:40,y1=pg===r[0]&&r[3]===r[0]?r[2]:(pg===r[0]?vp0.height-40:r[2]);if(pg===r[0]||r[3]!==r[0]){cx.fillStyle='rgba(255,214,0,.28)';cx.strokeStyle='#c8102e';cx.lineWidth=2*dpr;const k=sc*dpr;cx.fillRect(20*k,(y0-3)*k,(vp0.width-40)*k,(y1-y0+6)*k);cx.strokeRect(20*k,(y0-3)*k,(vp0.width-40)*k,(y1-y0+6)*k)}}
+    $('fxpi').textContent=`Page ${pg} of ${doc.numPages} in this part of the book. Tap the page to zoom in or out.${pg===r[0]&&r[3]!==r[0]?' The paragraph continues on the next page.':''}`;$('fxpp').disabled=pg<=1;$('fxpn').disabled=pg>=doc.numPages;
+    if(pg===r[0]){const wrap=cv.parentNode;wrap.scrollTop=Math.max(0,(r[1]*sc)-60)}cv.onclick=()=>{zoom=zoom===1?1.8:1;draw()}};
+  $('fxpp').onclick=()=>{if(pg>1){pg--;draw()}};$('fxpn').onclick=()=>{if(pg<doc.numPages){pg++;draw()}};draw()};
 /* Pardarshi only: play the recording near this paragraph (audio on Google Drive) */
 let FXA=null;const fxAudData=async()=>FXA||(FXA=await fxGet('pardarshi/audio.json').then(x=>Array.isArray(x)?null:x));
 const FXDUR='manage/audio-dur.json';let FXD=null;const fxDur=async()=>{if(FXD)return FXD;const d=await fxGet(FXDUR);return FXD={'159y_jofVJzvrk3T92zwyjIGfIJ7W6JQ0':1816,...((d&&!Array.isArray(d))?d:{})}};
@@ -1166,19 +1180,26 @@ const fxAudio=async(id,book,bid)=>{const box=$('fxau');if(!box)return;const D=aw
 const fxOpen=async(id,bid,spot,done)=>{let book,a,blk;try{book=await loadIssue(id);({a,blk}=fxBlock(book,bid))}catch(e){}if(!blk){say('Could not find that paragraph');return}
   const inMg=document.body.classList.contains('mgmode');const html=fxHTML(book,a,blk,bid,spot);
   if(inMg)mgDlg(`<div class="mgcard mgpad">${html}</div>`);else openSheet(html);
-  const close=()=>{const au=$('fxaud');if(au){au.pause();au.removeAttribute('src')}inMg?mgClose():closeSheet()};$('fxno').onclick=close;if(/^bk-pp-/.test(id))fxAudio(id,book,bid);
+  const close=()=>{const au=$('fxaud');if(au){au.pause();au.removeAttribute('src')}inMg?mgClose():closeSheet()};$('fxno').onclick=close;if(/^bk-pp-/.test(id)){fxPdf(id,bid);fxAudio(id,book,bid)}
   $('fxok').onclick=async e=>{const b=e.target,nx=$('fxta').value.replace(/\s+$/,'');b.disabled=true;b.textContent='Saving…';
     try{await fxSave(id,bid,nx,spot);close();say('Saved for everyone');if(done)done();else{const el=app.querySelector(`[data-b="${CSS.escape(bid)}"]`);if(el)el.textContent=nx}}catch(z){$('fxinfo').textContent='Could not save: '+MGERR(z);b.disabled=false;b.textContent='Save for everyone'}}};
 /* Manage > Review list */
 const FXR={L:null,tab:'open'};
-const mgReview=()=>mgCrumb([['Overview','manage'],['Review list','']])+mgHead('Review list','Spots where the text may be wrong. Accept the guess, fix it yourself, or leave it.')+`<div id="fxrv" class="mgstack"><p class="mgmute">Loading…</p></div>`;
-const fxRDraw=async()=>{const L=FXR.L||(FXR.L=await fxGet(FXREV));const el=$('fxrv');if(!el)return;const open=L.filter(x=>!x.st),dn=L.filter(x=>x.st);const show=FXR.tab==='open'?open:dn;
+const mgReview=()=>mgCrumb([['Overview','manage'],['Review list','']])+mgHead('Review list','Spots where the text may be wrong. Accept the guess, fix it yourself, or leave it.')+`<div id="fxauto"></div><div id="fxrv" class="mgstack"><p class="mgmute">Loading…</p></div>`;
+/* one-tap corrections prepared from the source PDF (applied only where the text is still unchanged) */
+const fxAuto=async()=>{const host=$('fxauto');if(!host)return;let A,D;try{A=JSON.parse(await PSync.content('manage/autofix.json'))}catch(e){host.innerHTML='';return}D=await fxGet('manage/autofix-done.json');if(D&&D.v>=A.v){host.innerHTML='';return}
+  host.innerHTML=`<div class="mgcard mgpad mgstack"><b>${A.items.length} corrections read from the Pardarshi PDF</b><div class="mgmute mgsmall">${esc(A.note||'')}. Lines you already changed yourself are left alone.</div><div class="mgbtns"><button type="button" class="mgbtn p" id="fxaok">Apply them</button></div><p class="mgmute mgsmall" id="fxainf"></p></div>`;
+  $('fxaok').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Applying…';try{const files={},log=[];let ok=0,skip=0;const R=await fxGet(FXREV);
+    for(const it of A.items){const {p,book,file}=await fxFile(it.id);const {blk}=fxBlock(book,it.b);if(!blk||blk.x!==it.from){skip++;continue}if(blk.o==null)blk.o=blk.x;blk.x=it.to;files[p]=file;ok++;log.push({t:Date.now(),who:fxWho()+' (PDF)',id:it.id,b:it.b,from:it.from,to:it.to});if(it.k){const s=R.find(x=>x.k===it.k);if(s&&!s.st){s.st='done';s.by=fxWho();s.at=Date.now()}}}
+    if(ok){await mgPut(Object.entries(files),'Applied '+ok+' corrections from the Pardarshi PDF');const L=await fxGet(FXLOG);await PSync.putContent(FXLOG,JSON.stringify([...log,...L].slice(0,2000)),'');await PSync.putContent(FXREV,JSON.stringify(R),'')}
+    await PSync.putContent('manage/autofix-done.json',JSON.stringify({v:A.v,at:Date.now(),ok,skip}),'');say(`Applied ${ok}${skip?`, skipped ${skip}`:''}`);FXR.L=null;fxRDraw()}catch(z){$('fxainf').textContent='Could not apply: '+MGERR(z);b.disabled=false;b.textContent='Apply them'}}};
+const fxRDraw=async()=>{const L=FXR.L||(FXR.L=await fxGet(FXREV));const el=$('fxrv');if(!el)return;fxAuto();const open=L.filter(x=>!x.st),dn=L.filter(x=>x.st);const show=FXR.tab==='open'?open:dn;
   el.innerHTML=`<div class="mgbtns"><button type="button" class="mgbtn ${FXR.tab==='open'?'p':'s'}" data-fxt="open">To check · ${open.length}</button><button type="button" class="mgbtn ${FXR.tab==='done'?'p':'s'}" data-fxt="done">Done · ${dn.length}</button></div>`+
   (show.length?show.map(s=>`<div class="mgcard mgpad mgstack fxcard"><div class="mgmute mgsmall">${esc(s.where||s.id)}</div>
     <div class="fxcap">ORIGINAL</div><div class="gu fxo">${esc(s.ctx||'').replace(esc(s.seg||'\u0000'),'<mark class="fxm">'+esc(s.seg||'')+'</mark>')}</div>
     ${s.guess?`<div class="fxcap on">MY GUESS</div><div class="gu">${esc(s.guess)}</div>`:'<div class="mgmute mgsmall">No guess. Please listen to the pravachan and type the word.</div>'}
     ${s.st?`<div class="mgmute mgsmall">${s.st==='done'?'Fixed':'Left as is'}${s.by?' by '+esc(s.by.split('@')[0]):''}${s.at?' · '+new Date(s.at).toLocaleDateString():''}</div>`:
-    `<div class="mgbtns">${s.guess?`<button type="button" class="mgbtn p" data-fxa="ok" data-k="${esc(s.k)}">Accept</button>`:''}<button type="button" class="mgbtn s" data-fxa="ed" data-k="${esc(s.k)}">${/^bk-pp-/.test(s.id||'')?'▶ Listen & edit':'Edit'}</button><button type="button" class="mgbtn s" data-fxa="left" data-k="${esc(s.k)}">Leave as is</button></div>`}</div>`).join(''):`<p class="mgmute">${FXR.tab==='open'?'Nothing to check. ':''}No spots here.</p>`);
+    `<div class="mgbtns">${s.guess?`<button type="button" class="mgbtn p" data-fxa="ok" data-k="${esc(s.k)}">Accept</button>`:''}<button type="button" class="mgbtn s" data-fxa="ed" data-k="${esc(s.k)}">${/^bk-pp-/.test(s.id||'')?'Page, audio & edit':'Edit'}</button><button type="button" class="mgbtn s" data-fxa="left" data-k="${esc(s.k)}">Leave as is</button></div>`}</div>`).join(''):`<p class="mgmute">${FXR.tab==='open'?'Nothing to check. ':''}No spots here.</p>`);
   el.onclick=async e=>{const t=e.target.closest('[data-fxt]');if(t){FXR.tab=t.dataset.fxt;fxRDraw();return}
     const b=e.target.closest('[data-fxa]');if(!b)return;const s=(FXR.L||[]).find(x=>x.k===b.dataset.k);if(!s)return;const a=b.dataset.fxa;
     const again=()=>{FXR.L=null;fxRDraw()};
