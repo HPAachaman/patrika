@@ -1128,13 +1128,40 @@ const fxHTML=(book,a,blk,bid,spot)=>{const o=spot&&spot.orig||blk.o;
   return `<div class="fx"><h3>Fix this line</h3><p class="fxmeta">${esc(book.name||'')}${a.title?' · <span class="gu">'+esc(a.title)+'</span>':''} · paragraph ${+bid.split('-')[1]+1}</p>
   <label class="fxcap on" for="fxta">IN THE APP (edit here)</label><textarea id="fxta" class="gu" rows="6">${esc(blk.x)}</textarea>
   <div class="fxcap">ORIGINAL SOURCE TEXT</div>${o&&o!==blk.x?`<div class="fxo gu">${fxMark(o,blk.x)}</div><p class="fxhint">Yellow = words the computer changed or could not read.</p>`:`<p class="fxhint">Same as the app: the computer did not change this paragraph.</p>`}
+  ${/^bk-pp-/.test(book.id||'')?'<div id="fxau" class="fxau"></div>':''}
   ${spot&&spot.guess?`<p class="fxhint">My guess: <b class="gu">${esc(spot.guess)}</b></p>`:''}
   <p class="fxhint" id="fxinfo"></p><div class="fxbtns"><button type="button" class="fxb" id="fxno">Cancel</button><button type="button" class="fxb p" id="fxok">Save for everyone</button></div>
   <p class="fxhint">Saved straight to the app for every reader, and logged so later updates keep it.</p></div>`};
+/* Pardarshi only: play the recording near this paragraph (audio on Google Drive) */
+let FXA=null;const fxAudData=async()=>FXA||(FXA=await fxGet('pardarshi/audio.json').then(x=>Array.isArray(x)?null:x));
+const fxClock=t=>{t=Math.max(0,t|0);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+const fxAudio=async(id,book,bid)=>{const box=$('fxau');if(!box)return;const D=await fxAudData();const fk=(id.match(/^bk-pp-(\d+)-/)||[])[1];const files=D&&D.folders&&D.folders['pp-'+fk];
+  if(!files||!files.length){box.innerHTML='<p class="fxhint">No recording found for this pravachan.</p>';return}
+  let tot=0,before=0,seen=0;for(const a of book.articles)a.blocks.forEach((b,i)=>{const n=(b.x||'').length;if(`${a.id}-${i}`===bid)seen=1;if(!seen)before+=n;tot+=n});
+  const frac=tot?before/tot:0;const KP='fx.aud.'+id;let pick=localStorage.getItem(KP);pick=pick!=null?+pick:(D.map&&D.map[id]!=null?D.map[id]:-1);
+  const unsure=pick<0||(D.unsure||[]).includes(id)&&localStorage.getItem(KP)==null;
+  box.innerHTML=`<div class="fxcap on">LISTEN TO THE PRAVACHAN</div>
+  <select id="fxsel" class="fxsel"><option value="-1">Pick the recording…</option>${files.map((f,i)=>`<option value="${i}"${i===pick?' selected':''}>${esc(f[1])}</option>`).join('')}</select>
+  ${unsure?'<p class="fxhint">Not sure this is the right recording. If it does not match, pick another one.</p>':''}
+  <div class="fxbtns"><button type="button" class="fxb p" id="fxplay">▶ Play near this line</button></div>
+  <audio id="fxaud" controls preload="none" class="fxaudio" hidden></audio>
+  <div class="fxbtns" id="fxjog" hidden><button type="button" class="fxb" data-j="-15">« 15 s</button><button type="button" class="fxb" data-j="0">Back to this line</button><button type="button" class="fxb" data-j="15">15 s »</button></div>
+  <p class="fxhint" id="fxat">It starts a little before where this paragraph should be, so listen for a few seconds.</p>`;
+  const au=$('fxaud'),sel=$('fxsel'),info=$('fxat');let start=0,loaded=-1,want=null;const seek=t=>{want=t;au.currentTime=t};const retry=()=>{if(want==null)return;if(Math.abs(au.currentTime-want)>3)au.currentTime=want;else want=null};au.onprogress=retry;au.oncanplay=retry;au.onseeked=retry;
+  const url=i=>'https://drive.google.com/uc?export=download&id='+encodeURIComponent(files[i][0]);
+  const drive=i=>`<a href="https://drive.google.com/file/d/${encodeURIComponent(files[i][0])}/view" target="_blank" rel="noopener">Open it in Google Drive</a>`;
+  const go=()=>{const i=+sel.value;if(i<0){info.textContent='Pick the recording first.';return}
+    if(loaded!==i){loaded=i;au.hidden=false;$('fxjog').hidden=false;info.textContent='Loading the recording…';au.src=url(i);
+      au.onloadedmetadata=()=>{start=Math.max(0,frac*au.duration-20);seek(start);au.play().catch(()=>{});info.innerHTML=`Started at ${fxClock(start)} of ${fxClock(au.duration)}. If the line is not here, use « 15 s and 15 s ».`};
+      au.onerror=()=>{info.innerHTML=`Could not play it here. ${drive(i)} and go to ${au.duration?'about '+fxClock(start):'about '+Math.round(frac*100)+'% of the way in'}.`};
+      au.load()}else{seek(start);au.play().catch(()=>{})}};
+  $('fxplay').onclick=go;
+  sel.onchange=()=>{localStorage.setItem(KP,sel.value);au.pause();loaded=-1;go()};
+  $('fxjog').onclick=e=>{const b=e.target.closest('[data-j]');if(!b||!au.src)return;const j=+b.dataset.j;seek(j?Math.max(0,au.currentTime+j):start);au.play().catch(()=>{})}};
 const fxOpen=async(id,bid,spot,done)=>{let book,a,blk;try{book=await loadIssue(id);({a,blk}=fxBlock(book,bid))}catch(e){}if(!blk){say('Could not find that paragraph');return}
   const inMg=document.body.classList.contains('mgmode');const html=fxHTML(book,a,blk,bid,spot);
   if(inMg)mgDlg(`<div class="mgcard mgpad">${html}</div>`);else openSheet(html);
-  const close=()=>inMg?mgClose():closeSheet();$('fxno').onclick=close;
+  const close=()=>{const au=$('fxaud');if(au){au.pause();au.removeAttribute('src')}inMg?mgClose():closeSheet()};$('fxno').onclick=close;if(/^bk-pp-/.test(id))fxAudio(id,book,bid);
   $('fxok').onclick=async e=>{const b=e.target,nx=$('fxta').value.replace(/\s+$/,'');b.disabled=true;b.textContent='Saving…';
     try{await fxSave(id,bid,nx,spot);close();say('Saved for everyone');if(done)done();else{const el=app.querySelector(`[data-b="${CSS.escape(bid)}"]`);if(el)el.textContent=nx}}catch(z){$('fxinfo').textContent='Could not save: '+MGERR(z);b.disabled=false;b.textContent='Save for everyone'}}};
 /* Manage > Review list */
