@@ -1134,7 +1134,7 @@ const fxHTML=(book,a,blk,bid,spot)=>{const o=spot&&spot.orig||blk.o;
   <p class="fxhint">Saved straight to the app for every reader, and logged so later updates keep it.</p></div>`};
 /* Pardarshi only: play the recording near this paragraph (audio on Google Drive) */
 let FXA=null;const fxAudData=async()=>FXA||(FXA=await fxGet('pardarshi/audio.json').then(x=>Array.isArray(x)?null:x));
-const FXDUR='manage/audio-dur.json';let FXD=null;const fxDur=async()=>{if(FXD)return FXD;const d=await fxGet(FXDUR);return FXD=(d&&!Array.isArray(d))?d:{}};
+const FXDUR='manage/audio-dur.json';let FXD=null;const fxDur=async()=>{if(FXD)return FXD;const d=await fxGet(FXDUR);return FXD={'159y_jofVJzvrk3T92zwyjIGfIJ7W6JQ0':1816,...((d&&!Array.isArray(d))?d:{})}};
 const fxDurSave=async(fid,sec)=>{try{const d=await fxGet(FXDUR);const o=(d&&!Array.isArray(d))?d:{};o[fid]=sec;FXD={...(FXD||{}),...o};await PSync.putContent(FXDUR,JSON.stringify(o),'')}catch(e){}};
 const fxClock=t=>{t=Math.max(0,t|0);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
 const fxAudio=async(id,book,bid)=>{const box=$('fxau');if(!box)return;const D=await fxAudData();const fk=(id.match(/^bk-pp-(\d+)-/)||[])[1];const files=D&&D.folders&&D.folders['pp-'+fk];
