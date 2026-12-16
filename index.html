@@ -362,6 +362,14 @@ button.gw{all:unset;cursor:pointer}.gw{cursor:pointer;text-decoration:underline;
 .cr .all{display:block;padding:12px 16px;border-top:1px solid #ffffff33;color:inherit;font-size:14px;text-decoration:none}
 .rrow small{display:block}.rrow .rbar{display:block;height:3px;background:var(--line);border-radius:2px;margin-top:7px}.rrow .rbar i{display:block;height:3px;background:var(--mast);border-radius:2px}
 .rdone{color:#2e7d32;font-weight:600}.rx{font-size:20px}
+.fx{display:flex;flex-direction:column;gap:8px}.fx h3{margin:0}.fxmeta,.fxhint{margin:0;font-size:13px;color:var(--mute)}
+.fxcap{font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--mute);margin-top:6px}.fxcap.on{color:var(--deep)}
+.fx textarea{text-align:left;width:100%;box-sizing:border-box;min-height:140px;border:2px solid #8a1538;border-radius:12px;padding:10px 12px;font-size:18px;line-height:1.6;background:var(--bg);color:var(--ink);resize:vertical}
+.fxo{background:light-dark(#f8f1ee,#241a1c);border:1px solid light-dark(#eadcd8,#3a2c2f);border-radius:12px;padding:10px 12px;font-size:17px;line-height:1.6;color:var(--ink)}
+mark.fxm{background:#ffe58a;color:#2a1a1f;border-radius:4px;padding:0 2px}
+.fxbtns{display:flex;gap:10px;margin-top:6px}.fxb{flex:1;min-height:48px;border-radius:12px;border:1px solid light-dark(#eadcd8,#3a2c2f);background:light-dark(#f8f1ee,#241a1c);font:inherit;font-weight:600;color:var(--ink)}.fxb.p{flex:1.4;background:#8a1538;border-color:#8a1538;color:#fff}.fxb:disabled{opacity:.6}
+.fxcard .fxo{font-size:16px}
+.fxau{display:flex;flex-direction:column;gap:6px}.fxsel{width:100%;min-height:44px;border-radius:10px;border:1px solid light-dark(#eadcd8,#3a2c2f);background:var(--bg);color:var(--ink);font:inherit;padding:0 8px}.fxaudio{width:100%}.fxpdf{display:flex;flex-direction:column;gap:6px}.fxpw{max-height:60vh;overflow:auto;border:1px solid light-dark(#eadcd8,#3a2c2f);border-radius:10px;background:#fff}.fxpw canvas{display:block}.fxb.fxopen{display:flex;align-items:center;justify-content:center;text-decoration:none;margin:4px 0 8px}.fxwhen,.fxdur{display:block;margin-top:6px}.fxwhen b{font-size:17px;color:var(--deep)}.fxdin{width:90px;min-height:40px;border-radius:8px;border:1px solid light-dark(#eadcd8,#3a2c2f);background:var(--bg);color:var(--ink);font:inherit;padding:0 8px}.fxb.fxdok{flex:none;min-height:40px;padding:0 12px;margin-left:6px}.fxifr{width:100%;height:190px;border:0;border-radius:10px;background:#000}#fxjog .fxb{min-height:44px}
 </style>
 </head>
 <body>
@@ -371,7 +379,6 @@ button.gw{all:unset;cursor:pointer}.gw{cursor:pointer;text-decoration:underline;
 <div class="player" id="player" role="region" aria-label="Read aloud"></div>
 <div class="pill" id="pill" role="navigation" aria-label="Return"></div>
 <div class="toast" id="toast" role="status"></div>
-
 <script src="app.js"></script>
 </body>
 </html>

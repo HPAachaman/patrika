@@ -730,7 +730,7 @@ const mgCount=c=>{const n=a=>a.reduce((t,u)=>t+(u.items||[]).length,0);
   if(c==='faxes')return [MG.fx.faxes.length,MG.fx.cats.length+' categories · '+MG.fx.faxes.length+' faxes'];return [0,'']};
 const mgShell=(act,main)=>{const nav=[['Overview','manage','']];
   const L=`<a href="#manage"${act==='overview'?' class="on" aria-current="page"':''}>Overview</a><h4>Content</h4>`+MGSEC.map(([c,n])=>`<a href="#${c==='patrika'?'manage/patrika':c==='faxes'?'manage/faxes':'manage/sec/'+c}"${act===c?' class="on" aria-current="page"':''}>${n}<span>${mgCount(c)[0]}</span></a>`).join('')+
-    (isTodAdmin()?`<h4>Home page</h4><a href="#manage/tod"${act==='tod'?' class="on" aria-current="page"':''}>Thought of the day</a>`:'')+`<h4>People</h4><a href="#manage/readers"${act==='readers'?' class="on" aria-current="page"':''}>Readers<span id="mgnr"></span></a><a href="#stats">Stats</a>`;
+    (isTodAdmin()?`<h4>Home page</h4><a href="#manage/tod"${act==='tod'?' class="on" aria-current="page"':''}>Thought of the day</a>`:'')+`<h4>Checking</h4><a href="#manage/review"${act==='review'?' class="on" aria-current="page"':''}>Review list</a><h4>People</h4><a href="#manage/readers"${act==='readers'?' class="on" aria-current="page"':''}>Readers<span id="mgnr"></span></a><a href="#stats">Stats</a>`;
   return `<div class="mg2"><header class="mgtop"><div class="mgbrand"><b>HP Aachaman</b><span>Manage</span></div><a href="#library">Open the app</a><span class="mgwho" id="mgwho"></span></header>
   <div class="mgbody"><nav class="mgnav" aria-label="Manage menu">${L}</nav><main class="mgmain">${main}</main></div></div><dialog id="mgdlg" class="mgdlg"></dialog>`};
 const mgCrumb=a=>`<div class="mgcrumb">${a.map(([t,h],i)=>h&&i<a.length-1?`<a href="#${h}">${esc(t)}</a>`:esc(t)).join(' › ')}</div>`;
@@ -1098,14 +1098,117 @@ const mgRoute=async()=>{const h=mgH;const p=h.split('/').map(decodeURIComponent)
   else if(v==='faxes'){act='faxes';main=mgFaxes(p[2])}
   else if(v==='readers'){act='readers';main=mgReaders()}
   else if(v==='tod'&&isTodAdmin()){act='tod';main=mgTod()}
+  else if(v==='review'){act='review';FXR.L=null;main=mgReview()}
   else main=mgOverview();
   app.innerHTML=mgShell(act,main);
   try{const w=await PSync.who();if(w&&$('mgwho'))$('mgwho').textContent='Signed in'}catch(e){}
-  if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();else if(v==='tod'&&isTodAdmin())await tdInit();else if(!v&&isTodAdmin()){try{await tdLoadP();const n=tdOpen();const e=$('mgnudge');if(e&&n){e.hidden=false;e.textContent='💭 '+n+' day'+(n>1?'s':'')+' in the next week '+(n>1?'have':'has')+' no thought chosen yet. Choose now →'}}catch(e){}}
+  if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();else if(v==='review')await fxRDraw();else if(v==='tod'&&isTodAdmin())await tdInit();else if(!v&&isTodAdmin()){try{await tdLoadP();const n=tdOpen();const e=$('mgnudge');if(e&&n){e.hidden=false;e.textContent='💭 '+n+' day'+(n>1?'s':'')+' in the next week '+(n>1?'have':'has')+' no thought chosen yet. Choose now →'}}catch(e){}}
   if(!TDS.auto&&isTodAdmin()){TDS.auto=1;setTimeout(()=>tdAutoBuild().catch(e=>console.warn('tod auto',e)),1500)}
   mgNavCounts()};
 const mgAvm=async b=>{const on=b.checked;const fax=b.dataset.k==='fax';const o=fax?MGF.c:MGS.f&&MGS.f.obj;if(!o)return;b.disabled=true;
   try{if(on)o.avm=true;else delete o.avm;const n0=o.name;await mgPut([[fax?'faxes/index.json':'paravani/index.json',fax?MG.fx:MG.pv]],(on?'Marked ':'Unmarked ')+n0+(on?' AVM only':' (open to all)'));say(on?n0+' is now AVM only':n0+' is open to all readers')}catch(e){b.checked=!on;say('Could not save: '+MGERR(e))}b.disabled=false};
+/* ---------- Fix a line (managers): edit one paragraph, see the original, review list ---------- */
+const FXREV='manage/review.json',FXLOG='manage/fixes.json';
+const fxPath=id=>packOf(id)?'books/'+packOf(id)+'.json':isSV(id)?'sv/'+id+'.json':isBK(id)?'books/'+id+'.json':null;
+const fxCan=()=>GATED&&isAdmin()&&cur&&!!fxPath(cur.id);
+const fxMark=(o,x)=>{const have=new Set(String(x).split(/\s+/));return String(o).split(/(\s+)/).map(w=>/^\s+$/.test(w)||have.has(w)?esc(w):`<mark class="fxm">${esc(w)}</mark>`).join('')};
+const fxGet=async p=>{try{return JSON.parse(await PSync.content(p))}catch(e){return []}};
+const fxFile=async id=>{const p=fxPath(id);const book=await loadIssue(id);const file=packOf(id)?await PK[packOf(id)]:book;return {p,book,file}};
+const fxBlock=(book,bid)=>{const [aid,ix]=bid.split('-');const a=book.articles.find(x=>x.id===aid);return a?{a,blk:a.blocks[+ix]}:{}};
+const fxWho=()=>{try{const w=PSync.who();return w?String(w.email).split('@')[0]:''}catch(e){return ''}};
+/* save one paragraph; keeps the first original in blk.o and logs the change */
+const fxSave=async(id,bid,nx,spot)=>{const {p,book,file}=await fxFile(id);const {a,blk}=fxBlock(book,bid);if(!blk)throw new Error('paragraph not found');
+  const old=blk.x;if(nx===old&&!spot)return false;if(blk.o==null)blk.o=old;blk.x=nx;
+  if(blk.f&&blk.f.length){let d=0;blk.f=blk.f.map(f=>{const w=old.slice(f[0],f[1]);let best=-1;for(let p=nx.indexOf(w);p>=0;p=nx.indexOf(w,p+1)){if(best<0||Math.abs(p-f[0]-d)<Math.abs(best-f[0]-d))best=p}if(best<0)return null;d=best-f[0];return [best,best+w.length,...f.slice(2)]}).filter(Boolean)}
+  await mgPut([[p,file]],'Fixed a line in '+(book.name||id)+' · '+(a.title||''));
+  const L=await fxGet(FXLOG);L.unshift({t:Date.now(),who:fxWho(),id,b:bid,from:old,to:nx});await PSync.putContent(FXLOG,JSON.stringify(L.slice(0,2000)),'');
+  if(spot){const R=await fxGet(FXREV);const s=R.find(x=>x.k===spot.k);if(s){s.st='done';s.by=fxWho();s.at=Date.now()}await PSync.putContent(FXREV,JSON.stringify(R),'')}
+  return true};
+const fxHTML=(book,a,blk,bid,spot)=>{const o=spot&&spot.orig||blk.o;
+  return `<div class="fx"><h3>Fix this line</h3><p class="fxmeta">${esc(book.name||'')}${a.title?' · <span class="gu">'+esc(a.title)+'</span>':''} · paragraph ${+bid.split('-')[1]+1}</p>
+  <label class="fxcap on" for="fxta">IN THE APP (edit here)</label><textarea id="fxta" class="gu" rows="6">${esc(blk.x)}</textarea>
+  <div class="fxcap">ORIGINAL SOURCE TEXT</div>${o&&o!==blk.x?`<div class="fxo gu">${fxMark(o,blk.x)}</div><p class="fxhint">Yellow = words the computer changed or could not read.</p>`:`<p class="fxhint">Same as the app: the computer did not change this paragraph.</p>`}
+  ${/^bk-pp-/.test(book.id||'')?'<div id="fxpdf" class="fxpdf"></div><div id="fxau" class="fxau"></div>':''}
+  ${spot&&spot.guess?`<p class="fxhint">My guess: <b class="gu">${esc(spot.guess)}</b></p>`:''}
+  <p class="fxhint" id="fxinfo"></p><div class="fxbtns"><button type="button" class="fxb" id="fxno">Cancel</button><button type="button" class="fxb p" id="fxok">Save for everyone</button></div>
+  <p class="fxhint">Saved straight to the app for every reader, and logged so later updates keep it.</p></div>`};
+/* Pardarshi only: the matching page of the original PDF, with the paragraph boxed */
+let FXPM=null;const FXPF={};
+const fxPdf=async(id,bid)=>{const box=$('fxpdf');if(!box)return;box.innerHTML='<div class="fxcap on">ORIGINAL BOOK PAGE</div><p class="fxhint" id="fxpi">Loading the page…</p>';
+  try{if(!FXPM)FXPM=JSON.parse(await PSync.content('pardarshi/pdfmap.json'))}catch(e){$('fxpi').textContent='The book pages have not been uploaded yet.';return}
+  const M=FXPM[id];if(!M){$('fxpi').textContent='No book page found for this pravachan.';return}
+  let r=M.b[bid];if(!r){const ks=Object.keys(M.b);const ix=+bid.split('-')[1];let best=null;for(const k of ks){const j=+k.split('-')[1];if(j<=ix&&(!best||j>+best.split('-')[1]))best=k}r=best?M.b[best]:M.b[ks[0]]}
+  let doc;try{doc=await(FXPF[M.f]||(FXPF[M.f]=(async()=>{const b64=await PSync.content('pardarshi/pdf/'+M.f);const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const pj=await pdfJs();return pj.getDocument({data:bin}).promise})()))}catch(e){delete FXPF[M.f];$('fxpi').textContent='Could not open the book page.';return}
+  let pg=r[0];box.innerHTML=`<div class="fxcap on">ORIGINAL BOOK PAGE</div><div class="fxpw"><canvas id="fxcv"></canvas></div><div class="fxbtns"><button type="button" class="fxb" id="fxpp">‹ Page before</button><button type="button" class="fxb" id="fxpn">Page after ›</button></div><p class="fxhint" id="fxpi"></p>`;
+  let zoom=1;const draw=async()=>{const page=await doc.getPage(pg);const cv=$('fxcv');if(!cv)return;const w=(cv.parentNode.clientWidth||340)*zoom,vp0=page.getViewport({scale:1}),sc=w/vp0.width,dpr=Math.min(2,window.devicePixelRatio||1);const vp=page.getViewport({scale:sc*dpr});
+    cv.width=vp.width;cv.height=vp.height;cv.style.width=w+'px';const cx=cv.getContext('2d');await page.render({canvasContext:cx,viewport:vp}).promise;
+    if(pg===r[0]||pg===r[3]){const y0=pg===r[0]?r[1]:40,y1=pg===r[0]&&r[3]===r[0]?r[2]:(pg===r[0]?vp0.height-40:r[2]);if(pg===r[0]||r[3]!==r[0]){cx.fillStyle='rgba(255,214,0,.28)';cx.strokeStyle='#c8102e';cx.lineWidth=2*dpr;const k=sc*dpr;cx.fillRect(20*k,(y0-3)*k,(vp0.width-40)*k,(y1-y0+6)*k);cx.strokeRect(20*k,(y0-3)*k,(vp0.width-40)*k,(y1-y0+6)*k)}}
+    $('fxpi').textContent=`Page ${pg} of ${doc.numPages} in this part of the book. Tap the page to zoom in or out.${pg===r[0]&&r[3]!==r[0]?' The paragraph continues on the next page.':''}`;$('fxpp').disabled=pg<=1;$('fxpn').disabled=pg>=doc.numPages;
+    if(pg===r[0]){const wrap=cv.parentNode;wrap.scrollTop=Math.max(0,(r[1]*sc)-60)}cv.onclick=()=>{zoom=zoom===1?1.8:1;draw()}};
+  $('fxpp').onclick=()=>{if(pg>1){pg--;draw()}};$('fxpn').onclick=()=>{if(pg<doc.numPages){pg++;draw()}};draw()};
+/* Pardarshi only: play the recording near this paragraph (audio on Google Drive) */
+let FXA=null;const fxAudData=async()=>FXA||(FXA=await fxGet('pardarshi/audio.json').then(x=>Array.isArray(x)?null:x));
+const FXDUR='manage/audio-dur.json';let FXD=null;const fxDur=async()=>{if(FXD)return FXD;const d=await fxGet(FXDUR);return FXD={'159y_jofVJzvrk3T92zwyjIGfIJ7W6JQ0':1816,...((d&&!Array.isArray(d))?d:{})}};
+const fxDurSave=async(fid,sec)=>{try{const d=await fxGet(FXDUR);const o=(d&&!Array.isArray(d))?d:{};o[fid]=sec;FXD={...(FXD||{}),...o};await PSync.putContent(FXDUR,JSON.stringify(o),'')}catch(e){}};
+const fxClock=t=>{t=Math.max(0,t|0);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+const fxAudio=async(id,book,bid)=>{const box=$('fxau');if(!box)return;const D=await fxAudData();const fk=(id.match(/^bk-pp-(\d+)-/)||[])[1];const files=D&&D.folders&&D.folders['pp-'+fk];
+  if(!files||!files.length){box.innerHTML='<p class="fxhint">No recording found for this pravachan.</p>';return}
+  let tot=0,before=0,seen=0;for(const a of book.articles)a.blocks.forEach((b,i)=>{const n=(b.x||'').length;if(`${a.id}-${i}`===bid)seen=1;if(!seen)before+=n;tot+=n});
+  const frac=tot?before/tot:0;const KP='fx.aud.'+id;let pick=localStorage.getItem(KP);pick=pick!=null?+pick:(D.map&&D.map[id]!=null?D.map[id]:-1);
+  const unsure=pick<0||(D.unsure||[]).includes(id)&&localStorage.getItem(KP)==null;
+  box.innerHTML=`<div class="fxcap on">LISTEN TO THE PRAVACHAN</div>
+  <select id="fxsel" class="fxsel"><option value="-1">Pick the recording…</option>${files.map((f,i)=>`<option value="${i}"${i===pick?' selected':''}>${esc(f[1])}</option>`).join('')}</select>
+  ${unsure?'<p class="fxhint">Not sure this is the right recording. If it does not match, pick another one.</p>':''}
+  <div class="fxbtns"><button type="button" class="fxb p" id="fxplay">▶ Play near this line</button></div>
+  <audio id="fxaud" controls preload="none" class="fxaudio" hidden></audio>
+  <div class="fxbtns" id="fxjog" style="display:none"><button type="button" class="fxb" data-j="-15">« 15 s</button><button type="button" class="fxb" data-j="0">Back to this line</button><button type="button" class="fxb" data-j="15">15 s »</button></div>
+  <p class="fxhint" id="fxat">It starts a little before where this paragraph should be, so listen for a few seconds.</p>`;
+  const au=$('fxaud'),sel=$('fxsel'),info=$('fxat');let start=0,loaded=-1,want=null;const seek=t=>{want=t;au.currentTime=t};const retry=()=>{if(want==null)return;if(Math.abs(au.currentTime-want)>3)au.currentTime=want;else want=null};au.onprogress=retry;au.oncanplay=retry;au.onseeked=retry;
+  const url=i=>'https://drive.google.com/uc?export=download&id='+encodeURIComponent(files[i][0]);
+  const drive=i=>`<a href="https://drive.google.com/file/d/${encodeURIComponent(files[i][0])}/view" target="_blank" rel="noopener">Open it in Google Drive</a>`;
+  const go=()=>{const i=+sel.value;if(i<0){info.textContent='Pick the recording first.';return}
+    if(loaded!==i){loaded=i;au.hidden=false;{const f=$('fxifr');if(f)f.remove()}$('fxjog').style.display='';info.textContent='Loading the recording…';au.src=url(i);
+      au.onloadedmetadata=()=>{start=Math.max(0,frac*au.duration-20);fxDur().then(D=>{if(!D[files[i][0]])fxDurSave(files[i][0],Math.round(au.duration))});seek(start);au.play().catch(()=>{});info.innerHTML=`Started at ${fxClock(start)} of ${fxClock(au.duration)}. If the line is not here, use « 15 s and 15 s ».`};
+      au.onerror=async()=>{au.hidden=true;$('fxjog').style.display='none';let fr=$('fxifr');if(!fr){fr=document.createElement('iframe');fr.id='fxifr';fr.className='fxifr';fr.allow='autoplay';au.after(fr)}fr.src='https://drive.google.com/file/d/'+encodeURIComponent(files[i][0])+'/preview';
+      const fid=files[i][0];const DU=await fxDur();const show=sec=>{const at=Math.max(0,frac*sec-20);$('fxwhen').innerHTML=`Go to about <b>${fxClock(at)}</b> in the player (the line should come within the next minute).`};
+      info.innerHTML=`<a class="fxb p fxopen" href="https://drive.google.com/file/d/${encodeURIComponent(fid)}/view" target="_blank" rel="noopener">Open the recording in Google Drive ↗</a>If the player below stays silent, use this button: it opens Drive in a new tab where it plays.<span class="fxwhen" id="fxwhen"></span><span class="fxdur">${DU[fid]?'':`Type the total length shown in the player (for example 30:16): <input id="fxdin" inputmode="decimal" placeholder="30:16" class="fxdin"> <button type="button" class="fxb fxdok" id="fxdok">Show time</button>`}</span>`;
+      if(DU[fid])show(DU[fid]);else{$('fxwhen').textContent=`The line is about ${Math.round(frac*100)}% of the way in.`;$('fxdok').onclick=async()=>{const v=String($('fxdin').value).trim();let m=v.match(/^(?:(\d+)\D+)?(\d+)\D+(\d\d)$/)||v.match(/^()(\d{1,3})(\d\d)$/);if(!m){$('fxwhen').textContent='Type the length like 30:16 (or just 3016).';return}const sec=(+(m[1]||0))*3600+(+m[2])*60+(+m[3]);show(sec);$('fxdin').parentNode.textContent='';fxDurSave(fid,sec)}}};
+      au.load()}else{seek(start);au.play().catch(()=>{})}};
+  $('fxplay').onclick=go;
+  sel.onchange=()=>{localStorage.setItem(KP,sel.value);au.pause();loaded=-1;go()};
+  $('fxjog').onclick=e=>{const b=e.target.closest('[data-j]');if(!b||!au.src)return;const j=+b.dataset.j;seek(j?Math.max(0,au.currentTime+j):start);au.play().catch(()=>{})}};
+const fxOpen=async(id,bid,spot,done)=>{let book,a,blk;try{book=await loadIssue(id);({a,blk}=fxBlock(book,bid))}catch(e){}if(!blk){say('Could not find that paragraph');return}
+  const inMg=document.body.classList.contains('mgmode');const html=fxHTML(book,a,blk,bid,spot);
+  if(inMg)mgDlg(`<div class="mgcard mgpad">${html}</div>`);else openSheet(html);
+  const close=()=>{const au=$('fxaud');if(au){au.pause();au.removeAttribute('src')}inMg?mgClose():closeSheet()};$('fxno').onclick=close;if(/^bk-pp-/.test(id)){fxPdf(id,bid);fxAudio(id,book,bid)}
+  $('fxok').onclick=async e=>{const b=e.target,nx=$('fxta').value.replace(/\s+$/,'');b.disabled=true;b.textContent='Saving…';
+    try{await fxSave(id,bid,nx,spot);close();say('Saved for everyone');if(done)done();else{const el=app.querySelector(`[data-b="${CSS.escape(bid)}"]`);if(el)el.textContent=nx}}catch(z){$('fxinfo').textContent='Could not save: '+MGERR(z);b.disabled=false;b.textContent='Save for everyone'}}};
+/* Manage > Review list */
+const FXR={L:null,tab:'open'};
+const mgReview=()=>mgCrumb([['Overview','manage'],['Review list','']])+mgHead('Review list','Spots where the text may be wrong. Accept the guess, fix it yourself, or leave it.')+`<div id="fxauto"></div><div id="fxrv" class="mgstack"><p class="mgmute">Loading…</p></div>`;
+/* one-tap corrections prepared from the source PDF (applied only where the text is still unchanged) */
+const fxAuto=async()=>{const host=$('fxauto');if(!host)return;let A,D;try{A=JSON.parse(await PSync.content('manage/autofix.json'))}catch(e){host.innerHTML='';return}D=await fxGet('manage/autofix-done.json');if(D&&D.v>=A.v){host.innerHTML='';return}
+  host.innerHTML=`<div class="mgcard mgpad mgstack"><b>${A.items.length} corrections ready to apply</b><div class="mgmute mgsmall">${esc(A.note||'')}. Lines you already changed yourself are left alone.</div><div class="mgbtns"><button type="button" class="mgbtn p" id="fxaok">Apply them</button></div><p class="mgmute mgsmall" id="fxainf"></p></div>`;
+  $('fxaok').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Applying…';try{const files={},log=[];let ok=0,skip=0;const R=await fxGet(FXREV);
+    for(const it of A.items){if(it.book){const {p,file}=await fxFile(it.id);const c=file[it.id];if(!c||!c.articles||c.articles[0].blocks[0].x!==it.ifFirst){skip++;continue}file[it.id]=it.book;files[p]=file;ok++;log.push({t:Date.now(),who:fxWho()+' (PDF)',id:it.id,b:'all',from:'(old text)',to:'(new text)'});continue}const {p,book,file}=await fxFile(it.id);const {blk}=fxBlock(book,it.b);if(!blk||blk.x!==it.from){skip++;continue}if(blk.o==null)blk.o=blk.x;blk.x=it.to;files[p]=file;ok++;log.push({t:Date.now(),who:fxWho()+' (PDF)',id:it.id,b:it.b,from:it.from,to:it.to});if(it.k){const s=R.find(x=>x.k===it.k);if(s&&!s.st){s.st='done';s.by=fxWho();s.at=Date.now()}}}
+    if(ok){await mgPut(Object.entries(files),'Applied '+ok+' corrections from the Pardarshi PDF');const L=await fxGet(FXLOG);await PSync.putContent(FXLOG,JSON.stringify([...log,...L].slice(0,2000)),'');await PSync.putContent(FXREV,JSON.stringify(R),'')}
+    await PSync.putContent('manage/autofix-done.json',JSON.stringify({v:A.v,at:Date.now(),ok,skip}),'');say(`Applied ${ok}${skip?`, skipped ${skip}`:''}`);FXR.L=null;fxRDraw()}catch(z){$('fxainf').textContent='Could not apply: '+MGERR(z);b.disabled=false;b.textContent='Apply them'}}};
+const fxRDraw=async()=>{const L=FXR.L||(FXR.L=await fxGet(FXREV));const el=$('fxrv');if(!el)return;fxAuto();const open=L.filter(x=>!x.st),dn=L.filter(x=>x.st);const show=FXR.tab==='open'?open:dn;
+  el.innerHTML=`<div class="mgbtns"><button type="button" class="mgbtn ${FXR.tab==='open'?'p':'s'}" data-fxt="open">To check · ${open.length}</button><button type="button" class="mgbtn ${FXR.tab==='done'?'p':'s'}" data-fxt="done">Done · ${dn.length}</button></div>`+
+  (show.length?show.map(s=>`<div class="mgcard mgpad mgstack fxcard"><div class="mgmute mgsmall">${esc(s.where||s.id)}</div>
+    <div class="fxcap">ORIGINAL</div><div class="gu fxo">${esc(s.ctx||'').replace(esc(s.seg||'\u0000'),'<mark class="fxm">'+esc(s.seg||'')+'</mark>')}</div>
+    ${s.guess?`<div class="fxcap on">MY GUESS</div><div class="gu">${esc(s.guess)}</div>`:'<div class="mgmute mgsmall">No guess. Please listen to the pravachan and type the word.</div>'}
+    ${s.st?`<div class="mgmute mgsmall">${s.st==='done'?'Fixed':'Left as is'}${s.by?' by '+esc(s.by.split('@')[0]):''}${s.at?' · '+new Date(s.at).toLocaleDateString():''}</div>`:
+    `<div class="mgbtns">${s.guess?`<button type="button" class="mgbtn p" data-fxa="ok" data-k="${esc(s.k)}">Accept</button>`:''}<button type="button" class="mgbtn s" data-fxa="ed" data-k="${esc(s.k)}">${/^bk-pp-/.test(s.id||'')?'Page, audio & edit':'Edit'}</button><button type="button" class="mgbtn s" data-fxa="left" data-k="${esc(s.k)}">Leave as is</button></div>`}</div>`).join(''):`<p class="mgmute">${FXR.tab==='open'?'Nothing to check. ':''}No spots here.</p>`);
+  el.onclick=async e=>{const t=e.target.closest('[data-fxt]');if(t){FXR.tab=t.dataset.fxt;fxRDraw();return}
+    const b=e.target.closest('[data-fxa]');if(!b)return;const s=(FXR.L||[]).find(x=>x.k===b.dataset.k);if(!s)return;const a=b.dataset.fxa;
+    const again=()=>{FXR.L=null;fxRDraw()};
+    if(a==='ed'){fxOpen(s.id,s.b,s,again);return}
+    mgBusy(b,1,'Saving…');
+    try{if(a==='left'){const R=await fxGet(FXREV);const r=R.find(x=>x.k===s.k);if(r){r.st='left';r.by=fxWho();r.at=Date.now()}await PSync.putContent(FXREV,JSON.stringify(R),'');say('Left as is')}
+      else{const book=await loadIssue(s.id);const {blk}=fxBlock(book,s.b);if(!blk||!s.seg||!blk.x.includes(s.seg)){mgBusy(b,0);fxOpen(s.id,s.b,s,again);return}
+        await fxSave(s.id,s.b,blk.x.replace(s.seg,s.guess),s);say('Fixed for everyone')}
+      again()}catch(z){say('Could not save: '+MGERR(z));mgBusy(b,0)}}};
 const manageView=async h=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';return}mgH=h;document.body.classList.add('mgmode');tabbar.hidden=true;document.title='Manage · HP Aachaman';MGR.L=null;
   app.innerHTML='<div class="mg2"><p class="mgmute" style="padding:40px">Loading…</p></div>';
   await mgRoute();
@@ -1374,7 +1477,7 @@ const showAct=html=>{act.innerHTML=html;act.classList.add('on')};
 let selT;
 document.addEventListener('selectionchange',()=>{clearTimeout(selT);selT=setTimeout(()=>{
   const segs=readSel();
-  if(segs){selSegs=segs;tapHL=null;showAct(`<button data-a="hl">✎ Highlight</button><button data-a="share">Share quote</button>`)}
+  if(segs){selSegs=segs;tapHL=null;showAct(`<button data-a="hl">✎ Highlight</button><button data-a="share">Share quote</button>`+(fxCan()?`<button data-a="fix">Fix</button>`:''))}
   else if(!tapHL)act.classList.remove('on');
 },250)});
 act.addEventListener('pointerdown',e=>e.preventDefault()); // keep the selection alive
@@ -1387,6 +1490,7 @@ act.addEventListener('click',e=>{
     if(a==='share')shareQuote(grp.map(x=>x.t).join('\n'),{by:(cur&&cur.id===h.issue)?guBy(artOf(h.b),h.b):'',title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur,h.b):issueName(h.issue),...(isSV(h.issue)?{title:''}:{})});
     return}
   const segs=selSegs;if(!segs)return;hideAct();getSelection().removeAllRanges();
+  if(a==='fix'){fxOpen(cur.id,segs[0].b);return}
   if(a==='hl')tagSheet(addHL(segs));
   if(a==='share')shareQuote(segs.map(g=>g.t.trim()).filter(Boolean).join('\n'),{by:guBy(artOf(segs[0].b),segs[0].b),title:artOf(segs[0].b)?.title,name:spokenOf(artOf(segs[0].b),cur,segs[0].b),title:isSV(cur)?'':artOf(segs[0].b)?.title});
 });
