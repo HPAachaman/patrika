@@ -44,7 +44,7 @@ const todayIndex=n=>{const d=new Date();return Math.floor(Date.UTC(d.getFullYear
 const isNew=id=>{const s=store.get(K.seen,[]);return !s.includes(id)};
 /* ---------- anonymous usage counts (no reader identity): daily totals in Firestore stats/YYYY-MM-DD ---------- */
 const ADMIN_H='fcde43cce3aee50e70067e20eabd0810bd48564d2037ce45f965b5111d97c205';const ADMIN_HS=[ADMIN_H,'bc753e7e35b743aad0e3fb4df3049d06d66b08391b00bd1cef853f6231fee258','ec029fe9885b6e50b9bf68d3a4ed0b61bac3b35c0ade54df7d085bb08ebc038e','5a496c51b3cf0d0a9704dd832b6e013288e184abc199eefe3bfaff34d19d6e9e'];
-const isAdmin=()=>localStorage.getItem('patrika.admin')==='1';
+const isAdmin=()=>localStorage.getItem('patrika.admin')==='1';const isFixer=()=>!isAdmin()&&localStorage.getItem('patrika.fx')==='1';
 const TOD_NO=['5a496c51b3cf0d0a9704dd832b6e013288e184abc199eefe3bfaff34d19d6e9e'];const isTodAdmin=()=>isAdmin()&&localStorage.getItem('patrika.tod')==='1';
 const sk=x=>String(x).replace(/[^A-Za-z0-9]/g,'_').slice(0,80);
 const hit=(...keys)=>{if(GATED){try{if(isAdmin()||!navigator.onLine||!window.PSync||!PSync.state().user||!/hpaachaman\.github\.io$/.test(location.hostname))return;const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;PSync.bump(day,keys.map(sk)).catch(()=>{})}catch(e){}return}return;try{if(isAdmin()||!navigator.onLine||location.hostname!=='hpaachaman.github.io')return;
@@ -361,7 +361,7 @@ const libraryView=async(mode)=>{
   app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><i></i></div></div>
   <div class="wrap">${offlineNote()}${tod}${fod}${main}${secs}${installCard()}
   <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${(hlGroups().length+LIKES.length)||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>Everything</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
-  <div class="foot"><a href="#sync">${GATED?'Your account':'Sync across devices'}</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#manage"><b>Manage</b></a>':''):''}</div></div>`;
+  <div class="foot"><a href="#sync">${GATED?'Your account':'Sync across devices'}</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#manage"><b>Manage</b></a>':''):isFixer()?' · <a href="#manage/review"><b>Review list</b></a>':''}</div></div>`;
   document.title='HP Aachaman';
 };
 
@@ -731,9 +731,9 @@ const mgCount=c=>{const n=a=>a.reduce((t,u)=>t+(u.items||[]).length,0);
   if(c==='granths')return [MG.gr.books.length,MG.gr.books.length+' books'];
   if(c==='faxes')return [MG.fx.faxes.length,MG.fx.cats.length+' categories · '+MG.fx.faxes.length+' faxes'];return [0,'']};
 const mgShell=(act,main)=>{const nav=[['Overview','manage','']];
-  const L=`<a href="#manage"${act==='overview'?' class="on" aria-current="page"':''}>Overview</a><h4>Content</h4>`+MGSEC.map(([c,n])=>`<a href="#${c==='patrika'?'manage/patrika':c==='faxes'?'manage/faxes':'manage/sec/'+c}"${act===c?' class="on" aria-current="page"':''}>${n}<span>${mgCount(c)[0]}</span></a>`).join('')+
+  const L=isFixer()?`<h4>Checking</h4><a href="#manage/review" class="on" aria-current="page">Review list</a>`:`<a href="#manage"${act==='overview'?' class="on" aria-current="page"':''}>Overview</a><h4>Content</h4>`+MGSEC.map(([c,n])=>`<a href="#${c==='patrika'?'manage/patrika':c==='faxes'?'manage/faxes':'manage/sec/'+c}"${act===c?' class="on" aria-current="page"':''}>${n}<span>${mgCount(c)[0]}</span></a>`).join('')+
     (isTodAdmin()?`<h4>Home page</h4><a href="#manage/tod"${act==='tod'?' class="on" aria-current="page"':''}>Thought of the day</a>`:'')+`<h4>Checking</h4><a href="#manage/review"${act==='review'?' class="on" aria-current="page"':''}>Review list</a><h4>People</h4><a href="#manage/readers"${act==='readers'?' class="on" aria-current="page"':''}>Readers<span id="mgnr"></span></a><a href="#stats">Stats</a>`;
-  return `<div class="mg2"><header class="mgtop"><div class="mgbrand"><b>HP Aachaman</b><span>Manage</span></div><a href="#library">Open the app</a><span class="mgwho" id="mgwho"></span></header>
+  return `<div class="mg2"><header class="mgtop"><div class="mgbrand"><b>HP Aachaman</b><span>${isFixer()?'Fixing text':'Manage'}</span></div><a href="#library">Open the app</a><span class="mgwho" id="mgwho"></span></header>
   <div class="mgbody"><nav class="mgnav" aria-label="Manage menu">${L}</nav><main class="mgmain">${main}</main></div></div><dialog id="mgdlg" class="mgdlg"></dialog>`};
 const mgCrumb=a=>`<div class="mgcrumb">${a.map(([t,h],i)=>h&&i<a.length-1?`<a href="#${h}">${esc(t)}</a>`:esc(t)).join(' › ')}</div>`;
 const mgHead=(t,p,btns='')=>`<div class="mghead"><div><h1>${esc(t)}</h1>${p?`<p class="mgmute">${p}</p>`:''}</div>${btns?`<div class="mgbtns">${btns}</div>`:''}</div>`;
@@ -1003,13 +1003,14 @@ const mgRDraw=async(q='')=>{const box=$('mgrl');if(!MGR.L){try{MGR.L=await PSync
   const Q=q.trim().toLowerCase();const M=Q?L.filter(r=>(r.name+' '+r.email).toLowerCase().includes(Q)):L;
   box.innerHTML=`<div class="mgrow2"><h2>${L.length} reader${L.length===1?'':'s'} can open the app</h2><label class="mgsearch"><span class="mgmute">Search</span><input id="mgrq" value="${esc(q)}" aria-label="Search readers"></label></div>
   <div class="mgtw"><table class="mgt"><thead><tr><th scope="col" style="width:28%">Name</th><th scope="col" style="width:36%">Email</th><th scope="col" style="width:20%">Access</th><th scope="col" style="width:16%;text-align:right">Action</th></tr></thead><tbody>
-  ${M.map(r=>`<tr><td>${esc(r.name||'')}</td><td class="mgmute">${esc(r.email)}</td><td><span class="mgseg" role="group" aria-label="Access">${['full','general'].map(g=>`<button type="button" data-mg="rgrp" data-email="${esc(r.email)}" data-g="${g}" aria-pressed="${(r.g==='general'?'general':'full')===g}">${g==='full'?'Full':'General'}</button>`).join('')}</span></td><td><div class="mgbtns end"><button class="mgbtn s" type="button" data-mg="rrm" data-email="${esc(r.email)}">Remove</button></div></td></tr>`).join('')||'<tr><td class="mgmute">No one yet.</td><td><br></td><td><br></td><td><br></td></tr>'}</tbody></table></div>
-  <p class="mgmute mgsmall">You and the other admin account always have access and are not listed. Removing someone stops their access the next time they open the app. Full readers see everything. General readers see everything except folders and fax categories marked AVM only.</p>`;
+  ${M.map(r=>`<tr><td>${esc(r.name||'')}</td><td class="mgmute">${esc(r.email)}</td><td><span class="mgseg" role="group" aria-label="Access">${['full','general'].map(g=>`<button type="button" data-mg="rgrp" data-email="${esc(r.email)}" data-g="${g}" aria-pressed="${(r.g==='general'?'general':'full')===g}">${g==='full'?'Full':'General'}</button>`).join('')}</span><label class="mgsmall" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" data-mg="rfx" data-email="${esc(r.email)}"${r.fx===true?' checked':''}>Can fix text</label></td><td><div class="mgbtns end"><button class="mgbtn s" type="button" data-mg="rrm" data-email="${esc(r.email)}">Remove</button></div></td></tr>`).join('')||'<tr><td class="mgmute">No one yet.</td><td><br></td><td><br></td><td><br></td></tr>'}</tbody></table></div>
+  <p class="mgmute mgsmall">You and the other admin account always have access and are not listed. Removing someone stops their access the next time they open the app. Full readers see everything. General readers see everything except folders and fax categories marked AVM only. <b>Can fix text</b> lets that reader long-press a paragraph to fix it and use the Review list, without the rest of Manage.</p>`;
   const qi=$('mgrq');qi.oninput=()=>{clearTimeout(qi.t);qi.t=setTimeout(async()=>{await mgRDraw(qi.value);const n=$('mgrq');n.focus();n.setSelectionRange(n.value.length,n.value.length)},300)}};
 const mgRAct=async(a,b)=>{if(a==='rchk'){const P=mgRParse($('mgrp').value);const have=new Set((MGR.L||[]).map(r=>r.email));MGR.P=P.filter(r=>!have.has(r.email));const dup=P.length-MGR.P.length;
     $('mgrchk').innerHTML=P.length?`<div class="mgsoft mgpad mgstack"><b>${MGR.P.length} new ${(MGR.g||'full')==='general'?'General':'Full'} reader${MGR.P.length===1?'':'s'}${dup?` · ${dup} already on the list`:''}</b>${MGR.P.length?`<ul class="mgol">${MGR.P.map(r=>`<li>${esc(r.name||'(no name)')} · ${esc(r.email)}</li>`).join('')}</ul><div class="mgbtns end"><button class="mgbtn p" type="button" data-mg="radd">Add ${MGR.P.length}</button></div>`:''}</div>`:'<p class="mgmute">No email address found.</p>';return}
   if(a==='radd'){mgBusy(b,1,'Adding…');try{for(const r of MGR.P)await PSync.addReader(r.email,r.name,MGR.g||'full');await mgPut([],'Added '+MGR.P.length+' reader'+(MGR.P.length===1?'':'s'));say('Added');$('mgrp').value='';$('mgrchk').innerHTML='';MGR.L=null;mgRDraw();mgNavCounts()}catch(e){say('Could not add: '+MGERR(e));mgBusy(b,0)}return}
   if(a==='rgnew'){MGR.g=b.dataset.g;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(MGR.P&&$('mgrchk').innerHTML)mgRAct('rchk');return}
+  if(a==='rfx'){const em=b.dataset.email,on=b.checked;const r=(MGR.L||[]).find(x=>x.email===em);b.disabled=true;try{await PSync.setReaderFix(em,on);if(r)r.fx=on;await mgPut([],(on?'Allowed ':'Stopped ')+em.split('@')[0]+(on?' to fix text':' fixing text'));say(on?'Can now fix text':'Can no longer fix text')}catch(e){b.checked=!on;say('Could not change: '+MGERR(e))}b.disabled=false;return}
   if(a==='rgrp'){const g=b.dataset.g,em=b.dataset.email;const r=(MGR.L||[]).find(x=>x.email===em);if(!r||(r.g==='general'?'general':'full')===g)return;mgBusy(b,1,'…');try{await PSync.setReaderGroup(em,g);r.g=g;await mgPut([],'Set '+em.split('@')[0]+' to '+(g==='general'?'General':'Full'));say(g==='general'?'Now a General reader':'Now a Full reader');mgRDraw($('mgrq')?$('mgrq').value:'')}catch(e){say('Could not change: '+MGERR(e));mgBusy(b,0)}return}
   if(a==='rrm'){if(!mgTwice(b))return;mgBusy(b,1,'Removing…');try{await PSync.removeReader(b.dataset.email);await mgPut([],'Removed a reader');MGR.L=null;say('Removed');mgRDraw($('mgrq')?$('mgrq').value:'');mgNavCounts()}catch(e){say('Could not remove: '+MGERR(e));mgBusy(b,0)}}};
 /* ---------- Thought of the day: weekly picker ---------- */
@@ -1106,13 +1107,13 @@ const mgRoute=async()=>{const h=mgH;const p=h.split('/').map(decodeURIComponent)
   try{const w=await PSync.who();if(w&&$('mgwho'))$('mgwho').textContent='Signed in'}catch(e){}
   if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();else if(v==='review')await fxRDraw();else if(v==='tod'&&isTodAdmin())await tdInit();else if(!v&&isTodAdmin()){try{await tdLoadP();const n=tdOpen();const e=$('mgnudge');if(e&&n){e.hidden=false;e.textContent='💭 '+n+' day'+(n>1?'s':'')+' in the next week '+(n>1?'have':'has')+' no thought chosen yet. Choose now →'}}catch(e){}}
   if(!TDS.auto&&isTodAdmin()){TDS.auto=1;setTimeout(()=>tdAutoBuild().catch(e=>console.warn('tod auto',e)),1500)}
-  mgNavCounts()};
+  if(!isFixer())mgNavCounts()};
 const mgAvm=async b=>{const on=b.checked;const fax=b.dataset.k==='fax';const o=fax?MGF.c:MGS.f&&MGS.f.obj;if(!o)return;b.disabled=true;
   try{if(on)o.avm=true;else delete o.avm;const n0=o.name;await mgPut([[fax?'faxes/index.json':'paravani/index.json',fax?MG.fx:MG.pv]],(on?'Marked ':'Unmarked ')+n0+(on?' AVM only':' (open to all)'));say(on?n0+' is now AVM only':n0+' is open to all readers')}catch(e){b.checked=!on;say('Could not save: '+MGERR(e))}b.disabled=false};
 /* ---------- Fix a line (managers): edit one paragraph, see the original, review list ---------- */
 const FXREV='manage/review.json',FXLOG='manage/fixes.json';
 const fxPath=id=>packOf(id)?'books/'+packOf(id)+'.json':isSV(id)?'sv/'+id+'.json':isBK(id)?'books/'+id+'.json':null;
-const fxCan=()=>GATED&&isAdmin()&&cur&&!!fxPath(cur.id);
+const fxCan=()=>GATED&&(isAdmin()||isFixer())&&cur&&!!fxPath(cur.id);
 const fxMark=(o,x)=>{const have=new Set(String(x).split(/\s+/));return String(o).split(/(\s+)/).map(w=>/^\s+$/.test(w)||have.has(w)?esc(w):`<mark class="fxm">${esc(w)}</mark>`).join('')};
 const fxGet=async p=>{try{return JSON.parse(await PSync.content(p))}catch(e){return []}};
 const fxFile=async id=>{const p=fxPath(id);const book=await loadIssue(id);const file=packOf(id)?await PK[packOf(id)]:book;return {p,book,file}};
@@ -1204,9 +1205,9 @@ const fxOpen=async(id,bid,spot,done)=>{let book,a,blk;try{book=await loadIssue(i
     try{await fxSave(id,bid,nx,spot);close();say('Saved for everyone');if(done)done();else{const el=app.querySelector(`[data-b="${CSS.escape(bid)}"]`);if(el)el.textContent=nx}}catch(z){$('fxinfo').textContent='Could not save: '+MGERR(z);b.disabled=false;b.textContent='Save for everyone'}}};
 /* Manage > Review list */
 const FXR={L:null,tab:'open'};
-const mgReview=()=>mgCrumb([['Overview','manage'],['Review list','']])+mgHead('Review list','Spots where the text may be wrong. Accept the guess, fix it yourself, or leave it.')+`<div id="fxauto"></div><div id="fxrv" class="mgstack"><p class="mgmute">Loading…</p></div>`;
+const mgReview=()=>(isFixer()?'':mgCrumb([['Overview','manage'],['Review list','']]))+mgHead('Review list','Spots where the text may be wrong. Accept the guess, fix it yourself, or leave it.')+`<div id="fxauto"></div><div id="fxrv" class="mgstack"><p class="mgmute">Loading…</p></div>`;
 /* one-tap corrections prepared from the source PDF (applied only where the text is still unchanged) */
-const fxAuto=async()=>{const host=$('fxauto');if(!host)return;let A,D;try{A=JSON.parse(await PSync.content('manage/autofix.json'))}catch(e){host.innerHTML='';return}D=await fxGet('manage/autofix-done.json');if(D&&D.v>=A.v){host.innerHTML='';return}
+const fxAuto=async()=>{const host=$('fxauto');if(!host)return;if(isFixer()){host.innerHTML='';return}let A,D;try{A=JSON.parse(await PSync.content('manage/autofix.json'))}catch(e){host.innerHTML='';return}D=await fxGet('manage/autofix-done.json');if(D&&D.v>=A.v){host.innerHTML='';return}
   host.innerHTML=`<div class="mgcard mgpad mgstack"><b>${A.items.filter(x=>!x.find||x.to!=null).length} corrections ready to apply</b><div class="mgmute mgsmall">${esc(A.note||'')}. Lines you already changed yourself are left alone.</div><div class="mgbtns"><button type="button" class="mgbtn p" id="fxaok">Apply them</button></div><p class="mgmute mgsmall" id="fxainf"></p></div>`;
   $('fxaok').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Applying…';try{const files={},log=[];let ok=0,skip=0;const R=await fxGet(FXREV);
     let rv=0;for(const it of A.items){if(it.find){const {p,file}=await fxFile(it.seed);const hits=[];for(const [iid,bk] of Object.entries(file))for(const a of (bk&&bk.articles)||[])(a.blocks||[]).forEach((bl,i)=>{if(bl.x&&bl.x.includes(it.find))hits.push({iid,bl,bid:`${a.id}-${i}`,a,bk})});
@@ -1232,7 +1233,7 @@ const fxRDraw=async()=>{const L=FXR.L||(FXR.L=await fxGet(FXREV));const el=$('fx
       else{const book=await loadIssue(s.id);const {blk}=fxBlock(book,s.b);if(!blk||!s.seg||!blk.x.includes(s.seg)){mgBusy(b,0);fxOpen(s.id,s.b,s,again);return}
         await fxSave(s.id,s.b,blk.x.replace(s.seg,s.guess),s);say('Fixed for everyone')}
       again()}catch(z){say('Could not save: '+MGERR(z));mgBusy(b,0)}}};
-const manageView=async h=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';return}mgH=h;document.body.classList.add('mgmode');tabbar.hidden=true;document.title='Manage · HP Aachaman';MGR.L=null;
+const manageView=async h=>{cur=null;if(!GATED||!(isAdmin()||isFixer())){location.hash='library';return}if(isFixer()&&!/^#?manage\/review/.test(h)){location.hash='manage/review';return}mgH=h;document.body.classList.add('mgmode');tabbar.hidden=true;document.title='Manage · HP Aachaman';MGR.L=null;
   app.innerHTML='<div class="mg2"><p class="mgmute" style="padding:40px">Loading…</p></div>';
   await mgRoute();
   app.onclick=async e=>{const b=e.target.closest('[data-mg]');if(!b)return;const a=b.dataset.mg;
@@ -1241,7 +1242,7 @@ const manageView=async h=>{cur=null;if(!GATED||!isAdmin()){location.hash='librar
       if(a==='apub'){await mgAddPub(b);return}
       if(['pread','pthrm','pedit','rmissue','ppub'].includes(a)){await mgPatAct(a,b);return}
       if(a.startsWith('fax')||a==='newcat'){await mgFaxAct(a,b);return}
-      if(['rchk','radd','rrm','rgnew','rgrp'].includes(a)){await mgRAct(a,b);return}
+      if(['rchk','radd','rrm','rgnew','rgrp','rfx'].includes(a)){await mgRAct(a,b);return}
       if(a==='avm'){await mgAvm(b);return}
       if(b.dataset.td){await mgTodAct(b.dataset.td,b);return}
       await mgSecAct(a,b)}catch(x){say('Something went wrong: '+MGERR(x))}};
@@ -1773,7 +1774,7 @@ const gateBoot=async()=>{const ok=store.get('pv.gate',null);
   for(;;){const st=PSync.state();if(!st.user){store.set('pv.gate',null);await signInScreen();continue}
     const em=String(st.user.email||'').toLowerCase();let allowed=await ownerEmail(em);
     if(!allowed){gateScreen('<p class="hint">Checking access…</p>');try{allowed=await PSync.isReader(em)}catch(e){if(ok===em)return}}
-    if(allowed){GEN=!!(allowed&&allowed.g==='general');store.set('pv.gen',GEN);store.set('pv.gate',em);try{CMETA=await PSync.meta();store.set('pv.cmeta',CMETA)}catch(e){}tabbar.hidden=false;PSync.on(x=>{if(gateOK&&!x.user)location.reload()});return}
+    if(allowed){GEN=!!(allowed&&allowed.g==='general');try{localStorage.setItem('patrika.fx',allowed&&allowed.fx===true?'1':'0')}catch(e){}store.set('pv.gen',GEN);store.set('pv.gate',em);try{CMETA=await PSync.meta();store.set('pv.cmeta',CMETA)}catch(e){}tabbar.hidden=false;PSync.on(x=>{if(gateOK&&!x.user)location.reload()});return}
     store.set('pv.gate',null);await blockedScreen(em)}};
 addEventListener('hashchange',()=>{if(gateOK)route2()});
 (GATED?gateBoot():Promise.resolve()).then(()=>{gateOK=true;route2()});
