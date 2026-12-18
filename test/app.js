@@ -321,6 +321,19 @@ const todDay=async()=>{const now=new Date(),M=now.getMonth()+1,D=now.getDate(),Y
   if(!T){const A=await tdChosen(1).catch(()=>null);if(A)T=A}
   const R={d:dk,g,...(T||{t:null})};store.set('pv.tod2',R);
   if(T){todNow=T.share;const el=document.querySelector('.tod');if(el)el.outerHTML=todHtml(T)}};
+/* ---------- Gujarati date (Vikram Samvat) on Home ---------- */
+let GCAL=null;const GM=['ચૈત્ર','વૈશાખ','જેઠ','અષાઢ','શ્રાવણ','ભાદરવો','આસો','કારતક','માગશર','પોષ','મહા','ફાગણ'],GW=['રવિવાર','સોમવાર','મંગળવાર','બુધવાર','ગુરુવાર','શુક્રવાર','શનિવાર'];
+const guNum=n=>String(n).replace(/\d/g,c=>String.fromCharCode(0xAE6+ +c));
+const gdAt=(i)=>{const c=GCAL.d.substr(i*5,5);if(c.length<5)return null;const ch=c[0];return {m:ch.toLowerCase().charCodeAt(0)-97,adh:ch!==ch.toLowerCase(),t:+c.slice(1,3),s:+c.slice(3,5),f:GCAL.f[i]==='1'}};
+const gdTi=t=>t===15?'પૂનમ':t===30?'અમાસ':guNum(t>15?t-15:t);
+const gdHtml=()=>{if(!GCAL)return'';const n=new Date(),[y,mo,d]=GCAL.start.split('-').map(Number);
+  const i=Math.round((Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())-Date.UTC(y,mo-1,d))/864e5);const D=i>=0&&gdAt(i);if(!D)return'';
+  const vs=n.getFullYear()+56+(n.getMonth()>=9&&D.m>=7?1:0);
+  let ti=(D.t>15?'વદ ':'સુદ ')+gdTi(D.t);if(D.s&&D.s!==1)ti+='/'+gdTi(D.s);
+  const ek=x=>x.t===11||x.t===26||x.s===11||x.s===26;const T=gdAt(i+1);
+  const fast=D.f?`<span class="gfast">આજે ઉપવાસ${ek(D)?' (એકાદશી)':''}</span>`:T&&T.f?`<span class="gfast2">આવતીકાલે ઉપવાસ${ek(T)?' (એકાદશી)':''}</span>`:'';
+  return `<b>${D.adh?'અધિક ':''}${GM[D.m]} ${ti}</b> · ${GW[n.getDay()]} · વિ. સં. ${guNum(vs)}${fast?'<br>'+fast:''}`};
+const gdFill=async()=>{try{if(!GCAL)GCAL=await getJSON('gujcal.json')}catch(e){return}const el=document.getElementById('gdate');if(el){const h=gdHtml();el.innerHTML=h;el.hidden=!h}};
 const libraryView=async(mode)=>{
   cur=null;const l=await loadLib(true);const fresh=l.filter(x=>isNew(x.id));const last=store.get(K.last,null);
   const lastIssue=last&&l.find(x=>x.id===last);
@@ -358,11 +371,11 @@ const libraryView=async(mode)=>{
     <a class="sec" data-sec="granths" href="#granths"><span class="cover ti grc" aria-hidden="true">${tsvg('granths')}</span><span style="flex:1"><b>Granths</b></span><span class="arr" aria-hidden="true">→</span></a></div>`;
   const svlast=store.get('pv.svlast',null),svlp=svx&&svlast&&svx.prakarans.find(p=>p.id===svlast);
   const svc=svlp?`<a class="row svcont" href="#issue-${esc(svlp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(svlp.id)}% read</small><b class="en">${esc(svlp.name)}</b></span><span aria-hidden="true">→</span></a>`:'';
-  app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><i></i></div></div>
+  app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><div class="gdate" id="gdate"${GCAL?'':' hidden'}>${gdHtml()}</div><i></i></div></div>
   <div class="wrap">${offlineNote()}${tod}${fod}${main}${secs}${installCard()}
   <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${(hlGroups().length+LIKES.length)||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>Everything</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
   <div class="foot"><a href="#sync">${GATED?'Your account':'Sync across devices'}</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#manage"><b>Manage</b></a>':''):isFixer()?' · <a href="#manage/review"><b>Review list</b></a>':''}</div></div>`;
-  document.title='HP Aachaman';
+  document.title='HP Aachaman';if(!GCAL)gdFill();
 };
 
 const svCard=async()=>{let ix;try{ix=await loadSV()}catch(e){return''}const ps=ix.prakarans;const last=store.get('pv.svlast',null);const lp=last&&ps.find(p=>p.id===last);
