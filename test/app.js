@@ -306,7 +306,8 @@ const tdChosen=async(auto)=>{const d=new Date();const k=d.getFullYear()+'-'+Stri
 const tdKey=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
 const todHtml=T=>`<div class="tod"><small>Thought of the day</small><a href="#${esc(T.h)}" class="todq">${esc(T.t)}</a>
       <div class="todm"><span>${esc(T.by)}<br>${esc(T.line)}</span><button class="ib" data-tod="1" aria-label="Share as image">${I.share}<span>Share</span></button></div></div>`;
-const todDay=async()=>{const now=new Date(),M=now.getMonth()+1,D=now.getDate(),Y=now.getFullYear(),dk=tdKey(),g=GEN?1:0;
+let cmT=0;const cmFresh=async()=>{if(!GATED||!navigator.onLine||Date.now()-cmT<3e5)return;try{if(!window.PSync)await loadSync();const m=await PSync.meta();cmT=Date.now();CMETA=m;store.set('pv.cmeta',m)}catch(e){}};
+const todDay=async()=>{await cmFresh();const now=new Date(),M=now.getMonth()+1,D=now.getDate(),Y=now.getFullYear(),dk=tdKey(),g=GEN?1:0;
   {const P=await tdChosen().catch(()=>null);if(P){store.set('pv.tod2',{d:dk,g,...P,pk:1});todNow=P.share;const el=document.querySelector('.tod');if(el)el.outerHTML=todHtml(P);return}}
   const t1=[],t2=[],t3=[];
   try{const pv=await loadPV();for(const s of pv.sections||[])for(const u of s.subs||[]){if(GEN&&(s.id==='gosthi'||u.avm))continue;for(const it of u.items||[]){const dt=tdDate((it.sub||'')+' '+(it.title||''));if(!dt||dt[0]!==M||dt[1]!==D)continue;
@@ -346,7 +347,7 @@ const libraryView=async(mode)=>{
     tod=`<div class="tod"><small>Thought of the day</small><a href="#issue-${esc(t.issue)}--${esc(t.b)}" class="todq">${esc(t.t)}</a>
       <div class="todm"><span>${esc(guBy(a)||shortSwami(a))}<br>${esc(shortDate(a,is))}</span><button class="ib" data-tod="1" aria-label="Share as image">${I.share}<span>Share</span></button></div></div>`;
     todNow={t:t.t,title:a.title,name:spokenOf(a,is),by:guBy(a)}}catch(e){}}
-  {const TD=store.get('pv.tod2',null);if(TD&&TD.d===tdKey()&&TD.g===(GEN?1:0)){if(TD.t){tod=todHtml(TD);todNow=TD.share}if(!mode&&!TD.pk)setTimeout(()=>tdChosen().then(P=>{if(P)todDay()}).catch(()=>{}),150)}else if(!mode)setTimeout(()=>todDay().catch(()=>{}),80)}
+  {const TD=store.get('pv.tod2',null);if(TD&&TD.d===tdKey()&&TD.g===(GEN?1:0)){if(TD.t){tod=todHtml(TD);todNow=TD.share}if(!mode&&!TD.pk)setTimeout(()=>cmFresh().then(()=>tdChosen()).then(P=>{if(P)todDay()}).catch(()=>{}),150)}else if(!mode)setTimeout(()=>todDay().catch(()=>{}),80)}
   let main='';
   if(fresh.length){const f=fresh[0];const other=lastIssue&&lastIssue.id!==f.id&&pct(lastIssue.id)?lastIssue:null;
     main=`<div class="resume newbar"><a href="#issue-${esc(f.id)}" class="rmain"><span style="flex:1"><small>New issue is here</small><b>${esc(issueName(f))}</b></span><span aria-hidden="true">→</span></a>${other&&!store.get('pv.lastany',null)?`<a class="rsub" href="#issue-${esc(other.id)}">Or continue ${esc(issueName(other))} · ${pct(other.id)}% read →</a>`:''}</div>`}
@@ -1632,6 +1633,9 @@ const shareQuote=async(text,meta)=>{
 };
 
 /* ---------- new issue check when the app comes back ---------- */
+/* Home left open overnight: refresh today's thought (and Gujarati date) with the latest chosen picks */
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||!gateOK||!document.querySelector('.tod,#gdate'))return;
+  const TD=store.get('pv.tod2',null);if(document.getElementById('gdate'))gdFill();if(!TD||TD.d!==tdKey()||!TD.pk)todDay().catch(()=>{})});
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible')return;
   try{const before=(lib||[]).map(x=>x.id).join();const l=await loadLib(true);if(before&&l.map(x=>x.id).join()!==before){const n=l.find(x=>isNew(x.id));if(n){say('New issue: '+issueName(n)+' (see Home)',5000)}if(!cur)libraryView()}}catch(e){}});
 
@@ -1787,7 +1791,7 @@ const gateBoot=async()=>{const ok=store.get('pv.gate',null);
   for(;;){const st=PSync.state();if(!st.user){store.set('pv.gate',null);await signInScreen();continue}
     const em=String(st.user.email||'').toLowerCase();let allowed=await ownerEmail(em);
     if(!allowed){gateScreen('<p class="hint">Checking access…</p>');try{allowed=await PSync.isReader(em)}catch(e){if(ok===em)return}}
-    if(allowed){GEN=!!(allowed&&allowed.g==='general');try{localStorage.setItem('patrika.fx',allowed&&allowed.fx===true?'1':'0')}catch(e){}store.set('pv.gen',GEN);store.set('pv.gate',em);try{CMETA=await PSync.meta();store.set('pv.cmeta',CMETA)}catch(e){}tabbar.hidden=false;PSync.on(x=>{if(gateOK&&!x.user)location.reload()});return}
+    if(allowed){GEN=!!(allowed&&allowed.g==='general');try{localStorage.setItem('patrika.fx',allowed&&allowed.fx===true?'1':'0')}catch(e){}store.set('pv.gen',GEN);store.set('pv.gate',em);try{CMETA=await PSync.meta();cmT=Date.now();store.set('pv.cmeta',CMETA)}catch(e){}tabbar.hidden=false;PSync.on(x=>{if(gateOK&&!x.user)location.reload()});return}
     store.set('pv.gate',null);await blockedScreen(em)}};
 addEventListener('hashchange',()=>{if(gateOK)route2()});
 (GATED?gateBoot():Promise.resolve()).then(()=>{gateOK=true;route2()});
