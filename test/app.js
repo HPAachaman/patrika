@@ -218,12 +218,12 @@ const allTags=()=>{const c={};for(const h of [...HL,...LIKES])for(const t of h.t
 
 /* text offset helpers: offsets count only real text (page chips are CSS-only) */
 const offsetIn=(el,node,off)=>{const r=document.createRange();r.selectNodeContents(el);try{r.setEnd(node,off)}catch(e){return 0}return r.toString().length};
-const wrapRange=(el,s,e,hid)=>{
+const wrapRange=(el,s,e,hid,h)=>{
   const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let pos=0,n;const todo=[];
   while(n=w.nextNode()){const L=n.data.length,a=Math.max(s,pos),b=Math.min(e,pos+L);if(a<b)todo.push([n,a-pos,b-pos]);pos+=L;if(pos>=e)break}
-  for(const [node,a,b] of todo){let t=node;if(a>0)t=t.splitText(a);if(b-a<t.data.length)t.splitText(b-a);const m=document.createElement('mark');m.className='hl';m.dataset.h=hid;t.parentNode.insertBefore(m,t);m.appendChild(t)}
+  for(const [node,a,b] of todo){let t=node;if(a>0)t=t.splitText(a);if(b-a<t.data.length)t.splitText(b-a);const m=document.createElement('mark');m.className='hl'+(h&&h.k==='u'?' u':'');if(h&&h.c)m.style.setProperty('--c',h.c);m.dataset.h=hid;t.parentNode.insertBefore(m,t);m.appendChild(t)}
 };
-const paintHL=()=>{if(!cur)return;for(const h of HL){if(h.issue!==cur.id)continue;const el=app.querySelector(`[data-b="${CSS.escape(h.b)}"]`);if(el)wrapRange(el,h.s,h.e,h.id)}};
+const paintHL=()=>{if(!cur)return;for(const h of HL){if(h.issue!==cur.id)continue;const el=app.querySelector(`[data-b="${CSS.escape(h.b)}"]`);if(el)wrapRange(el,h.s,h.e,h.id,h)}};
 
 /* ---------- English labels ---------- */
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -448,7 +448,7 @@ const issueView=async(id,opt={})=>{
   const arts=sv?svArts(is):is.articles.map((a,k)=>{const nx=is.articles[k+1];return `<section class="art" id="${esc(a.id)}">${pp?'':`<h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}`}${isSV(is)?'':isPP(is)?`<div class="vtools"><span id="pplk" style="display:contents">${ppLikeHTML(is.id)}</span>${favBtn(a.id)}</div><button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this pravachan</button>`:`${canFav(is)?`<div class="vtools favl">${favBtn(a.id)}</div>`:''}<button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this article</button>`}
     <div class="txt">${a.blocks.map((b,i)=>blockHTML(b,a.id+'-'+i)).join('')}</div>
     ${nx&&!isSV(is)?`<button class="nextart" data-goto="${esc(nx.id)}"><small>Next article</small><b>${esc(nx.title)}</b><span aria-hidden="true">→</span></button>`:''}</section>`}).join('');
-  const extra=`<button class="ib" data-do="index" aria-label="Contents">${I.list}</button><button class="ib" data-do="speak" aria-label="Read aloud">${I.speak}</button><button class="ib" data-do="look" aria-label="Text size and theme">Aa</button>`;
+  const extra=`<button class="ib" data-do="index" aria-label="Contents">${I.list}</button><button class="ib" data-do="speak" aria-label="Read aloud">${I.speak}</button><button class="ib" data-do="look" aria-label="Text size and theme">Aa</button><button class="ib pen${pen?' on':''}" data-do="pen" aria-label="Underline with finger or pen" aria-pressed="${pen}">${I.pen}</button>`;
   const pa=pp&&is.articles[0],pcr=crumbFor(is),pcoll=(()=>{const c=pcr.filter(x=>!String(x[1]).includes('~'));return c.length>1?c[c.length-1][0]:''})();
   app.innerHTML=bar(issueName(is),{sub:'',extra:pp?extra.replace(/<button class="ib" data-do="index"[^>]*>.*?<\/button>/,''):extra,prog:true})+`<div class="wrap"><div class="ihead">${crumbs(pcr)}${pa?`<h1 class="gu pph">${esc(pa.title)}</h1><p>${esc([pcoll,...(pa.subs||[])].filter(Boolean).filter((x,k,A)=>A.indexOf(x)===k).join(' · '))}</p>`:`<h1 class="en">${esc(issueName(is))}</h1>${is.vol?`<p>${esc(volText(is.vol))}</p>`:''}`}</div>
     ${isSV(is)?svHead(is):isPP(is)?'':`<h3 class="cap">Contents</h3><ol class="toc" id="toc">${tocHTML(is,ex,null)}</ol>`}${arts}
@@ -1390,7 +1390,7 @@ const helpView=()=>{
   <h3>Add it to your home screen</h3><p><b>iPhone:</b> open the link in Safari, tap Share ${I.ios}, then <b>Add to Home Screen</b>.<br><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.<br>After that it opens like an app. Anything you have opened once can be read again without internet.</p>
   <h3>Reading</h3><p>Everything reads top to bottom in one column, and the app remembers where you stopped. The <b>Continue</b> card on Home takes you back to the last thing you read. In an issue or a book, tap ${I.list} for the contents. A pravachan has ← Previous and Next → at the end.</p>
   <h3>Swamini Vato and Nididhyaas</h3><p>Each vat shows on its own screen: tap ← → at the bottom, swipe, or use the arrow keys. Tap the vat number to jump to any vat. In Swamini Vato, words with a dotted line under them have a meaning: tap one to read it. The <b>Index</b> at the top of the Swamini Vato list has the word meanings, people, prasangs, topics, Swami's words about himself, Yogi Vani and lists.</p>
-  <h3>Like, Favourite, Highlight and Tags</h3><p><b>♡ Like</b> keeps a vat, a pravachan or a fax. <b>☆ Favourite</b> is for up to 10 things you are studying now; the Favourites tab opens them in one tap. <b>Highlight</b>: press and hold a word, drag over the lines you want, then tap Highlight. <b>Tags</b> are your own topics, so you can find things later. Likes, highlights and tags all show under <b>Highlights</b>.</p>
+  <h3>Like, Favourite, Highlight and Tags</h3><p><b>♡ Like</b> keeps a vat, a pravachan or a fax. <b>☆ Favourite</b> is for up to 10 things you are studying now; the Favourites tab opens them in one tap. <b>Highlight</b>: press and hold a word, drag over the lines you want, pick a colour, then tap Highlight. <b>Underline</b>: with an Apple Pencil, just draw a line under the words. With a finger, tap the pen button at the top first (two fingers scroll), then tap Done. <b>Tags</b> are your own topics, so you can find things later. Likes, highlights and tags all show under <b>Highlights</b>.</p>
   <h3>Search</h3><p>Search looks through everything, or pick one section. Type a word, a year (1984), a month (Dec 1978) or a place (Ukai). Common words like સ્વામીજી appear almost everywhere, so add a second word.</p>
   <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos. Faxes can't be shared as quotes.</p>
   <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, change the line spacing, choose a font, and pick Light, Sepia or Night.</p>
@@ -1511,6 +1511,8 @@ const hideAct=()=>{act.classList.remove('on');selSegs=null;tapHL=null};
 const readSel=()=>{
   const s=getSelection();if(!cur||!s||s.isCollapsed||!s.rangeCount)return null;
   const r=s.getRangeAt(0);if(!app.contains(r.commonAncestorContainer))return null;
+  return segsOf(r)};
+const segsOf=r=>{
   const segs=[];
   for(const el of app.querySelectorAll('[data-b]')){
     if(!r.intersectsNode(el))continue;
@@ -1525,11 +1527,14 @@ const showAct=html=>{act.innerHTML=html;act.classList.add('on')};
 let selT;
 document.addEventListener('selectionchange',()=>{clearTimeout(selT);selT=setTimeout(()=>{
   const segs=readSel();
-  if(segs){selSegs=segs;tapHL=null;showAct(`<button data-a="hl">✎ Highlight</button><button data-a="share">Share quote</button>`+(fxCan()?`<button data-a="fix">Fix</button>`:''))}
+  if(segs){selSegs=segs;tapHL=null;showAct(dotsHTML(hlCol)+`<button data-a="hl">✎ Highlight</button><button data-a="share">Share quote</button>`+(fxCan()?`<button data-a="fix">Fix</button>`:''))}
   else if(!tapHL)act.classList.remove('on');
 },250)});
 act.addEventListener('pointerdown',e=>e.preventDefault()); // keep the selection alive
 act.addEventListener('click',e=>{
+  const cd=e.target.closest('[data-c]');if(cd){const c=cd.dataset.c;
+    if(tapHL){const h=HL.find(x=>x.id===tapHL);if(h){const grp=hlGroup(h);const now=Date.now();grp.forEach(x=>{x.c=c;x.u=now});saveHL();grp.forEach(x=>{unpaint(x.id);const el=app.querySelector(`[data-b="${CSS.escape(x.b)}"]`);if(el)wrapRange(el,x.s,x.e,x.id,x)})}}
+    setCol(c);return}
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
   if(tapHL){const h=HL.find(x=>x.id===tapHL);hideAct();if(!h)return;
     const grp=hlGroup(h);
@@ -1543,15 +1548,58 @@ act.addEventListener('click',e=>{
   if(a==='share')shareQuote(segs.map(g=>g.t.trim()).filter(Boolean).join('\n'),{by:guBy(artOf(segs[0].b),segs[0].b),title:artOf(segs[0].b)?.title,name:spokenOf(artOf(segs[0].b),cur,segs[0].b),title:isSV(cur)?'':artOf(segs[0].b)?.title});
 });
 const artOf=b=>cur&&cur.articles.find(a=>a.id===b.split('-')[0]);
-const addHL=segs=>{const ts=Date.now();const made=segs.map((g,i)=>({id:ts.toString(36)+i,issue:cur.id,name:issueName(cur),title:artOf(g.b)?.title||'',b:g.b,s:g.s,e:g.e,t:g.t.trim(),tags:[],ts}));
-  HL.push(...made);saveHL();for(const h of made){const el=app.querySelector(`[data-b="${CSS.escape(h.b)}"]`);if(el)wrapRange(el,h.s,h.e,h.id)}return made};
+const addHL=(segs,o={})=>{const ts=Date.now();const made=segs.map((g,i)=>({id:ts.toString(36)+i,issue:cur.id,name:issueName(cur),title:artOf(g.b)?.title||'',b:g.b,s:g.s,e:g.e,t:g.t.trim(),tags:[],ts,c:hlCol,...(o.k?{k:o.k}:{})}));
+  HL.push(...made);saveHL();for(const h of made){const el=app.querySelector(`[data-b="${CSS.escape(h.b)}"]`);if(el)wrapRange(el,h.s,h.e,h.id,h)}return made};
 const unpaint=id=>app.querySelectorAll(`mark.hl[data-h="${CSS.escape(id)}"]`).forEach(m=>{const p=m.parentNode;while(m.firstChild)p.insertBefore(m.firstChild,m);p.removeChild(m);p.normalize()});
 app.addEventListener('click',e=>{
   const m=e.target.closest('mark.hl');if(!m||!getSelection().isCollapsed)return;
   tapHL=m.dataset.h;const h=HL.find(x=>x.id===tapHL);
-  showAct(`<button data-a="tag">Topics${h&&h.tags.length?' ('+h.tags.length+')':''}</button><button data-a="share">Share quote</button><button data-a="rm">Remove</button>`);
+  showAct(dotsHTML(h&&h.c||'')+`<button data-a="tag">Topics${h&&h.tags.length?' ('+h.tags.length+')':''}</button><button data-a="share">Share quote</button><button data-a="rm">Remove</button>`);
 });
 document.addEventListener('click',e=>{if(tapHL&&!e.target.closest('mark.hl,#act'))hideAct()});
+
+/* ---------- colours + pen mode: draw a line under words (finger in pen mode, Apple Pencil any time, mouse in pen mode) ---------- */
+const HLC=[['#8a1538','Maroon'],['#1f5fbf','Blue'],['#2e8b57','Green'],['#e07b00','Orange'],['#7b3fa0','Purple']];
+let hlCol=store.get('pv.col',HLC[0][0]);
+const dotsHTML=sel=>`<span class="cdots">${HLC.map(([c,l])=>`<button class="cdot${c===sel?' on':''}" style="--c:${c}" data-c="${c}" aria-label="${l}" aria-pressed="${c===sel}"></button>`).join('')}</span>`;
+const setCol=c=>{hlCol=c;store.set('pv.col',c);document.querySelectorAll('#act .cdot,#ptray .cdot').forEach(d=>{d.classList.toggle('on',d.dataset.c===c);d.setAttribute('aria-pressed',d.dataset.c===c)})};
+let pen=false,stk=null,pan=null,sty=null;
+const ptray=document.createElement('div');ptray.className='ptray';ptray.id='ptray';ptray.setAttribute('role','toolbar');ptray.setAttribute('aria-label','Underline');document.body.appendChild(ptray);
+const ink=document.createElement('canvas');ink.className='ink';document.body.appendChild(ink);
+const penSet=v=>{pen=!!v;document.body.classList.toggle('pen',pen);document.querySelectorAll('[data-do="pen"]').forEach(b=>{b.classList.toggle('on',pen);b.setAttribute('aria-pressed',pen)});
+  if(pen){hideAct();ptray.innerHTML=dotsHTML(hlCol)+`<button data-pdone="1">Done</button><small>${matchMedia('(pointer:coarse)').matches?'Draw a line under the words. Scroll with two fingers.':'Draw a line under the words with the mouse.'}</small>`}
+  ptray.classList.toggle('on',pen)};
+ptray.addEventListener('pointerdown',e=>e.preventDefault());
+ptray.addEventListener('click',e=>{const d=e.target.closest('[data-c]');if(d){setCol(d.dataset.c);return}if(e.target.closest('[data-pdone]'))penSet(false)});
+document.addEventListener('click',e=>{if(e.target.closest('[data-do="pen"]')){penSet(!pen)}});
+const inkBegin=(x,y)=>{const d=devicePixelRatio||1;ink.width=innerWidth*d;ink.height=innerHeight*d;ink.style.transition='none';ink.style.opacity=1;const g=ink.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,innerWidth,innerHeight);stk=[[x,y]]};
+const inkMove=(x,y)=>{if(!stk)return;const g=ink.getContext('2d'),[px,py]=stk[stk.length-1];stk.push([x,y]);g.strokeStyle=hlCol;g.globalAlpha=.75;g.lineWidth=4;g.lineCap='round';g.beginPath();g.moveTo(px,py);g.lineTo(x,y);g.stroke()};
+const inkFade=()=>{ink.style.transition='';ink.style.opacity=0};
+const caretAt=(x,y)=>{if(document.caretPositionFromPoint){const p=document.caretPositionFromPoint(x,y);return p&&{n:p.offsetNode,o:p.offset}}const r=document.caretRangeFromPoint&&document.caretRangeFromPoint(x,y);return r&&{n:r.startContainer,o:r.startOffset}};
+const probe=(x,y)=>{const fs=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs'))||17;for(const k of [.5,.9,.2,1.3]){const c=caretAt(x,y-k*fs);if(c&&c.n&&c.n.nodeType===3&&app.contains(c.n)&&c.n.parentElement.closest('[data-b]'))return c}return null};
+const inkEnd=tgt=>{const s=stk;stk=null;inkFade();if(!s||!cur)return;
+  const xs=s.map(p=>p[0]);if(Math.max(...xs)-Math.min(...xs)<20){const m=tgt&&tgt.closest&&tgt.closest('mark.hl');if(m)m.click();return}
+  const a=probe(...s[0]),b=probe(...s[s.length-1]);if(!a||!b)return;
+  const r=document.createRange();r.setStart(a.n,a.o);if(r.comparePoint(b.n,b.o)<0){r.setStart(b.n,b.o);r.setEnd(a.n,a.o)}else r.setEnd(b.n,b.o);
+  const ws=/[\s,.;:!?।"'“”‘’()\-–—]/;const sn=r.startContainer,en=r.endContainer;let so=r.startOffset,eo=r.endOffset;
+  while(so>0&&!ws.test(sn.data[so-1]))so--;while(eo<en.data.length&&!ws.test(en.data[eo]))eo++;r.setStart(sn,so);r.setEnd(en,eo);
+  const segs=segsOf(r);if(segs)tagSheet(addHL(segs,{k:'u'}))};
+const penTarget=t=>t&&t.closest&&t.closest('[data-b]')&&!t.closest('a,button,[data-gw],[data-gx],input,textarea');
+app.addEventListener('touchstart',e=>{const t=e.touches;if(!cur)return;
+  if(pen&&t.length===2){e.preventDefault();if(stk){stk=null;inkFade()}pan=(t[0].clientY+t[1].clientY)/2;return}
+  if(t.length!==1||!penTarget(e.target))return;
+  if(pen){e.preventDefault();hideAct();inkBegin(t[0].clientX,t[0].clientY);return}
+  if(t[0].touchType==='stylus')sty={x:t[0].clientX,y:t[0].clientY}},{passive:false});
+app.addEventListener('touchmove',e=>{const t=e.touches;
+  if(pan!=null&&t.length===2){e.preventDefault();const m=(t[0].clientY+t[1].clientY)/2;scrollBy(0,pan-m);pan=m;return}
+  if(sty&&t.length===1){const dx=Math.abs(t[0].clientX-sty.x),dy=Math.abs(t[0].clientY-sty.y);if(dx+dy<6)return;
+    if(dx>dy&&e.cancelable){e.preventDefault();hideAct();getSelection().removeAllRanges();inkBegin(sty.x,sty.y);inkMove(t[0].clientX,t[0].clientY)}sty=null;return}
+  if(stk){e.preventDefault();inkMove(t[0].clientX,t[0].clientY)}},{passive:false});
+app.addEventListener('touchend',e=>{if(e.touches.length)return;pan=null;sty=null;if(stk)inkEnd(e.target)});
+app.addEventListener('touchcancel',()=>{pan=null;sty=null;stk=null;inkFade()});
+app.addEventListener('pointerdown',e=>{if(!pen||e.pointerType!=='mouse'||!penTarget(e.target))return;e.preventDefault();hideAct();inkBegin(e.clientX,e.clientY)});
+addEventListener('pointermove',e=>{if(stk&&e.pointerType==='mouse')inkMove(e.clientX,e.clientY)});
+addEventListener('pointerup',e=>{if(stk&&e.pointerType==='mouse')inkEnd(null)});
 
 /* ---------- tag sheet ---------- */
 const openSheet=html=>{panel.innerHTML=html;sheet.classList.add('on')};
@@ -1772,7 +1820,7 @@ const TOUR=[['favs','Favourites','Tap ☆ Favourite on a Patrika article or a pr
 const tour=(k=0)=>{const [ic,t,x]=TOUR[k];openSheet(`<div class="tour"><div class="tico">${ic==='share'?I.share.replace(/width="18" height="18"/,'width="34" height="34"'):tsvg(ic,34)}</div><h3>${t}</h3><p>${x}</p><div class="dots">${TOUR.map((_,i)=>`<i${i===k?' class="on"':''}></i>`).join('')}</div>
   <div class="btns"><button data-tour="skip">${k<TOUR.length-1?'Skip':'Close'}</button><button class="pri" data-tour="${k<TOUR.length-1?k+1:'done'}">${k<TOUR.length-1?'Next':'Start reading'}</button></div></div>`);
   panel.onclick=ev=>{const b=ev.target.closest('[data-tour]');if(!b)return;const v=b.dataset.tour;if(v==='skip'||v==='done'){store.set('pv.tour',1);panel.onclick=null;closeSheet()}else tour(+v)}};
-const route2=async()=>{document.body.classList.remove('immerse');lastY=0;await route();markTab();try{recordLast()}catch(e){}
+const route2=async()=>{document.body.classList.remove('immerse');lastY=0;await route();if(pen&&!cur)penSet(false);markTab();try{recordLast()}catch(e){}
   if(location.hash==='#tour'){location.hash='library';setTimeout(()=>tour(0),300);return}
   if(!store.get('pv.tour',0)&&(location.hash===''||location.hash==='#library'))setTimeout(()=>{if(!sheet.classList.contains('on')&&!store.get('pv.tour',0))tour(0)},700)};
 app.addEventListener('click',e=>{const a=e.target.closest('a.sec[data-resume]');if(!a)return;const it=store.get('pv.lastsec',{})[a.dataset.sec];if(!it)return;e.preventDefault();stack.push(a.getAttribute('href').slice(1));saveNav();location.hash=it.h});
