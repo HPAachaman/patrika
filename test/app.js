@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 const app=$('app'),act=$('act'),sheet=$('sheet'),panel=$('panel'),toast=$('toast');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}if(window.PSync&&SYNCED.includes(k))window.PSync.touch()}};
-const GATED=/(^|\.)hpaachaman\.github\.io$/.test(location.hostname)||localStorage.getItem('hpa.gate')==='1';let GEN=GATED&&store.get('pv.gen',false);
+const GATED=/(^|\.)hpaachaman\.github\.io$/.test(location.hostname)||localStorage.getItem('hpa.gate')==='1';let GEN=GATED&&store.get('pv.gen',false);let HIDE=new Set(GATED?(store.get('pv.hide',[])||[]):[]);const hidH=h=>{h=String(h||'');for(const x of HIDE)if(h.includes('bk-pv-'+x+'-'))return true;return false};
 const SYNCED_LIVE=['pv.hl','pv.tags','pv.pos','pv.seen','pv.last','pv.hldel','pv.likes','pv.likedel','pv.favs','pv.favdel','pv.recent','pv.recdel'];
 const SYNCED=GATED?SYNCED_LIVE:[];
 if(GATED)for(const k of ['hl','hldel','pos','seen','last','tags','hlsort','lastq','nav']){try{const o=localStorage.getItem('patrika.'+k);if(o!=null&&localStorage.getItem('pv.'+k)==null)localStorage.setItem('pv.'+k,o)}catch(e){}}
@@ -119,7 +119,7 @@ const saveBackup=async()=>{const blob=new Blob([JSON.stringify(snapshot())],{typ
 const restoreBackup=f=>{const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.app!=='patrika'||!Array.isArray(d.hl))throw 0;const before=HL.length;applyData(mergeData(snapshot(),d));say(`Restored · ${HL.length-before} highlights added`);route()}catch(e){say("That file isn't a backup from this app")}};r.readAsText(f)};
 let LIKES=store.get('pv.likes',[]);let LIKES0=LIKES.map(x=>x.id);const tomb=(k,before,now)=>{const d=store.get(k,{});const t=Date.now();let ch=0;for(const x of before)if(!now.includes(x)){d[x]=t;ch=1}if(ch)store.set(k,d)};const saveLikes=()=>{const ids=LIKES.map(x=>x.id);tomb('pv.likedel',LIKES0,ids);LIKES0=ids;store.set('pv.likes',LIKES)};
 let pvIdx=null;const bkReg=d=>{for(const s of d.sections||[])for(const u of s.subs||[]){if(u.book)BKN[u.book]=u.name;for(const it of u.items||[])BKN[it.id]=it.name}for(const b of d.books||[])BKN[b.id]=b.name;return d};
-const avmPV=d=>GEN?{...d,sections:(d.sections||[]).map(x=>({...x,subs:(x.subs||[]).filter(u=>!u.avm)})).filter(x=>x.subs.length)}:d;
+const avmPV=d=>(GEN||HIDE.size)?{...d,sections:(d.sections||[]).map(x=>({...x,subs:(x.subs||[]).filter(u=>!(GEN&&u.avm)&&!HIDE.has(u.id))})).filter(x=>x.subs.length)}:d;
 const OWN={akshar:'Akshar Vani',students:'Gosthis to Students'};
 const ST0=()=>({sections:[{id:'students',name:'Gosthis to Students',subs:[{id:'students-gosthis',name:'Gosthis to Students',sub:'',items:[]}]}]});
 const SOLO=x=>!!x&&x.id==='students'&&x.subs.length===1;
@@ -311,7 +311,7 @@ const tdAll=is=>{const C=[];(is.articles||[]).forEach(a=>(a.blocks||[]).forEach(
 
 const tdChosen=async(auto)=>{const d=new Date();const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   const F=auto?['tod/auto.json','tod/auto-avm.json']:['tod/picks.json','tod/picks-avm.json'];
-  for(const f of GEN?[F[0]]:F){if(!CMETA[f]&&GATED)continue;try{const v=(JSON.parse(await cget(f)).days||{})[k];if(v&&!(GEN&&v.avm))return v}catch(e){}}return null};
+  for(const f of GEN?[F[0]]:F){if(!CMETA[f]&&GATED)continue;try{const v=(JSON.parse(await cget(f)).days||{})[k];if(v&&!(GEN&&v.avm)&&!hidH(v.h))return v}catch(e){}}return null};
 const tdKey=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
 const todHtml=T=>`<div class="tod"><small>Thought of the day</small><a href="#${esc(T.h)}" class="todq">${esc(T.t)}</a>
       <div class="todm"><span>${esc(T.by)}<br>${esc(T.line)}</span><button class="ib" data-tod="1" aria-label="Share as image">${I.share}<span>Share</span></button></div></div>`;
@@ -356,7 +356,7 @@ const libraryView=async(mode)=>{
     tod=`<div class="tod"><small>Thought of the day</small><a href="#issue-${esc(t.issue)}--${esc(t.b)}" class="todq">${esc(t.t)}</a>
       <div class="todm"><span>${esc(guBy(a)||shortSwami(a))}<br>${esc(shortDate(a,is))}</span><button class="ib" data-tod="1" aria-label="Share as image">${I.share}<span>Share</span></button></div></div>`;
     todNow={t:t.t,title:a.title,name:spokenOf(a,is),by:guBy(a)}}catch(e){}}
-  {const TD=store.get('pv.tod2',null);if(TD&&TD.d===tdKey()&&TD.g===(GEN?1:0)){if(TD.t){tod=todHtml(TD);todNow=TD.share}if(!mode&&!TD.pk)setTimeout(()=>cmFresh().then(()=>tdChosen()).then(P=>{if(P)todDay()}).catch(()=>{}),150)}else if(!mode)setTimeout(()=>todDay().catch(()=>{}),80)}
+  {const TD=store.get('pv.tod2',null);if(TD&&TD.d===tdKey()&&TD.g===(GEN?1:0)&&!hidH(TD.h)){if(TD.t){tod=todHtml(TD);todNow=TD.share}if(!mode&&!TD.pk)setTimeout(()=>cmFresh().then(()=>tdChosen()).then(P=>{if(P)todDay()}).catch(()=>{}),150)}else if(!mode)setTimeout(()=>todDay().catch(()=>{}),80)}
   let main='';
   if(fresh.length){const f=fresh[0];const other=lastIssue&&lastIssue.id!==f.id&&pct(lastIssue.id)?lastIssue:null;
     main=`<div class="resume newbar"><a href="#issue-${esc(f.id)}" class="rmain"><span style="flex:1"><small>New issue is here</small><b>${esc(issueName(f))}</b></span><span aria-hidden="true">→</span></a>${other&&!store.get('pv.lastany',null)?`<a class="rsub" href="#issue-${esc(other.id)}">Or continue ${esc(issueName(other))} · ${pct(other.id)}% read →</a>`:''}</div>`}
@@ -659,7 +659,10 @@ const mgAcl=async(files=[])=>{const pick=(p,d)=>{const f=files.find(x=>x[0]===p)
   const pv=pick('paravani/index.json',MG.pv)||{sections:[]},fx=pick('faxes/index.json',MG.fx)||{cats:[],faxes:[]};const m={};const id=p=>p.replace(/\//g,'|');
   for(const s of pv.sections||[])for(const u of s.subs||[])if(u.avm){for(const it of u.items||[]){const pk=packOf(it.id);m[id('books/'+(pk||it.id)+'.json')]=true}if(u.book)m[id('books/'+u.book+'.json')]=true}
   const hid=new Set((fx.cats||[]).filter(c=>c.avm).map(c=>c.id));for(const f of fx.faxes||[])if(hid.has(f.cat))for(const p of f.imgs||[])m[id('faxes/'+p)]=true;
-  m[id('tod/picks-avm.json')]=true;m[id('tod/auto-avm.json')]=true;await PSync.setAcl(m);return Object.keys(m).length};
+  m[id('tod/picks-avm.json')]=true;m[id('tod/auto-avm.json')]=true;
+  /* per-reader hiding: every folder file -> folder id; rules refuse it to readers whose readers/{email}.hide has that id */
+  const fold={};for(const s of pv.sections||[])for(const u of s.subs||[]){for(const it of u.items||[]){const pk=packOf(it.id);fold[id('books/'+(pk||it.id)+'.json')]=u.id}if(u.book)fold[id('books/'+u.book+'.json')]=u.id}
+  await PSync.setAcl(m,fold);return Object.keys(m).length};
 const MGERR=x=>(x&&(x.code||x.message))||String(x);
 /* --- Gemini --- */
 const GK='hpa.gkey',GMD='hpa.gmodel',GAPI='https://generativelanguage.googleapis.com/v1beta/';
@@ -811,7 +814,7 @@ const mgSection=async(c,fk)=>{const F=mgFolders(c);const f=F.find(x=>x.key===fk)
 const mgDrawItems=async(q='',lim=60)=>{const {c,f}=MGS;if(!f)return;const box=$('mgitems');let L;try{L=await mgItems(c,f)}catch(e){box.innerHTML='<p class="mgmute">Could not load: '+esc(MGERR(e))+'</p>';return}MGS.L=L;
   const isPV=c==='paravani'||!!OWN[c]||c==='pardarshi';const fixed=f.fixed;
   const Q=q.trim();const M=Q?L.filter(x=>(x.title+' '+x.sub).includes(Q)||x.title==='Vat '+Q):L;
-  const avmT=(c==='paravani'||OWN[c])&&f.obj?`<label class="mgavm"><input type="checkbox" data-mg="avm" data-k="sec"${f.obj.avm?' checked':''}><span><b>AVM only</b><span class="mgmute">Only Full readers can see this folder. General readers won't see it in lists, search or links.</span></span></label>`:'';
+  const avmT=(c==='paravani'||OWN[c])&&f.obj?`<label class="mgavm"><input type="checkbox" data-mg="avm" data-k="sec"${f.obj.avm?' checked':''}><span><b>AVM only</b><span class="mgmute">Only Full readers can see this folder. General readers won't see it in lists, search or links.</span></span></label><div class="mgavm mghid" id="mghid"><p class="mgmute">Loading readers…</p></div>`:'';
   const fb=fixed?'':`<div class="mgbtns"><button class="mgbtn s" type="button" data-mg="renf">${c==='granths'?'Rename book':'Rename folder'}</button><button class="mgbtn s" type="button" data-mg="rmf">${c==='granths'?'Remove book':'Remove folder'}</button>${c==='granths'?(VBK(f.key)?`<button class="mgbtn s" type="button" data-mg="addvat">${MGI.plus} Add vat</button>`:`<button class="mgbtn s" type="button" data-mg="tovat" title="For books of numbered vato, like Nididhyaas">One vat per screen</button>`):''}</div>`;
   const isV=c==='sv'||c==='nd'||VBK(f.key);const what=isV?'vat':c==='granths'?'chapter':'pravachan';
   box.innerHTML=`<div class="mghead2"><h2>${esc(f.name)}</h2>${fb}</div>${avmT}<div class="mgrow2"><span class="mgmute">${L.length} ${what}${L.length===1?'':isV?'o':'s'}${isPV?' · newest added go by date':''}</span>${L.length>20?`<label class="mgsearch"><span class="mgmute">Search</span><input id="mgq" value="${esc(Q)}" aria-label="Search this list"></label>`:''}</div>
@@ -819,7 +822,7 @@ const mgDrawItems=async(q='',lim=60)=>{const {c,f}=MGS;if(!f)return;const box=$(
   ${M.slice(0,lim).map(x=>`<tr><td class="mgmute">${x.ix+1}</td><td><div class="gu mgtt">${esc(x.title)}</div>${!isPV&&x.sub?`<div class="mgmute mgsmall${x.gu?' gu':''}">${esc(x.sub)}</div>`:''}${x.chk?' '+chip(x.chk):''}</td>${isPV?`<td>${esc((x.sub.split(' · ')[1]||x.sub))}</td>`:''}<td><div class="mgbtns end"><button class="mgbtn s" type="button" data-mg="edit" data-ix="${x.ix}">Edit</button>${c==='paravani'||OWN[c]?`<button class="mgbtn s" type="button" data-mg="move" data-ix="${x.ix}">Move</button>`:''}${c==='sv'?'':`<button class="mgbtn s" type="button" data-mg="rmi" data-ix="${x.ix}">Remove</button>`}</div></td></tr>`).join('')}
   </tbody></table></div>${M.length>lim?`<div class="mgmute">Showing ${lim} of ${M.length} · <button class="mglink" type="button" data-mg="more" data-lim="${lim+100}">Show more</button></div>`:''}`:`<p class="mgmute">${Q?'Nothing matches.':'Nothing here yet.'}</p>`}
   <div class="mgcard mgpad mgsoft"><b>What the buttons do</b><span class="mgmute">Edit opens the text to fix a word or the title.${c==='paravani'||OWN[c]?' Move sends it to another folder.':''}${c==='sv'?'':' Remove asks once more, then takes it out of the app.'}</span></div>`;
-  const qi=$('mgq');if(qi){qi.oninput=()=>{clearTimeout(qi.t);qi.t=setTimeout(async()=>{await mgDrawItems(qi.value);const n=$('mgq');n.focus();n.setSelectionRange(n.value.length,n.value.length)},350)}}};
+  if($('mghid'))mgHidDraw();const qi=$('mgq');if(qi){qi.oninput=()=>{clearTimeout(qi.t);qi.t=setTimeout(async()=>{await mgDrawItems(qi.value);const n=$('mgq');n.focus();n.setSelectionRange(n.value.length,n.value.length)},350)}}};
 const mgEditDlg=({head,title,sub,text,subLabel,onSave,single})=>{mgDlg(`<form method="dialog" class="mgcard mgpad mgstack mgwide"><h2>${esc(head)}</h2>
   ${title!=null?`<label class="mgfld">Title<input id="mget" class="gu" value="${esc(title)}"></label>`:''}${sub!=null?`<label class="mgfld">${esc(subLabel||'Line under the title')}<input id="mges" class="gu" value="${esc(sub)}"></label>`:''}
   <label class="mgfld">Text <span class="mgmute mgsmall">${single?'':'One blank line between paragraphs. ### starts a heading, &gt; a verse line.'} Words marked [?…?] were unclear.</span><textarea id="mgetx" class="gu" rows="16">${esc(text)}</textarea></label><p class="mgmute" id="mgei"></p>
@@ -1024,10 +1027,10 @@ const mgReaders=()=>mgCrumb([['Overview','manage'],['Readers','']])+mgHead('Read
   <section class="mgstack" id="mgrl"><p class="mgmute">Loading…</p></section>`;
 const mgRParse=t=>t.split(/\n/).map(l=>{const m=l.match(/[^\s<>,;]+@[^\s<>,;]+\.[a-z]{2,}/i);return m?{email:m[0].toLowerCase(),name:l.replace(m[0],'').replace(/[\t,;<>"]+/g,' ').replace(/\s+/g,' ').trim()}:null}).filter(Boolean);
 const mgRDraw=async(q='')=>{const box=$('mgrl');if(!MGR.L){try{MGR.L=await PSync.readers()}catch(e){box.innerHTML='<p class="mgmute">Could not load the list: '+esc(MGERR(e))+'</p>';return}}const L=[...MGR.L].sort((a,b)=>(a.name||a.email).localeCompare(b.name||b.email));
-  const Q=q.trim().toLowerCase();const M=Q?L.filter(r=>(r.name+' '+r.email).toLowerCase().includes(Q)):L;
+  const Q=q.trim().toLowerCase();const M=Q?L.filter(r=>(r.name+' '+r.email).toLowerCase().includes(Q)):L;const FN={};try{for(const s of (await loadPV()).sections||[])for(const u of s.subs||[])FN[u.id]=[u.name,OWN[s.id]?s.id:'paravani']}catch(e){}
   box.innerHTML=`<div class="mgrow2"><h2>${L.length} reader${L.length===1?'':'s'} can open the app</h2><label class="mgsearch"><span class="mgmute">Search</span><input id="mgrq" value="${esc(q)}" aria-label="Search readers"></label></div>
   <div class="mgtw"><table class="mgt"><thead><tr><th scope="col" style="width:28%">Name</th><th scope="col" style="width:36%">Email</th><th scope="col" style="width:20%">Access</th><th scope="col" style="width:16%;text-align:right">Action</th></tr></thead><tbody>
-  ${M.map(r=>`<tr><td>${esc(r.name||'')}</td><td class="mgmute">${esc(r.email)}</td><td><span class="mgseg" role="group" aria-label="Access">${['full','general'].map(g=>`<button type="button" data-mg="rgrp" data-email="${esc(r.email)}" data-g="${g}" aria-pressed="${(r.g==='general'?'general':'full')===g}">${g==='full'?'Full':'General'}</button>`).join('')}</span><label class="mgsmall" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" data-mg="rfx" data-email="${esc(r.email)}"${r.fx===true?' checked':''}>Can fix text</label></td><td><div class="mgbtns end"><button class="mgbtn s" type="button" data-mg="rrm" data-email="${esc(r.email)}">Remove</button></div></td></tr>`).join('')||'<tr><td class="mgmute">No one yet.</td><td><br></td><td><br></td><td><br></td></tr>'}</tbody></table></div>
+  ${M.map(r=>`<tr><td>${esc(r.name||'')}${(r.hide||[]).length?`<div class="mghidr mgsmall">Hidden: ${r.hide.map(k=>FN[k]?`<a href="#manage/sec/${FN[k][1]}/${encodeURIComponent(k)}">${esc(FN[k][0])}</a>`:esc(k)).join(', ')}</div>`:''}</td><td class="mgmute">${esc(r.email)}</td><td><span class="mgseg" role="group" aria-label="Access">${['full','general'].map(g=>`<button type="button" data-mg="rgrp" data-email="${esc(r.email)}" data-g="${g}" aria-pressed="${(r.g==='general'?'general':'full')===g}">${g==='full'?'Full':'General'}</button>`).join('')}</span><label class="mgsmall" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" data-mg="rfx" data-email="${esc(r.email)}"${r.fx===true?' checked':''}>Can fix text</label></td><td><div class="mgbtns end"><button class="mgbtn s" type="button" data-mg="rrm" data-email="${esc(r.email)}">Remove</button></div></td></tr>`).join('')||'<tr><td class="mgmute">No one yet.</td><td><br></td><td><br></td><td><br></td></tr>'}</tbody></table></div>
   <p class="mgmute mgsmall">You and the other admin account always have access and are not listed. Removing someone stops their access the next time they open the app. Full readers see everything. General readers see everything except folders and fax categories marked AVM only. <b>Can fix text</b> lets that reader long-press a paragraph to fix it and use the Review list, without the rest of Manage.</p>`;
   const qi=$('mgrq');qi.oninput=()=>{clearTimeout(qi.t);qi.t=setTimeout(async()=>{await mgRDraw(qi.value);const n=$('mgrq');n.focus();n.setSelectionRange(n.value.length,n.value.length)},300)}};
 const mgRAct=async(a,b)=>{if(a==='rchk'){const P=mgRParse($('mgrp').value);const have=new Set((MGR.L||[]).map(r=>r.email));MGR.P=P.filter(r=>!have.has(r.email));const dup=P.length-MGR.P.length;
@@ -1134,6 +1137,15 @@ const mgRoute=async()=>{const h=mgH;const p=h.split('/').map(decodeURIComponent)
   if(!isFixer())mgNavCounts()};
 const mgAvm=async b=>{const on=b.checked;const fax=b.dataset.k==='fax';const o=fax?MGF.c:MGS.f&&MGS.f.obj;if(!o)return;b.disabled=true;
   try{if(on)o.avm=true;else delete o.avm;const n0=o.name;await mgPut([[fax?'faxes/index.json':'paravani/index.json',fax?MG.fx:MG.pv]],(on?'Marked ':'Unmarked ')+n0+(on?' AVM only':' (open to all)'));say(on?n0+' is now AVM only':n0+' is open to all readers')}catch(e){b.checked=!on;say('Could not save: '+MGERR(e))}b.disabled=false};
+/* Hide one folder from chosen readers (readers/{email}.hide = [folder ids]) */
+const mgHidDraw=async(open)=>{const box=$('mghid'),f=MGS.f;if(!box||!f||!f.obj)return;if(!MGR.L){try{MGR.L=await PSync.readers()}catch(e){box.innerHTML='<p class="mgmute">Could not load readers: '+esc(MGERR(e))+'</p>';return}}
+  const nm=r=>r.name||r.email.split('@')[0];const L=[...MGR.L].sort((a,b)=>nm(a).localeCompare(nm(b)));const H=L.filter(r=>(r.hide||[]).includes(f.key)),O=L.filter(r=>!(r.hide||[]).includes(f.key));
+  box.innerHTML=`<span><b>Hidden from these readers</b><span class="mgmute">They won't see this folder in lists, search, Thought of the day or links. Firestore refuses it to them too.</span></span>
+  <div class="mgbtns">${H.length?H.map(r=>`<span class="mgchip">${esc(nm(r))}<button type="button" data-mg="hrm" data-email="${esc(r.email)}" aria-label="Show to ${esc(nm(r))} again">×</button></span>`).join(''):'<span class="mgmute">No one. Every reader who can open this section sees it.</span>'}</div>
+  <div><button class="mgbtn s" type="button" data-mg="hadd" aria-expanded="${!!open}">${MGI.plus} Add a reader</button></div>
+  ${open?`<div class="mgpick">${O.length?O.map(r=>`<label><input type="checkbox" data-mg="hpick" data-email="${esc(r.email)}">${esc(nm(r))} <span class="mgmute mgsmall">${esc(r.email)}</span></label>`).join(''):'<span class="mgmute">Everyone is already hidden.</span>'}</div>`:''}`};
+const mgHide=async(b,on)=>{const em=b.dataset.email,f=MGS.f;const r=(MGR.L||[]).find(x=>x.email===em);if(!r||!f)return;b.disabled=true;
+  const S=new Set(r.hide||[]);on?S.add(f.key):S.delete(f.key);try{await PSync.setReaderHide(em,[...S]);r.hide=[...S];await mgAcl();await mgPut([],(on?'Hid ':'Showed ')+f.name+(on?' from ':' to ')+(r.name||em.split('@')[0]));say(on?'Hidden from '+(r.name||em):'Shown to '+(r.name||em)+' again')}catch(e){say('Could not save: '+MGERR(e))}mgHidDraw()};
 /* ---------- Fix a line (managers): edit one paragraph, see the original, review list ---------- */
 const FXREV='manage/review.json',FXLOG='manage/fixes.json';
 const fxPath=id=>packOf(id)?'books/'+packOf(id)+'.json':isSV(id)?'sv/'+id+'.json':isBK(id)?'books/'+id+'.json':null;
@@ -1268,6 +1280,7 @@ const manageView=async h=>{cur=null;if(!GATED||!(isAdmin()||isFixer())){location
       if(a.startsWith('fax')||a==='newcat'){await mgFaxAct(a,b);return}
       if(['rchk','radd','rrm','rgnew','rgrp','rfx'].includes(a)){await mgRAct(a,b);return}
       if(a==='avm'){await mgAvm(b);return}
+      if(a==='hadd'){await mgHidDraw(b.getAttribute('aria-expanded')!=='true');return}if(a==='hrm'){await mgHide(b,false);return}if(a==='hpick'){await mgHide(b,true);return}
       if(b.dataset.td){await mgTodAct(b.dataset.td,b);return}
       await mgSecAct(a,b)}catch(x){say('Something went wrong: '+MGERR(x))}};
   window.addEventListener('hashchange',()=>{app.onclick=null;if(!location.hash.startsWith('#manage')){document.body.classList.remove('mgmode');tabbar.hidden=false}},{once:true})};
@@ -1873,7 +1886,7 @@ const gateBoot=async()=>{const ok=store.get('pv.gate',null);
   for(;;){const st=PSync.state();if(!st.user){store.set('pv.gate',null);await signInScreen();continue}
     const em=String(st.user.email||'').toLowerCase();let allowed=await ownerEmail(em);
     if(!allowed){gateScreen('<p class="hint">Checking access…</p>');try{allowed=await PSync.isReader(em)}catch(e){if(ok===em)return}}
-    if(allowed){GEN=!!(allowed&&allowed.g==='general');try{localStorage.setItem('patrika.fx',allowed&&allowed.fx===true?'1':'0')}catch(e){}store.set('pv.gen',GEN);store.set('pv.gate',em);try{CMETA=await PSync.meta();cmT=Date.now();store.set('pv.cmeta',CMETA)}catch(e){}tabbar.hidden=false;PSync.on(x=>{if(gateOK&&!x.user)location.reload()});return}
+    if(allowed){GEN=!!(allowed&&allowed.g==='general');HIDE=new Set(allowed&&Array.isArray(allowed.hide)?allowed.hide:[]);store.set('pv.hide',[...HIDE]);try{localStorage.setItem('patrika.fx',allowed&&allowed.fx===true?'1':'0')}catch(e){}store.set('pv.gen',GEN);store.set('pv.gate',em);try{CMETA=await PSync.meta();cmT=Date.now();store.set('pv.cmeta',CMETA)}catch(e){}tabbar.hidden=false;PSync.on(x=>{if(gateOK&&!x.user)location.reload()});return}
     store.set('pv.gate',null);await blockedScreen(em)}};
 addEventListener('hashchange',()=>{if(gateOK)route2()});
 (GATED?gateBoot():Promise.resolve()).then(()=>{gateOK=true;route2()});
