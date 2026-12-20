@@ -90,6 +90,20 @@ mark.hl{background:var(--hl);color:inherit;border-radius:2px;padding:0 1px;curso
 .act.on{display:flex}
 .act button{border:0;background:transparent;color:var(--bg);min-height:46px;padding:0 14px;border-radius:11px;cursor:pointer;font-weight:600;font-size:15px;white-space:nowrap}
 .act button:active{background:#fff2}
+mark.hl[style]{background:color-mix(in srgb,var(--c) 28%,transparent)}
+mark.hl.u{background:none;text-decoration:underline 3px var(--c);text-underline-offset:.38em;text-decoration-skip-ink:none;padding:0}
+.act{flex-wrap:wrap;justify-content:center}
+.cdots{display:flex;gap:8px;align-items:center;padding:0 6px}
+.act .cdot,.ptray .cdot{width:32px;height:32px;min-height:0;border-radius:50%;border:0;padding:0;background:var(--c);cursor:pointer}
+.cdot.on{box-shadow:0 0 0 2px var(--ink),0 0 0 4px var(--bg)}
+.ptray{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:8;display:none;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;background:var(--ink);color:var(--bg);padding:8px 10px;border-radius:16px;box-shadow:0 8px 30px #0005;width:max-content;max-width:calc(100% - 20px)}
+.ptray.on{display:flex}
+.ptray small{flex-basis:100%;font-size:13px;opacity:.85;text-align:center}
+.ptray button[data-pdone]{border:0;background:var(--bg);color:var(--ink);min-height:40px;padding:0 16px;border-radius:11px;font-weight:600;font-size:15px;cursor:pointer}
+body:not(.immerse) .ptray{bottom:calc(80px + env(safe-area-inset-bottom))}
+.ib.pen.on{background:#8a1538;color:#fff}
+body.pen [data-b]{cursor:crosshair;-webkit-user-select:none;user-select:none}
+.ink{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9;opacity:0;transition:opacity .35s}
 .sheet{position:fixed;inset:0;z-index:10;background:#0007;display:none;align-items:flex-end;justify-content:center}
 .sheet.on{display:flex}
 .panel{background:var(--bg);width:100%;max-width:680px;max-height:86vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
