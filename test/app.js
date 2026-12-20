@@ -1390,7 +1390,7 @@ const helpView=()=>{
   <h3>Add it to your home screen</h3><p><b>iPhone:</b> open the link in Safari, tap Share ${I.ios}, then <b>Add to Home Screen</b>.<br><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.<br>After that it opens like an app. Anything you have opened once can be read again without internet.</p>
   <h3>Reading</h3><p>Everything reads top to bottom in one column, and the app remembers where you stopped. The <b>Continue</b> card on Home takes you back to the last thing you read. In an issue or a book, tap ${I.list} for the contents. A pravachan has ← Previous and Next → at the end.</p>
   <h3>Swamini Vato and Nididhyaas</h3><p>Each vat shows on its own screen: tap ← → at the bottom, swipe, or use the arrow keys. Tap the vat number to jump to any vat. In Swamini Vato, words with a dotted line under them have a meaning: tap one to read it. The <b>Index</b> at the top of the Swamini Vato list has the word meanings, people, prasangs, topics, Swami's words about himself, Yogi Vani and lists.</p>
-  <h3>Like, Favourite, Highlight and Tags</h3><p><b>♡ Like</b> keeps a vat, a pravachan or a fax. <b>☆ Favourite</b> is for up to 10 things you are studying now; the Favourites tab opens them in one tap. <b>Highlight</b>: press and hold a word, drag over the lines you want, pick a colour, then tap Highlight. <b>Underline</b>: with an Apple Pencil, just draw a line under the words. With a finger, tap the pen button at the top first (two fingers scroll), then tap Done. <b>Tags</b> are your own topics, so you can find things later. Likes, highlights and tags all show under <b>Highlights</b>.</p>
+  <h3>Like, Favourite, Highlight and Tags</h3><p><b>♡ Like</b> keeps a vat, a pravachan or a fax. <b>☆ Favourite</b> is for up to 10 things you are studying now; the Favourites tab opens them in one tap. <b>Highlight</b>: press and hold a word, drag over the lines you want, pick a colour, then tap Highlight. <b>Underline</b>: with an Apple Pencil, just draw a line under the words. With a finger, tap the pen button at the top first (two fingers scroll), then tap Done. Keep your finger down to go on to the next line. Right after, ↶ Undo removes it and Adjust gives you handles to change where it starts and ends. <b>Tags</b> are your own topics, so you can find things later. Likes, highlights and tags all show under <b>Highlights</b>.</p>
   <h3>Search</h3><p>Search looks through everything, or pick one section. Type a word, a year (1984), a month (Dec 1978) or a place (Ukai). Common words like સ્વામીજી appear almost everywhere, so add a second word.</p>
   <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos. Faxes can't be shared as quotes.</p>
   <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, change the line spacing, choose a font, and pick Light, Sepia or Night.</p>
@@ -1527,34 +1527,39 @@ const showAct=html=>{act.innerHTML=html;act.classList.add('on')};
 let selT;
 document.addEventListener('selectionchange',()=>{clearTimeout(selT);selT=setTimeout(()=>{
   const segs=readSel();
+  if(ADJ){if(segs){selSegs=segs;showAct(dotsHTML(ADJ.c)+`<button data-a="adjsave">Save</button><button data-a="adjcancel">Cancel</button>`)}else adjDone(false);return}
   if(segs){selSegs=segs;tapHL=null;showAct(dotsHTML(hlCol)+`<button data-a="hl">✎ Highlight</button><button data-a="share">Share quote</button>`+(fxCan()?`<button data-a="fix">Fix</button>`:''))}
   else if(!tapHL)act.classList.remove('on');
 },250)});
 act.addEventListener('pointerdown',e=>e.preventDefault()); // keep the selection alive
 act.addEventListener('click',e=>{
   const cd=e.target.closest('[data-c]');if(cd){const c=cd.dataset.c;
+    if(ADJ){ADJ.c=c;act.querySelectorAll('.cdot').forEach(d=>{d.classList.toggle('on',d.dataset.c===c);d.setAttribute('aria-pressed',d.dataset.c===c)});return}
     if(tapHL){const h=HL.find(x=>x.id===tapHL);if(h){const grp=hlGroup(h);const now=Date.now();grp.forEach(x=>{x.c=c;x.u=now});saveHL();grp.forEach(x=>{unpaint(x.id);const el=app.querySelector(`[data-b="${CSS.escape(x.b)}"]`);if(el)wrapRange(el,x.s,x.e,x.id,x)})}}
     setCol(c);return}
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+  if(a==='adjsave'||a==='adjcancel'){adjDone(a==='adjsave');return}
   if(tapHL){const h=HL.find(x=>x.id===tapHL);hideAct();if(!h)return;
     const grp=hlGroup(h);
-    if(a==='rm'){const ids=new Set(grp.map(x=>x.id));const dl=store.get('pv.hldel',{});ids.forEach(i=>dl[i]=Date.now());store.set('pv.hldel',dl);HL=HL.filter(x=>!ids.has(x.id));saveHL();ids.forEach(unpaint);say('Highlight removed')}
+    if(a==='rm'){removeHL(grp);say(h.k==='u'?'Underline removed':'Highlight removed')}
+    if(a==='adj'){adjustHL(grp);return}
     if(a==='tag')tagSheet(grp,null,true);
     if(a==='share')shareQuote(grp.map(x=>x.t).join('\n'),{by:(cur&&cur.id===h.issue)?guBy(artOf(h.b),h.b):'',title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur,h.b):issueName(h.issue),...(isSV(h.issue)?{title:''}:{})});
     return}
   const segs=selSegs;if(!segs)return;hideAct();getSelection().removeAllRanges();
   if(a==='fix'){fxOpen(cur.id,segs[0].b);return}
-  if(a==='hl')tagSheet(addHL(segs));
+  if(a==='hl')tagSheet(addHL(segs),null,false,true);
   if(a==='share')shareQuote(segs.map(g=>g.t.trim()).filter(Boolean).join('\n'),{by:guBy(artOf(segs[0].b),segs[0].b),title:artOf(segs[0].b)?.title,name:spokenOf(artOf(segs[0].b),cur,segs[0].b),title:isSV(cur)?'':artOf(segs[0].b)?.title});
 });
 const artOf=b=>cur&&cur.articles.find(a=>a.id===b.split('-')[0]);
-const addHL=(segs,o={})=>{const ts=Date.now();const made=segs.map((g,i)=>({id:ts.toString(36)+i,issue:cur.id,name:issueName(cur),title:artOf(g.b)?.title||'',b:g.b,s:g.s,e:g.e,t:g.t.trim(),tags:[],ts,c:hlCol,...(o.k?{k:o.k}:{})}));
+const addHL=(segs,o={})=>{const ts=Date.now();const made=segs.map((g,i)=>({id:ts.toString(36)+i,issue:cur.id,name:issueName(cur),title:artOf(g.b)?.title||'',b:g.b,s:g.s,e:g.e,t:g.t.trim(),tags:[...(o.tags||[])],ts,c:o.c||hlCol,...(o.k?{k:o.k}:{})}));
   HL.push(...made);saveHL();for(const h of made){const el=app.querySelector(`[data-b="${CSS.escape(h.b)}"]`);if(el)wrapRange(el,h.s,h.e,h.id,h)}return made};
+const removeHL=grp=>{const ids=new Set(grp.map(x=>x.id));const dl=store.get('pv.hldel',{});ids.forEach(i=>dl[i]=Date.now());store.set('pv.hldel',dl);HL=HL.filter(x=>!ids.has(x.id));saveHL();ids.forEach(unpaint)};
 const unpaint=id=>app.querySelectorAll(`mark.hl[data-h="${CSS.escape(id)}"]`).forEach(m=>{const p=m.parentNode;while(m.firstChild)p.insertBefore(m.firstChild,m);p.removeChild(m);p.normalize()});
 app.addEventListener('click',e=>{
   const m=e.target.closest('mark.hl');if(!m||!getSelection().isCollapsed)return;
   tapHL=m.dataset.h;const h=HL.find(x=>x.id===tapHL);
-  showAct(dotsHTML(h&&h.c||'')+`<button data-a="tag">Topics${h&&h.tags.length?' ('+h.tags.length+')':''}</button><button data-a="share">Share quote</button><button data-a="rm">Remove</button>`);
+  showAct(dotsHTML(h&&h.c||'')+`<button data-a="tag">Topics${h&&h.tags.length?' ('+h.tags.length+')':''}</button><button data-a="adj">Adjust</button><button data-a="share">Share quote</button><button data-a="rm">Remove</button>`);
 });
 document.addEventListener('click',e=>{if(tapHL&&!e.target.closest('mark.hl,#act'))hideAct()});
 
@@ -1573,17 +1578,34 @@ ptray.addEventListener('pointerdown',e=>e.preventDefault());
 ptray.addEventListener('click',e=>{const d=e.target.closest('[data-c]');if(d){setCol(d.dataset.c);return}if(e.target.closest('[data-pdone]'))penSet(false)});
 document.addEventListener('click',e=>{if(e.target.closest('[data-do="pen"]')){penSet(!pen)}});
 const inkBegin=(x,y)=>{const d=devicePixelRatio||1;ink.width=innerWidth*d;ink.height=innerHeight*d;ink.style.transition='none';ink.style.opacity=1;const g=ink.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,innerWidth,innerHeight);stk=[[x,y]]};
-const inkMove=(x,y)=>{if(!stk)return;const g=ink.getContext('2d'),[px,py]=stk[stk.length-1];stk.push([x,y]);g.strokeStyle=hlCol;g.globalAlpha=.75;g.lineWidth=4;g.lineCap='round';g.beginPath();g.moveTo(px,py);g.lineTo(x,y);g.stroke()};
+let inkRaf=0;
+const inkPaint=()=>{inkRaf=0;if(!stk)return;const g=ink.getContext('2d');g.clearRect(0,0,innerWidth,innerHeight);g.strokeStyle=hlCol;g.lineCap='round';
+  g.globalAlpha=.25;g.lineWidth=4;g.beginPath();stk.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke();
+  const a=stk[0],b=stk[stk.length-1];if(Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1])<12)return;const r=snapR(a,b);if(!r)return;g.globalAlpha=1;g.lineWidth=3;
+  for(const q of r.getClientRects()){if(q.width<2)continue;g.beginPath();g.moveTo(q.left,q.bottom-1);g.lineTo(q.right,q.bottom-1);g.stroke()}};
+const inkMove=(x,y)=>{if(!stk)return;stk.push([x,y]);if(!inkRaf)inkRaf=requestAnimationFrame(inkPaint)};
+const snapR=(p0,p1)=>{const a=probe(...p0),b=probe(...p1);if(!a||!b)return null;
+  const r=document.createRange();r.setStart(a.n,a.o);if(r.comparePoint(b.n,b.o)<0){r.setStart(b.n,b.o);r.setEnd(a.n,a.o)}else r.setEnd(b.n,b.o);
+  const ws=/[\s,.;:!?।"'“”‘’()\-–—]/;const sn=r.startContainer,en=r.endContainer;let so=r.startOffset,eo=r.endOffset;
+  while(so>0&&!ws.test(sn.data[so-1]))so--;while(eo<en.data.length&&!ws.test(en.data[eo]))eo++;r.setStart(sn,so);r.setEnd(en,eo);return r};
+/* Adjust: turn a highlight/underline back into a normal selection with handles; Save writes it again */
+let ADJ=null;
+const posAt=(el,off)=>{const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n,pos=0,last=null;while(n=w.nextNode()){last=n;if(pos+n.data.length>=off)return[n,off-pos];pos+=n.data.length}return last?[last,last.data.length]:[el,0]};
+const adjustHL=grp=>{grp=[...grp].sort((a,b)=>a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s);const f=grp[0],l=grp[grp.length-1];
+  const ef=app.querySelector(`[data-b="${CSS.escape(f.b)}"]`),el=app.querySelector(`[data-b="${CSS.escape(l.b)}"]`);if(!ef||!el)return;
+  grp.forEach(x=>unpaint(x.id));ADJ={old:grp,c:f.c||hlCol,k:f.k,tags:[...new Set(grp.flatMap(x=>x.tags||[]))],pen};if(pen)penSet(false);hideAct();
+  const r=document.createRange();r.setStart(...posAt(ef,f.s));r.setEnd(...posAt(el,l.e));const g=getSelection();g.removeAllRanges();g.addRange(r);say('Drag the handles, then tap Save')};
+const adjDone=save=>{const A=ADJ;if(!A)return;ADJ=null;const segs=save&&selSegs;hideAct();
+  if(segs){removeHL(A.old);addHL(segs,{c:A.c,k:A.k,tags:A.tags});say('Saved')}
+  else for(const x of A.old){const e=app.querySelector(`[data-b="${CSS.escape(x.b)}"]`);if(e)wrapRange(e,x.s,x.e,x.id,x)}
+  getSelection().removeAllRanges();if(A.pen)penSet(true)};
 const inkFade=()=>{ink.style.transition='';ink.style.opacity=0};
 const caretAt=(x,y)=>{if(document.caretPositionFromPoint){const p=document.caretPositionFromPoint(x,y);return p&&{n:p.offsetNode,o:p.offset}}const r=document.caretRangeFromPoint&&document.caretRangeFromPoint(x,y);return r&&{n:r.startContainer,o:r.startOffset}};
 const probe=(x,y)=>{const fs=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs'))||17;for(const k of [.5,.9,.2,1.3]){const c=caretAt(x,y-k*fs);if(c&&c.n&&c.n.nodeType===3&&app.contains(c.n)&&c.n.parentElement.closest('[data-b]'))return c}return null};
 const inkEnd=tgt=>{const s=stk;stk=null;inkFade();if(!s||!cur)return;
   const xs=s.map(p=>p[0]);if(Math.max(...xs)-Math.min(...xs)<20){const m=tgt&&tgt.closest&&tgt.closest('mark.hl');if(m)m.click();return}
-  const a=probe(...s[0]),b=probe(...s[s.length-1]);if(!a||!b)return;
-  const r=document.createRange();r.setStart(a.n,a.o);if(r.comparePoint(b.n,b.o)<0){r.setStart(b.n,b.o);r.setEnd(a.n,a.o)}else r.setEnd(b.n,b.o);
-  const ws=/[\s,.;:!?।"'“”‘’()\-–—]/;const sn=r.startContainer,en=r.endContainer;let so=r.startOffset,eo=r.endOffset;
-  while(so>0&&!ws.test(sn.data[so-1]))so--;while(eo<en.data.length&&!ws.test(en.data[eo]))eo++;r.setStart(sn,so);r.setEnd(en,eo);
-  const segs=segsOf(r);if(segs)tagSheet(addHL(segs,{k:'u'}))};
+  const r=snapR(s[0],s[s.length-1]);if(!r)return;
+  const segs=segsOf(r);if(segs)tagSheet(addHL(segs,{k:'u'}),null,false,true)};
 const penTarget=t=>t&&t.closest&&t.closest('[data-b]')&&!t.closest('a,button,[data-gw],[data-gx],input,textarea');
 app.addEventListener('touchstart',e=>{const t=e.touches;if(!cur)return;
   if(pen&&t.length===2){e.preventDefault();if(stk){stk=null;inkFade()}pan=(t[0].clientY+t[1].clientY)/2;return}
@@ -1606,17 +1628,19 @@ const openSheet=html=>{panel.innerHTML=html;sheet.classList.add('on')};
 const closeSheet=()=>{sheet.classList.remove('on');panel.innerHTML=''};
 sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet.classList.contains('on'))closeSheet()});
-const tagSheet=(hs,after,editing)=>{
+const tagSheet=(hs,after,editing,fresh)=>{
   let chosen=new Set(hs.flatMap(h=>h.tags||[]));const pool=allTags();
   const chips=()=>[...new Set([...pool,...chosen])].map(t=>`<button data-t="${esc(t)}" style="min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);cursor:pointer;${chosen.has(t)?'background:var(--mast);color:var(--mastInk);border-color:transparent':'background:var(--card)'}">${esc(t)}</button>`).join('');
   openSheet(`<h3>Topics (tags)</h3><p class="hint">What is this highlight about? You can then find it by topic in “My highlights”.</p>
     <div id="tc" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">${chips()}</div>
     <form id="tfm" style="display:flex;gap:8px"><input id="tn" placeholder="New topic, e.g. સુહૃદભાવ" style="flex:1;font-size:16px;min-height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)"><button class="ib" style="height:46px" type="submit">Add</button></form>
-    <div class="btns"><button data-x="skip">${editing?'Cancel':'Later'}</button><button class="pri" data-x="ok">Save</button></div>`);
+    <div class="btns">${fresh?'<button data-x="undo">↶ Undo</button><button data-x="adj">Adjust</button>':''}<button data-x="skip">${editing?'Cancel':'Later'}</button><button class="pri" data-x="ok">Save</button></div>`);
   const tc=$('tc');
   tc.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;chosen.has(t)?chosen.delete(t):chosen.add(t);tc.innerHTML=chips()});
   $('tfm').addEventListener('submit',e=>{e.preventDefault();const v=$('tn').value.trim().replace(/\s+/g,' ');if(!v)return;chosen.add(v);const known=store.get(K.tags,[]);if(!known.includes(v)){known.push(v);store.set(K.tags,known)}pool.includes(v)||pool.push(v);$('tn').value='';tc.innerHTML=chips()});
   panel.querySelector('.btns').addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(!x)return;
+    if(x.dataset.x==='undo'){closeSheet();removeHL(hs);say('Undone');return}
+    if(x.dataset.x==='adj'){closeSheet();adjustHL(hs);return}
     const pend=$('tn').value.trim();if(x.dataset.x==='ok'&&pend)chosen.add(pend);
     if(x.dataset.x==='ok'){for(const h of hs){const o=HL.find(y=>y.id===h.id)||LIKES.find(y=>y.id===h.id);if(o){o.tags=[...chosen];o.u=Date.now()}}saveHL();saveLikes();say(chosen.size?'Topics saved':'Saved')}
     closeSheet();if(after)after()});
