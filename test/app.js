@@ -1233,7 +1233,9 @@ const fxAudio=async(id,book,bid)=>{const box=$('fxau');if(!box)return;const D=aw
   $('fxplay').onclick=go;
   sel.onchange=()=>{localStorage.setItem(KP,sel.value);au.pause();loaded=-1;go()};
   $('fxjog').onclick=e=>{const b=e.target.closest('[data-j]');if(!b||!au.src)return;const j=+b.dataset.j;seek(j?Math.max(0,au.currentTime+j):start);au.play().catch(()=>{})}};
-const fxOpen=async(id,bid,spot,done)=>{let book,a,blk;try{book=await loadIssue(id);({a,blk}=fxBlock(book,bid))}catch(e){}if(!blk){say('Could not find that paragraph');return}
+const fxOpen=async(id,bid,spot,done)=>{let book,a,blk,err='';const look=async()=>{try{book=await loadIssue(id);({a,blk}=fxBlock(book,bid));
+    if(!blk&&book){const el=document.querySelector(`[data-b="${bid}"]`);const t=el&&el.textContent.replace(/\s+/g,' ').trim().slice(0,40);if(t)for(const ar of book.articles||[]){const i=(ar.blocks||[]).findIndex(x=>x.x&&x.x.replace(/\s+/g,' ').includes(t));if(i>=0){a=ar;blk=ar.blocks[i];bid=`${ar.id}-${i}`;break}}}}catch(e){err=String(e&&e.message||e)}};
+  await look();if(!blk){mgReset();await look()}if(!blk){say('Could not find that paragraph'+(err?' ('+err+')':''));console.warn('fx',id,bid,err);return}
   const inMg=document.body.classList.contains('mgmode');const html=fxHTML(book,a,blk,bid,spot);
   if(inMg)mgDlg(`<div class="mgcard mgpad">${html}</div>`);else openSheet(html);
   const close=()=>{const au=$('fxaud');if(au){au.pause();au.removeAttribute('src')}inMg?mgClose():closeSheet()};$('fxno').onclick=close;if(/^bk-pp-/.test(id)){fxPdf(id,bid);fxAudio(id,book,bid)}if(FXSRC(id))fxSrc(id,blk);
