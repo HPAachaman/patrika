@@ -26,7 +26,7 @@ setTheme(theme);
 /* ---------- data ---------- */
 let lib=null;const cache={};
 const SYNC_SRC=location.pathname.includes('/preview/')?'../sync.js':'sync.js';
-let CMETA=store.get('pv.cmeta',{});const CPATH=/^(?:\.\.\/)*(issues|sv|books|paravani|pardarshi|granths|faxes|students|jaga|purva)\//;
+let CMETA=store.get('pv.cmeta',{});const CPATH=/^(?:\.\.\/)*(issues|sv|books|paravani|pardarshi|granths|faxes|students|jaga|purva|home)\//;
 const cget=async u=>{const k=u.replace(/^(\.\.\/)+/,'');const key='/c/'+k+'?h='+(CMETA[k]||'');let c=null;try{c=await caches.open('hpa-content')}catch(e){}
   if(c){const r=await c.match(key);if(r)return r.text()}
   if(!window.PSync)await loadSync();const t=await PSync.content(k);if(c)try{await c.put(key,new Response(t))}catch(e){}return t};
@@ -379,6 +379,35 @@ const gdHtml=()=>{if(!GCAL)return'';const n=new Date(),[y,mo,d]=GCAL.start.split
   const fast=D.f?`<span class="gfast">આજે ઉપવાસ${ek(D)?' (એકાદશી)':''}</span>`:T&&T.f?`<span class="gfast2">આવતીકાલે ઉપવાસ${ek(T)?' (એકાદશી)':''}</span>`:'';
   return `<b>${D.adh?'અધિક ':''}${GM[D.m]} ${ti}</b> · ${GW[n.getDay()]} · વિ. સં. ${guNum(vs)}${fast?'<br>'+fast:''}`};
 const gdFill=async()=>{try{if(!GCAL)GCAL=await getJSON('gujcal.json')}catch(e){return}const el=document.getElementById('gdate');if(el){const h=gdHtml();el.innerHTML=h;el.hidden=!h}};
+/* ---------- What's new: a note at the top of Home, written in Manage ---------- */
+/* home/whatsnew.json = {notes:[{id,d,h,m,items:[{k,n,t}]}]}, newest first. k = section id, granth book id, or 'news' (own title n, opens nothing).
+   Closed notes are kept in pv.seen as 'wn-<id>', so they sync with the reader's account. */
+const WNF='home/whatsnew.json';const WNCLS={patrika:'',sv:'svc',jaga:'jbc',nd:'ndc',purva:'ptc',faxes:'fxc',paravani:'pvc',pardarshi:'ppc',akshar:'pvc',students:'stc',granths:'grc'};
+let WN={h:null,notes:[]};
+const wnLoad=async()=>{if(!GATED)return WN;const h=CMETA[WNF]||'';if(!h){WN={h:'',notes:[]};return WN}if(WN.h===h)return WN;try{const d=JSON.parse(await cget(WNF));WN={h,notes:d.notes||[]}}catch(e){}return WN};
+/* what a line can open, for this reader: sections and books they can't see are left out */
+const wnTargets=async()=>{const q=p=>p.catch(()=>null);const [pv,gr,pp,sv,fx]=await Promise.all([q(loadPV()),q(loadGR()),q(loadPP()),q(loadSV()),q(loadFax())]);const has=k=>!!(pv&&pv.sections.some(x=>x.id===k));
+  const ok={patrika:1,sv,jaga:has('jaga'),nd:sv&&sv.nd,purva:has('purva'),faxes:fx,paravani:pv,pardarshi:pp,akshar:has('akshar'),students:has('students'),granths:gr};const T={};
+  for(const k in WNCLS)if(ok[k])T[k]={name:k==='paravani'?pvTile(pv):SECN[k],cls:WNCLS[k],ic:k==='akshar'?'paravani':k,go:k==='nd'?'issue-sv-90':k};
+  for(const b of (gr&&gr.books)||[])T[b.id]={name:b.name,cls:'grc',ic:'granths',go:'issue-'+b.id,book:1};
+  T.news={name:'App news (opens nothing)',cls:'nwc',ic:'wide',news:1};return T};
+const wnDate=d=>{const [y,m,x]=String(d||'').split('-').map(Number);return x?x+' '+MON3[m]+' '+y:''};
+const wnCard=(n,T,btn)=>{const L=(n.items||[]).filter(i=>T[i.k]);
+  return `<section class="wn" style="--n:${L.length===4?2:Math.min(3,Math.max(1,L.length))}" aria-label="What’s new"><div class="wnh"><small>What’s new · ${esc(wnDate(n.d))}</small><h2>${esc(n.h)}</h2>${n.m?`<p>${esc(n.m)}</p>`:''}</div>${L.map(i=>{const t=T[i.k],e=t.go?'a':'div';
+    return `<${e} class="wni"${t.go?` href="#${esc(t.go)}"`:''}><span class="cover ti ${t.cls}" aria-hidden="true">${tsvg(t.ic,23)}</span><span class="x"><b>${esc(t.news?i.n:t.name)}</b>${i.t?`<small>${esc(i.t)}</small>`:''}</span>${t.go?'<span class="ar" aria-hidden="true">→</span>':''}</${e}>`}).join('')}${btn?`<div class="wnf"><button type="button" data-wngot="${esc(n.id)}">Got it</button></div>`:''}</section>`};
+const wnOpen=()=>{const n=WN.notes[0];return n&&!store.get(K.seen,[]).includes('wn-'+n.id)?n:null};
+const wnHtml=async()=>{await wnLoad();const n=wnOpen();return n?wnCard(n,await wnTargets(),1):''};
+/* brings an open Home up to date: a new, changed, closed or removed note, and the footer link */
+let wnN=0;const wnFill=async()=>{const k=++wnN,html=await wnHtml();const w=app.querySelector('.homew');if(!w||k!==wnN)return;
+  const o=w.querySelector(':scope>.wn'),t=document.createElement('template');t.innerHTML=html;if((o?o.outerHTML:'')!==t.innerHTML){if(o)o.remove();w.prepend(t.content)}
+  const l=app.querySelector('[data-wnall]');if(l)l.hidden=!WN.notes.length};
+const wnSheet=async()=>{await wnLoad();const T=await wnTargets();openSheet(`<h3>What’s new</h3>${WN.notes.map(n=>wnCard(n,T)).join('')}<div class="btns one"><button type="button" data-wnx="1">Close</button></div>`)};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-wngot],[data-wnall],[data-wnx],.sheet .wni[href]');if(!b)return;const d=b.dataset;
+  if(d.wngot){store.set(K.seen,[...new Set([...store.get(K.seen,[]),'wn-'+d.wngot])]);wnFill();say('Closed. “What’s new” at the bottom of Home opens it again.',4000)}
+  else if(d.wnall){e.preventDefault();wnSheet().catch(()=>say('Could not open the notes'))}
+  else closeSheet()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&gateOK&&app.querySelector('.homew'))cmFresh().then(wnFill).catch(()=>{})});
+
 const libraryView=async(mode)=>{
   cur=null;const l=await loadLib(true);const fresh=l.filter(x=>isNew(x.id));const last=store.get(K.last,null);
   const lastIssue=last&&l.find(x=>x.id===last);
@@ -420,11 +449,12 @@ const libraryView=async(mode)=>{
     <a class="sec wonly" href="#prasang"><span class="cover ti prc" aria-hidden="true">${tsvg('prasang')}</span><span style="flex:1"><b>Prasangs</b></span></a></div>`;
   const svlast=store.get('pv.svlast',null),svlp=svx&&svlast&&svx.prakarans.find(p=>p.id===svlast);
   const svc=svlp?`<a class="row svcont" href="#issue-${esc(svlp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(svlp.id)}% read</small><b class="en">${esc(svlp.name)}</b></span><span aria-hidden="true">→</span></a>`:'';
+  const wnH=await wnHtml().catch(()=>'');
   app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><div class="gdate" id="gdate"${GCAL?'':' hidden'}>${gdHtml()}</div><a class="find wonly" href="#search">${tsvg('search',20)}Search everything</a><i></i></div></div>
-  <div class="wrap homew">${offlineNote()}<div class="hl">${tod}${fod}</div><div class="hr">${main}</div>${secs}${installCard()}
+  <div class="wrap homew">${wnH}${offlineNote()}<div class="hl">${tod}${fod}</div><div class="hr">${main}</div>${secs}${installCard()}
   <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${(hlGroups().length+LIKES.length)||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>Everything</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
-  <div class="foot"><a href="#sync">${GATED?'Your account':'Sync across devices'}</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#manage"><b>Manage</b></a>':''):isFixer()?' · <a href="#manage/review"><b>Review list</b></a>':''}</div></div>`;
-  document.title='HP Aachaman';if(!GCAL)gdFill();
+  <div class="foot"><a href="#sync">${GATED?'Your account':'Sync across devices'}</a><span data-wnall="1"${WN.notes.length?'':' hidden'}> · <a href="#library">What’s new</a></span> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#manage"><b>Manage</b></a>':''):isFixer()?' · <a href="#manage/review"><b>Review list</b></a>':''}</div></div>`;
+  document.title='HP Aachaman';if(!GCAL)gdFill();cmFresh().then(wnFill).catch(()=>{});
 };
 
 const svCard=async()=>{let ix;try{ix=await loadSV()}catch(e){return''}const ps=ix.prakarans;const last=store.get('pv.svlast',null);const lp=last&&ps.find(p=>p.id===last);
@@ -799,7 +829,7 @@ const mgCount=c=>{const n=a=>a.reduce((t,u)=>t+(u.items||[]).length,0);
   if(c==='faxes')return [MG.fx.faxes.length,MG.fx.cats.length+' categories · '+MG.fx.faxes.length+' faxes'];return [0,'']};
 const mgShell=(act,main)=>{const nav=[['Overview','manage','']];
   const L=isFixer()?`<h4>Checking</h4><a href="#manage/review" class="on" aria-current="page">Review list</a>`:`<a href="#manage"${act==='overview'?' class="on" aria-current="page"':''}>Overview</a><h4>Content</h4>`+MGSEC.map(([c,n])=>`<a href="#${c==='patrika'?'manage/patrika':c==='faxes'?'manage/faxes':'manage/sec/'+c}"${act===c?' class="on" aria-current="page"':''}>${n}<span>${mgCount(c)[0]}</span></a>`).join('')+
-    (isTodAdmin()?`<h4>Home page</h4><a href="#manage/tod"${act==='tod'?' class="on" aria-current="page"':''}>Thought of the day</a>`:'')+`<h4>Checking</h4><a href="#manage/review"${act==='review'?' class="on" aria-current="page"':''}>Review list</a><h4>People</h4><a href="#manage/readers"${act==='readers'?' class="on" aria-current="page"':''}>Readers<span id="mgnr"></span></a><a href="#stats">Stats</a>`;
+    `<h4>Home page</h4><a href="#manage/new"${act==='new'?' class="on" aria-current="page"':''}>What’s new</a>`+(isTodAdmin()?`<a href="#manage/tod"${act==='tod'?' class="on" aria-current="page"':''}>Thought of the day</a>`:'')+`<h4>Checking</h4><a href="#manage/review"${act==='review'?' class="on" aria-current="page"':''}>Review list</a><h4>People</h4><a href="#manage/readers"${act==='readers'?' class="on" aria-current="page"':''}>Readers<span id="mgnr"></span></a><a href="#stats">Stats</a>`;
   return `<div class="mg2"><header class="mgtop"><div class="mgbrand"><b>HP Aachaman</b><span>${isFixer()?'Fixing text':'Manage'}</span></div><a href="#library">Open the app</a><span class="mgwho" id="mgwho"></span></header>
   <div class="mgbody"><nav class="mgnav" aria-label="Manage menu">${L}</nav><main class="mgmain">${main}</main></div></div><dialog id="mgdlg" class="mgdlg"></dialog>`};
 const mgCrumb=a=>`<div class="mgcrumb">${a.map(([t,h],i)=>h&&i<a.length-1?`<a href="#${h}">${esc(t)}</a>`:esc(t)).join(' › ')}</div>`;
@@ -1119,6 +1149,35 @@ const tdCard=k=>{const [y,m,d]=k.split('-').map(Number);const dt=new Date(y,m-1,
 const tdDraw1=k=>{const e=$('tdc-'+k);if(!e)return;e.className='mgcard mgpad mgstack tdc'+(tdGet(k)&&!(TDS.st[k]&&TDS.st[k].chg)&&TDS.ed[k]==null?' ok':'');e.innerHTML=tdCard(k)};
 const tdDays=()=>{const t=new Date();t.setHours(12,0,0,0);t.setDate(t.getDate()+TDS.ab*7);return [...Array(7)].map((_,i)=>{const d=new Date(t);d.setDate(t.getDate()+i);return tdISO(d)})};
 const tdOpen=()=>{const t=new Date();const L=[...Array(7)].map((_,i)=>{const d=new Date(t);d.setDate(t.getDate()+1+i);return tdISO(d)});return L.filter(k=>!tdGet(k)).length};
+/* ---------- What's new: write, preview, publish ---------- */
+const WNM={D:null,ed:null,T:null};
+const WNFIRST={h:'New in the app',m:'',items:[{k:'jaga',t:'The full book: 5 parts, 85 topics. Tap a dotted word for its footnote.'},{k:'purva',t:'129 prasangs, each with its own title.'},{k:'bk-g-bhagatji-maharaj',t:'Now in Granths.'},{k:'news',n:'Wide layout for Windows and Mac',t:'On a computer, the app now fills the screen, with the list beside the text. Choose one page or two.'}]};
+const wnToday=()=>tdISO(new Date());
+const wnBlank=()=>({h:'',m:'',items:[]});
+const mgNews=()=>mgHead('What’s new','A note at the top of every reader’s Home. Each reader sees it until they press “Got it”.')+
+  `<p class="wnst" id="wnst" role="status"></p><div class="wngrid"><div class="mgstack"><section class="mgcard mgpad mgstack" id="wnform"></section><section class="mgcard mgpad"><h2>Published notes</h2><div class="wnpast" id="wnpast"></div></section></div><div class="wnprev" data-mg="wnpv"><h2 class="mgcap">Preview only</h2><p class="mgmute mgsmall">How the note will look. Its buttons work on Home, after you publish.</p><div id="wnp" inert></div></div></div>`;
+const mgNewsInit=async()=>{await wnLoad();WNM.T=await wnTargets();if(!WNM.D){WNM.ed=null;WNM.D=WN.notes.length?wnBlank():structuredClone(WNFIRST);WNM.D.items=WNM.D.items.filter(i=>WNM.T[i.k])}wnForm();wnPast();
+  const f=$('wnform');const ch=e=>{const t=e.target,d=t.dataset;if(t.id==='wnh')WNM.D.h=t.value;else if(t.id==='wnm')WNM.D.m=t.value;else if(d.f){WNM.D.items[+d.n][d.f]=t.value;if(d.f==='k'){const id=t.id;wnForm();$(id).focus();return}}wnPrev()};f.addEventListener('input',ch)};
+const wnPrev=()=>{const D=WNM.D;$('wnp').innerHTML=wnCard({...D,h:D.h||'Heading',d:D.d||wnToday(),id:''},WNM.T,1);$('wnpub').disabled=!D.h.trim()||D.items.some(i=>i.k==='news'&&!(i.n||'').trim())};
+const wnForm=()=>{const D=WNM.D,T=WNM.T,fix=WNM.ed!=null;const opt=k=>Object.entries(T).map(([i,t])=>`<option value="${esc(i)}"${i===k?' selected':''}>${t.book?'Granths: ':''}${esc(t.name)}</option>`).join('')+(T[k]?'':`<option value="${esc(k)}" selected>No longer in the app</option>`);
+  $('wnform').innerHTML=`<h2>${fix?'Fix this note':'New note'}</h2><label class="mgfld">Heading<input id="wnh" maxlength="60" value="${esc(D.h)}" placeholder="For example: New in the app"></label><label class="mgfld">Message (optional)<textarea id="wnm" rows="2" placeholder="A sentence or two, in English or Gujarati">${esc(D.m||'')}</textarea></label>
+  ${D.items.map((i,n)=>`<div class="wnl"><label class="mgfld">Opens<select id="wnk${n}" data-n="${n}" data-f="k">${opt(i.k)}</select></label><button class="mgbtn" type="button" data-mg="wndel" data-n="${n}">Remove</button>${i.k==='news'?`<label class="mgfld full">Title<input id="wnn${n}" data-n="${n}" data-f="n" maxlength="60" value="${esc(i.n||'')}"></label>`:''}<label class="mgfld full">What to say about it<textarea id="wnt${n}" data-n="${n}" data-f="t" rows="2" maxlength="140">${esc(i.t||'')}</textarea></label></div>`).join('')}
+  <div class="mgbtns"><button class="mgbtn" type="button" data-mg="wnadd"${D.items.length>4?' disabled':''}>${MGI.plus} Add a line</button></div>
+  <div class="mgbtns end">${fix?'<button class="mgbtn" type="button" data-mg="wncan">Cancel</button>':''}<button class="mgbtn p" type="button" data-mg="wnpub" id="wnpub">${fix?'Save correction':'Publish to readers'}</button></div>
+  <p class="mgmute mgsmall">${fix?'A correction does not bring the note back for readers who already closed it.':'A new note takes the place of the last one on Home.'}</p>`;wnPrev()};
+const wnPast=()=>{const n0=WN.notes[0],st=$('wnst');st.className='wnst'+(n0?' on':'');st.innerHTML=n0?`<b>On readers’ Home now:</b> ${esc(n0.h)}, published ${esc(wnDate(n0.d))}.${wnOpen()?'':' You have closed it on your own Home.'}`:'<b>Nothing is published yet.</b> The note below is a draft. Press “Publish to readers” at the end of the form to put it on Home.';$('wnpast').innerHTML=WN.notes.map((n,i)=>`<div><span><b>${esc(n.h)}</b><br><span class="mgmute mgsmall">${esc(wnDate(n.d))}${i?'':' · on Home now'}</span></span><span class="mgbtns">${i?'':'<a class="mgbtn s p" href="#library">See it on Home</a>'}<button class="mgbtn s" type="button" data-mg="wnfix" data-id="${esc(n.id)}">Fix</button><button class="mgbtn s" type="button" data-mg="wnrm" data-id="${esc(n.id)}">Remove</button></span></div>`).join('')||'<p class="mgmute">Notes you publish will be listed here.</p>'};
+/* always starts from the newest saved list, so two managers don't undo each other */
+const wnSave=async(f,msg)=>{const meta=await PSync.meta();let notes=[];if(meta[WNF])notes=JSON.parse(await PSync.content(WNF)).notes||[];notes=f(notes).slice(0,20);await mgPut([[WNF,{notes}]],msg);WN={h:CMETA[WNF],notes}};
+const mgNewsAct=async(a,b)=>{const D=WNM.D;
+  if(a==='wnadd'){D.items.push({k:Object.keys(WNM.T).find(k=>!D.items.some(i=>i.k===k)),t:''});wnForm();$('wnk'+(D.items.length-1)).focus();return}
+  if(a==='wndel'){D.items.splice(+b.dataset.n,1);wnForm();return}
+  if(a==='wnfix'){const n=WN.notes.find(x=>x.id===b.dataset.id);if(!n)return;WNM.ed=n.id;WNM.D=structuredClone(n);wnForm();$('wnform').scrollIntoView({block:'start'});return}
+  if(a==='wncan'){WNM.ed=null;WNM.D=wnBlank();wnForm();return}
+  if(a==='wnrm'){if(!mgTwice(b))return;const id=b.dataset.id;mgBusy(b,1,'Removing…');try{await wnSave(L=>L.filter(x=>x.id!==id),'Removed a What’s new note')}catch(e){mgBusy(b,0);throw e}if(WNM.ed===id){WNM.ed=null;WNM.D=wnBlank();wnForm()}wnPast();say('Note removed');return}
+  if(a==='wnpub'){const fix=WNM.ed,n={...D,h:D.h.trim(),m:(D.m||'').trim(),items:D.items.map(({k,n,t})=>({k,...(k==='news'?{n:n.trim()}:{}),t:(t||'').trim()}))};mgBusy(b,1,'Saving…');
+    if(!fix){n.id=Date.now().toString(36);n.d=wnToday()}
+    try{await wnSave(L=>fix?L.map(x=>x.id===fix?n:x):[n,...L],(fix?'Fixed':'Published')+' the What’s new note “'+n.h+'”')}catch(e){mgBusy(b,0);throw e}
+    WNM.ed=null;WNM.D=wnBlank();wnForm();wnPast();say(fix?'Correction saved':'Published. Readers see it the next time they open the app.',4000)}};
 const mgTod=()=>mgHead('Thought of the day','Pick one thought for each day. Days you skip get the automatic pick, as before.')+
   `<div class="tdwk"><button class="mgbtn" data-mg="td" data-td="prev" aria-label="Earlier week">‹</button><b id="tdwk"></b><button class="mgbtn" data-mg="td" data-td="nextw" aria-label="Later week">›</button></div><p class="mgmute tdprog" id="tdprog"></p><div class="mgstack" id="tdlist"></div>`;
 const tdInit=async()=>{await tdLoadP();await tdWeek()};
@@ -1168,11 +1227,12 @@ const mgRoute=async()=>{const h=mgH;const p=h.split('/').map(decodeURIComponent)
   else if(v==='faxes'){act='faxes';main=mgFaxes(p[2])}
   else if(v==='readers'){act='readers';main=mgReaders()}
   else if(v==='tod'&&isTodAdmin()){act='tod';main=mgTod()}
+  else if(v==='new'){act='new';main=mgNews()}
   else if(v==='review'){act='review';FXR.L=null;main=mgReview()}
   else main=mgOverview();
   app.innerHTML=mgShell(act,main);
   try{const w=await PSync.who();if(w&&$('mgwho'))$('mgwho').textContent='Signed in'}catch(e){}
-  if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();else if(v==='review')await fxRDraw();else if(v==='tod'&&isTodAdmin())await tdInit();else if(!v&&isTodAdmin()){try{await tdLoadP();const n=tdOpen();const e=$('mgnudge');if(e&&n){e.hidden=false;e.textContent='💭 '+n+' day'+(n>1?'s':'')+' in the next week '+(n>1?'have':'has')+' no thought chosen yet. Choose now →'}}catch(e){}}
+  if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();else if(v==='new')await mgNewsInit();else if(v==='review')await fxRDraw();else if(v==='tod'&&isTodAdmin())await tdInit();else if(!v&&isTodAdmin()){try{await tdLoadP();const n=tdOpen();const e=$('mgnudge');if(e&&n){e.hidden=false;e.textContent='💭 '+n+' day'+(n>1?'s':'')+' in the next week '+(n>1?'have':'has')+' no thought chosen yet. Choose now →'}}catch(e){}}
   if(!TDS.auto&&isTodAdmin()){TDS.auto=1;setTimeout(()=>tdAutoBuild().catch(e=>console.warn('tod auto',e)),1500)}
   if(!isFixer())mgNavCounts()};
 const mgAvm=async b=>{const on=b.checked;const fax=b.dataset.k==='fax';const o=fax?MGF.c:MGS.f&&MGS.f.obj;if(!o)return;b.disabled=true;
@@ -1343,6 +1403,8 @@ const manageView=async h=>{cur=null;if(!GATED||!(isAdmin()||isFixer())){location
       if(['rchk','radd','rrm','rgnew','rgrp','rfx'].includes(a)){await mgRAct(a,b);return}
       if(a==='avm'){await mgAvm(b);return}
       if(a==='hadd'){await mgHidDraw(b.getAttribute('aria-expanded')!=='true');return}if(a==='hrm'){await mgHide(b,false);return}if(a==='hpick'){await mgHide(b,true);return}
+      if(a==='wnpv'){say('This is only a preview. Publish the note, then try “Got it” on Home.',4000);return}
+      if(/^wn(add|del|fix|can|rm|pub)$/.test(a)){await mgNewsAct(a,b);return}
       if(b.dataset.td){await mgTodAct(b.dataset.td,b);return}
       await mgSecAct(a,b)}catch(x){say('Something went wrong: '+MGERR(x))}};
   window.addEventListener('hashchange',()=>{app.onclick=null;if(!location.hash.startsWith('#manage')){document.body.classList.remove('mgmode');tabbar.hidden=false}},{once:true})};
@@ -1471,6 +1533,7 @@ const helpView=()=>{
   <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos. Faxes can't be shared as quotes.</p>
   <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, change the line spacing, choose a font, and pick Light, Sepia or Night.</p>
   <h3>Read aloud</h3><p>Tap ${I.speak} to have the text read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
+  <h3>What’s new</h3><p>When something is added, a note shows at the top of Home. Tap a line to open it, and <b>Got it</b> to close the note. <b>What’s new</b> at the bottom of Home shows the notes again.</p>
   <h3>Your account</h3><p>Your highlights, likes, favourites and reading place follow your sign-in on every device. <a href="#sync">Your account</a> shows who is signed in, and lets you sign out.</p>
   <div class="foot">HP Aachaman</div></div>`;
   document.title='Help · HP Aachaman';
