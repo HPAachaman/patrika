@@ -1580,6 +1580,9 @@ const fxRDraw=async()=>{const L=FXR.L||(FXR.L=await fxGet(FXREV));const el=$('fx
       again()}catch(z){say('Could not save: '+MGERR(z));mgBusy(b,0)}}};
 const manageView=async h=>{cur=null;if(!GATED||!(isAdmin()||isFixer())){location.hash='library';return}if(isFixer()&&!/^#?manage\/review/.test(h)){location.hash='manage/review';return}mgH=h;document.body.classList.add('mgmode');tabbar.hidden=true;document.title='Manage · HP Aachaman';MGR.L=null;
   app.innerHTML='<div class="mg2"><p class="mgmute" style="padding:40px">Loading…</p></div>';
+  // opened straight from a link or a saved copy: the connection to the database may not be there yet, and everything in Manage needs it
+  try{if(!window.PSync)await loadSync();await PSync.ready}catch(e){if(mgH===h&&curH()===h)app.innerHTML='<div class="mg2"><div style="padding:40px"><p class="mgmute">Manage needs the internet. Check your connection and try again.</p><button class="mgbtn p" type="button" onclick="location.reload()">Try again</button></div></div>';return}
+  if(mgH!==h||curH()!==h)return;
   if(SERVED.size)mgReset();if(!UP.busy)try{setMeta(await PSync.meta())}catch(e){}
   await mgRoute();
   app.onclick=async e=>{const b=e.target.closest('[data-mg]');if(!b)return;const a=b.dataset.mg;
