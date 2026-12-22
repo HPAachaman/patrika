@@ -140,6 +140,9 @@ const isPU=x=>/^bk-pv-purva-\d{2,3}$/.test(typeof x==='string'?x:x&&x.id); // Pu
 const puNo=x=>+String(typeof x==='string'?x:x.id).split('-').pop();
 const puAuto=t=>/^પ્રસંગ \d+$/.test(t||''); // a prasang without its own title; lists show its opening words (it.o)
 const PUQ='સ્વામીશ્રીના પૂર્વાશ્રમના પ્રસંગોમાંથી'; // bottom line of a shared prasang quote (shown alone, without the prasang's title)
+/* Basement Sabha Gosthi: anything shared from it carries only Guruhari's name and the date, never the folder's name */
+const isBS=x=>/^bk-pv-avd-staff-2022-\d+$/.test(typeof x==='string'?x:x&&x.id);
+const bsDate=is=>{const dt=is&&tdDate(((is.articles[0]||{}).subs||[]).join(' '));return dt?'તા. '+[dt[1],dt[0],dt[2]].map(guDig).join('-'):''};
 const itemWord=x=>isPU(x)?'prasang':isJB(x)?'topic':'pravachan';
 const isGB=x=>/^bk-g-/.test(typeof x==='string'?x:x&&x.id); // Granths books
 const isJB=x=>/^bk-pv-jaga-\d-\d\d$/.test(typeof x==='string'?x:x&&x.id); // topics of the Jaga Bhakta book; list file jaga/index.json
@@ -1605,7 +1608,7 @@ const quoteMeta=(is,h)=>{if(!is)return{by:isPU(h.issue)?'પ. પૂ. હરિ�
   const c0=cur;cur=is;try{const a=articleOf(is,h.b);return{by:guBy(a,h.b),title:isSV(is)?'':(a?a.title:h.title),name:spokenOf(a,is,h.b)}}finally{cur=c0}};
 const likeVat=(h,is)=>{const t=is?vatText(is,h.n):'';return t.length<=VATMAX?t:''};
 const shareCard=(h,is)=>{
-  if(!h.like){shareQuote(h.t,quoteMeta(is,h));return}
+  if(!h.like){shareQuote(h.t,quoteMeta(is,h),h.issue);return}
   if(isPP(h.issue)){shareLink(h.t.split('\n')[0]||issueName(h.issue),'issue-'+h.issue);return}
   const t=likeVat(h,is);if(t){const a=is.articles.find(x=>(x.blocks||[]).some(y=>y.n===h.n));shareQuote(t,quoteMeta(is,{...h,b:a.id+'-'+a.blocks.findIndex(y=>y.n===h.n)}));return}
   shareLink((isVB(h.issue)?'':'Swamini Vato · ')+issueName(h.issue)+' · Vat '+h.n,'issue-'+h.issue+'--v'+h.n)};
@@ -1879,12 +1882,12 @@ act.addEventListener('click',e=>{
     if(a==='rm'){removeHL(grp);say(h.k==='u'?'Underline removed':'Highlight removed')}
     if(a==='adj'){adjustHL(grp);return}
     if(a==='tag')tagSheet(grp,null,true);
-    if(a==='share')shareQuote(grp.map(x=>x.t).join('\n'),{by:(cur&&cur.id===h.issue)?guBy(artOf(h.b),h.b):isPU(h.issue)?'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ':'',title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur,h.b):isPU(h.issue)?PUQ:issueName(h.issue),...(isSV(h.issue)?{title:''}:{})});
+    if(a==='share')shareQuote(grp.map(x=>x.t).join('\n'),{by:(cur&&cur.id===h.issue)?guBy(artOf(h.b),h.b):isPU(h.issue)?'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ':'',title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur,h.b):isPU(h.issue)?PUQ:issueName(h.issue),...(isSV(h.issue)?{title:''}:{})},h.issue);
     return}
   const segs=selSegs;if(!segs)return;hideAct();getSelection().removeAllRanges();
   if(a==='fix'){fxOpen(cur.id,segs[0].b);return}
   if(a==='hl'){const g=addHL(segs);tagSheet(g,null,!!g.old,!g.old)}
-  if(a==='share')shareQuote(segs.map(g=>g.t.trim()).filter(Boolean).join('\n'),{by:guBy(artOf(segs[0].b),segs[0].b),title:artOf(segs[0].b)?.title,name:spokenOf(artOf(segs[0].b),cur,segs[0].b),title:isSV(cur)?'':artOf(segs[0].b)?.title});
+  if(a==='share')shareQuote(segs.map(g=>g.t.trim()).filter(Boolean).join('\n'),{by:guBy(artOf(segs[0].b),segs[0].b),title:artOf(segs[0].b)?.title,name:spokenOf(artOf(segs[0].b),cur,segs[0].b),title:isSV(cur)?'':artOf(segs[0].b)?.title},cur.id);
 });
 const artOf=b=>cur&&cur.articles.find(a=>a.id===b.split('-')[0]);
 const addHL=(segs,o={})=>{const ts=Date.now();segs=segs.filter(g=>g.t.trim()).map(g=>{const s=g.s+g.t.length-g.t.trimStart().length,t=g.t.trim();return{...g,s,e:s+t.length,t}});
@@ -2044,8 +2047,9 @@ const quoteImage=async(text,meta)=>{
 const shareLink=async(title,hash)=>{const url=location.origin+location.pathname+'#'+hash;
   try{if(navigator.share){await navigator.share({title,text:title,url});return}}catch(err){if(err&&err.name==='AbortError')return}
   try{await navigator.clipboard.writeText(url);say('Link copied. Paste it in WhatsApp.')}catch(err){say(url,8000)}};
-const shareQuote=async(text,meta)=>{
+const shareQuote=async(text,meta,id)=>{
   if(!text.trim())return;say('Making the image…',1500);getSelection().removeAllRanges();
+  if(isBS(id)){let is=null;try{is=await loadIssue(id)}catch(e){}meta={by:'ગુરુહરિ પ્રબોધ સ્વામીજી',title:'',name:bsDate(is)}}
   const blob=await quoteImage(text.trim(),meta||{});if(!blob){say('Could not make the image');return}
   const file=new File([blob],'quote.png',{type:'image/png'});const url=URL.createObjectURL(blob);
   openSheet(`<h3>Share quote</h3><img src="${url}" alt="Quote image"><p class="hint">Tap Share to send it on WhatsApp or save it to Photos. You can also press and hold the picture to save it.</p>
@@ -2140,10 +2144,10 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-back]')){e.preventDefault();goBack();return}
   const g=e.target.closest('[data-goto]');if(g&&cur){e.preventDefault();closeSheet();if(jumpCtx)endJump();jump(g.dataset.goto,false);return}
   const f=e.target.closest('[data-fs]');if(f){const p=store.get(K.pos,{});setFs(fs+ +f.dataset.fs);if(sheet.classList.contains('on')&&panel.querySelector('.themes'))lookSheet();if(cur&&p[cur.id]&&!jumpCtx){const el=app.querySelector(`[data-b="${CSS.escape(p[cur.id].b)}"]`);el&&toEl(el)}return}
-  const td=e.target.closest('[data-tod]');if(td&&todNow){shareQuote(todNow.t,{by:todNow.by,title:todNow.title,name:todNow.name});return}
+  const td=e.target.closest('[data-tod]');if(td&&todNow){const q=td.closest('.tod')?.querySelector('.todq');shareQuote(todNow.t,{by:todNow.by,title:todNow.title,name:todNow.name},(q?q.getAttribute('href'):'').replace(/^#issue-|--.*$/g,''));return}
   if(e.target.closest('[data-noinstall]')){store.set('patrika.noinstall',true);const c=app.querySelector('.install');c&&c.remove();return}
   if(e.target.closest('#instbtn')&&installEvt){installEvt.prompt();installEvt.userChoice.finally(()=>{installEvt=null;const c=app.querySelector('.install');c&&c.remove()});return}
-  const ln=e.target.closest('[data-link]');if(ln&&cur){const a=cur.articles.find(x=>x.id===ln.dataset.link);shareLink((a?a.title:'')+' · '+issueName(cur),'issue-'+cur.id+'--'+ln.dataset.link);return}
+  const ln=e.target.closest('[data-link]');if(ln&&cur){const a=cur.articles.find(x=>x.id===ln.dataset.link);shareLink([a?a.title:'',isBS(cur)?bsDate(cur):issueName(cur)].filter(Boolean).join(' · '),'issue-'+cur.id+'--'+ln.dataset.link);return}
   if(e.target.closest('[data-do="speak"]')){speakClick();return}
   const lk=e.target.closest('[data-do="look"]');if(lk){lookSheet();return}
   const co=e.target.closest('[data-colour-set]');if(co){setColour(co.dataset.colourSet);lookSheet();return}
