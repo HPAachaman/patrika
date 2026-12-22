@@ -75,7 +75,7 @@ const gCardPart=it=>{if(it[0]==='fn')return `<div class="gpart"><div class="glab
   if(it[0]==='pe')return `<div class="gpart"><div class="glab">Person</div><p class="gu"><b>${esc(e.w)}</b>${e.d?' · '+esc(e.d):''}</p><small>In vato: ${vrefs(e.r,24)}</small></div>`;
   if(it[0]==='pr')return `<div class="gpart"><div class="glab">Prasang</div><p class="gu"><b>${esc(e.w)}</b></p><p class="gu">${esc(e.t)}</p><small>In vato: ${vrefs(e.r,24)}</small></div>`;
   if(it[0]==='l')return `<div class="gpart"><div class="glab gu">${esc(e.w)}</div><p class="gu">${esc(e.t)}</p>${e.r.length?`<small>In vato: ${vrefs(e.r,24)}</small>`:''}</div>`;return ''};
-const gCard=async(items,word)=>{const jb=!!(cur&&isJB(cur));if(!jb)try{await loadSVI()}catch(e){}const head=(items.find(i=>i[0]==='n')||[])[1]||word;
+const gCard=async(items,word)=>{const jb=!!(cur&&(isJB(cur)||isGB(cur)));if(!jb)try{await loadSVI()}catch(e){}const head=(items.find(i=>i[0]==='n')||[])[1]||word;
   openSheet(`<div class="gcard"><div class="ghead"><h3 class="gu">${esc(head)}</h3><button class="ib" data-x="close" aria-label="Close">✕</button></div>${items.map(gCardPart).join('')}${jb?'':'<a class="glink" href="#sv-index">Open the Swamini Vato index →</a>'}</div>`)};
 const SVTABS=[['shabd','Shabdarth'],['people','People'],['prasang','Prasangs'],['topics','Topics'],['swami','Swami about himself'],['yogi','Yogi Vani'],['lists','Lists']];
 let SVQ='';
@@ -126,13 +126,16 @@ const isPU=x=>/^bk-pv-purva-\d{2,3}$/.test(typeof x==='string'?x:x&&x.id); // Pu
 const puNo=x=>+String(typeof x==='string'?x:x.id).split('-').pop();
 const puAuto=t=>/^પ્રસંગ \d+$/.test(t||''); // a prasang without its own title; lists show its opening words (it.o)
 const itemWord=x=>isPU(x)?'prasang':isJB(x)?'topic':'pravachan';
+const isGB=x=>/^bk-g-/.test(typeof x==='string'?x:x&&x.id); // Granths books
 const isJB=x=>/^bk-pv-jaga-\d-\d\d$/.test(typeof x==='string'?x:x&&x.id); // topics of the Jaga Bhakta book; list file jaga/index.json
 const ST0=()=>({sections:[{id:'students',name:'Gosthis to Students',subs:[{id:'students-gosthis',name:'Gosthis to Students',sub:'',items:[]}]}]});
 const SOLO=x=>!!x&&(x.id==='students'||x.id==='purva')&&x.subs.length===1;
 const stMerge=(pv,st,bk=[])=>{const S=(st&&st.sections&&st.sections.length?st:ST0()).sections.filter(x=>x.id==='students');const B=BOOKS.flatMap((k,i)=>(bk[i]&&bk[i].sections||[]).filter(x=>x.id===k));return {...pv,sections:[...(pv.sections||[]).filter(x=>x.id!=='students'&&!BOOKS.includes(x.id)),...S,...B]}};
 const stSplit=files=>files.flatMap(([p,o])=>{if(p!=='paravani/index.json')return [[p,o]];const v=typeof o==='string'?JSON.parse(o):o;const S=v.sections||[];return [[p,{...v,sections:S.filter(x=>x.id!=='students'&&!BOOKS.includes(x.id))}],['students/index.json',{sections:S.filter(x=>x.id==='students')}],...BOOKS.filter(k=>S.some(x=>x.id===k)).map(k=>[k+'/index.json',{sections:S.filter(x=>x.id===k)}])]});
 const loadPV=async()=>pvIdx||(pvIdx=avmPV(bkReg(stMerge(await getJSON('paravani/index.json'),await getJSON('students/index.json').catch(()=>null),await Promise.all(BOOKS.map(k=>getJSON(k+'/index.json').catch(()=>null)))))));
-let grIdx=null;const loadGR=async()=>grIdx||(grIdx=(d=>({...d,books:(d.books||[]).filter(b=>b.id!=='bk-g-nididhyaas-vaato')}))(bkReg(await getJSON('granths/index.json'))));
+// Books uploaded as a file are listed in granths/new.json, so the upload never overwrites a list edited in Manage. Once the list is saved there, `seen` keeps a removed book from coming back.
+const grMerge=(d,nw)=>{const seen=d.seen||[],add=((nw&&nw.books)||[]).filter(b=>!seen.includes(b.id)&&!(d.books||[]).some(x=>x.id===b.id));return add.length?{...d,books:[...(d.books||[]),...add],seen:[...seen,...add.map(b=>b.id)]}:d};
+let grIdx=null;const loadGR=async()=>grIdx||(grIdx=(d=>({...d,books:(d.books||[]).filter(b=>b.id!=='bk-g-nididhyaas-vaato')}))(bkReg(grMerge(await getJSON('granths/index.json'),CMETA['granths/new.json']?await getJSON('granths/new.json').catch(()=>null):null))));
 let ppIdx=null;const loadPP=async()=>ppIdx||(ppIdx=bkReg(await getJSON('pardarshi/index.json')));
 const isGS=x=>/^bk-(gs|pv-[a-z0-9-]+)-\d{2,3}$/.test(typeof x==='string'?x:x&&x.id);
 const isPP=x=>/^bk-(pp-\d\d-\d{3}|gs-\d\d|pv-[a-z0-9-]+-\d{2,3})$/.test(typeof x==='string'?x:x&&x.id);
@@ -454,7 +457,7 @@ const svView=async()=>{cur=null;const ix=await loadSV();const ps=ix.prakarans;
 const gwHTML=(b,bid)=>{let o='',pos=0;(b.f||[]).forEach((f,i)=>{if(f[0]<pos)return;o+=esc(b.x.slice(pos,f[0]))+`<span class="gw" role="button" tabindex="0" data-gw="${bid}|${i}">${esc(b.x.slice(f[0],f[1]))}</span>`;pos=f[1]});return o+esc(b.x.slice(pos))};
 const xrHTML=(b,bid)=>b.xr&&b.xr.length?`<span class="gxr">See also: ${b.xr.map((r,i)=>`<button type="button" class="gw" data-gx="${bid}|${i}">${esc(SVI?gxName(r):'…')}</button>`).join(' · ')}</span>`:'';
 const blockHTML=(b,bid)=>{
-  if(b.f&&b.f.length&&cur&&isJB(cur))return `<p${b.k==='v'||b.k==='h'?` class="${b.k}"`:''} data-b="${bid}">${gwHTML(b,bid).replace(/\[\?(.+?)\?\]/g,'<mark class="unsure" title="Please check this word">$1</mark>')}</p>`;
+  if(b.f&&b.f.length&&cur&&(isJB(cur)||isGB(cur)))return `<p${b.k==='v'||b.k==='h'?` class="${b.k}"`:''} data-b="${bid}">${gwHTML(b,bid).replace(/\[\?(.+?)\?\]/g,'<mark class="unsure" title="Please check this word">$1</mark>')}</p>`;
   if(b.f&&b.f.length&&cur&&isSV(cur)&&!isND(cur)){const x=gwHTML(b,bid)+(b.xr?xrHTML(b,bid):'');const cls=b.k==='v'?'v':'';return b.n?`<p class="vat" data-b="${bid}" id="v${b.n}">${x}</p>`:`<p${cls?` class="${cls}"`:''} data-b="${bid}">${x}</p>`}
   if(b.xr&&cur&&isSV(cur)&&!isND(cur)&&b.n)return `<p class="vat" data-b="${bid}" id="v${b.n}">${esc(b.x)}${xrHTML(b,bid)}</p>`;
   const x=esc(b.x).replace(/\{\{pg:(\d+)\}\}/g,(m,p)=>`<span class="pg" id="pg-${p}"></span>`).replace(/\[\?(.+?)\?\]/g,'<mark class="unsure" title="Please check this word">$1</mark>');
@@ -775,7 +778,7 @@ const MGI={plus:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" str
 const MGSEC=[['patrika','Patrika'],['sv','Swamini Vato'],['jaga','Jaga Bhakta ni Vato'],['purva',OWN.purva],['nd','Nididhyaas Vaato'],['paravani','Paravani'],['pardarshi','Pardarshi Paravani'],['akshar','Akshar Vani'],['students','Gosthis to Students'],['granths','Granths'],['faxes','Faxes']];
 const MG={};
 const mgLoad=async()=>{const g=async(p,d)=>{try{return await rawJ(p)}catch(e){return d}};
-  [MG.pi,MG.svi,MG.pv,MG.pp,MG.gr,MG.fx]=await Promise.all([g('issues/index.json',[]),g('sv/index.json',{prakarans:[]}),g('paravani/index.json',{sections:[]}).then(async v=>stMerge(v,await g('students/index.json',null),await Promise.all(BOOKS.map(k=>g(k+'/index.json',null))))),g('pardarshi/index.json',{folders:[]}),g('granths/index.json',{books:[]}),g('faxes/index.json',{cats:[],faxes:[]})]);
+  [MG.pi,MG.svi,MG.pv,MG.pp,MG.gr,MG.fx]=await Promise.all([g('issues/index.json',[]),g('sv/index.json',{prakarans:[]}),g('paravani/index.json',{sections:[]}).then(async v=>stMerge(v,await g('students/index.json',null),await Promise.all(BOOKS.map(k=>g(k+'/index.json',null))))),g('pardarshi/index.json',{folders:[]}),g('granths/index.json',{books:[]}).then(async v=>grMerge(v,await g('granths/new.json',null))),g('faxes/index.json',{cats:[],faxes:[]})]);
   try{MG.ch=JSON.parse(await PSync.content(MGCH))}catch(e){MG.ch=[]}};
 const pvSecs=c=>MG.pv.sections.filter(s=>OWN[c]?s.id===c:!OWN[s.id]);
 const mgCount=c=>{const n=a=>a.reduce((t,u)=>t+(u.items||[]).length,0);
