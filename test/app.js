@@ -27,9 +27,19 @@ setTheme(theme);
 let lib=null;const cache={};
 const SYNC_SRC=location.pathname.includes('/preview/')?'../sync.js':'sync.js';
 let CMETA=store.get('pv.cmeta',{});const CPATH=/^(?:\.\.\/)*(issues|sv|books|paravani|pardarshi|granths|faxes|students|jaga|purva|home)\//;
-const cget=async u=>{const k=u.replace(/^(\.\.\/)+/,'');const key='/c/'+k+'?h='+(CMETA[k]||'');let c=null;try{c=await caches.open('hpa-content')}catch(e){}
+/* Saved copies on this device: one per file, kept under its hash. If the newer text can't be fetched quickly, readers get the saved copy (SERVED);
+   Manage and Fix always wait for the newest, so nothing old is ever written back. */
+const SERVED=new Set();let STRICT=0;const ckey=(k,h)=>'/c/'+k+'?h='+(h||'');
+const cprune=async(c,k,key)=>{const keep=new URL(key,location.href).href;for(const q of await c.keys(ckey(k),{ignoreSearch:true}))if(q.url!==keep)await c.delete(q)};
+const cget=async u=>{const k=u.replace(/^(\.\.\/)+/,'');const key=ckey(k,CMETA[k]);let c=null;try{c=await caches.open('hpa-content')}catch(e){}
   if(c){const r=await c.match(key);if(r)return r.text()}
-  if(!window.PSync)await loadSync();const t=await PSync.content(k);if(c)try{await c.put(key,new Response(t))}catch(e){}return t};
+  const old=c&&!STRICT&&!document.body.classList.contains('mgmode')?await c.match(ckey(k),{ignoreSearch:true}):null;
+  const net=(async()=>{if(!window.PSync)await loadSync();await PSync.ready;const t=await PSync.content(k);if(c)try{await c.put(key,new Response(t));await cprune(c,k,key)}catch(e){}return t})();
+  // a list that isn't known to exist: don't hold the page for it on a slow line
+  if(!old)return !STRICT&&!CMETA[k]&&/^home\/|\/index\.json$/.test(k)&&Object.keys(CMETA).length?Promise.race([net,new Promise((_,j)=>setTimeout(()=>j(new Error('missing '+k)),800))]):net;
+  const r=await Promise.race([net.then(t=>({t}),e=>({e})),new Promise(z=>setTimeout(()=>z({}),navigator.onLine===false?50:2500))]);
+  if(r.t!=null)return r.t;if(r.e&&/permission|missing/.test(String(r.e.code||r.e.message)))throw r.e;
+  SERVED.add(k);net.then(()=>{if(SERVED.has(k)&&!document.body.classList.contains('mgmode'))mgReset()},()=>{});return old.text()};
 const getJSON=async u=>{if(GATED&&CPATH.test(u))return JSON.parse(await cget(u));const r=await fetch(u,{cache:'no-cache'});if(!r.ok)throw new Error(u+' '+r.status);return r.json()};
 const loadLib=async(force)=>{if(force||!lib){lib=await getJSON('../issues/index.json');
   let seen=store.get(K.seen,null);
@@ -47,7 +57,7 @@ const ADMIN_H='fcde43cce3aee50e70067e20eabd0810bd48564d2037ce45f965b5111d97c205'
 const isAdmin=()=>localStorage.getItem('patrika.admin')==='1';const isFixer=()=>!isAdmin()&&localStorage.getItem('patrika.fx')==='1';
 const TOD_NO=['5a496c51b3cf0d0a9704dd832b6e013288e184abc199eefe3bfaff34d19d6e9e'];const isTodAdmin=()=>isAdmin()&&localStorage.getItem('patrika.tod')==='1';
 const sk=x=>String(x).replace(/[^A-Za-z0-9]/g,'_').slice(0,80);
-const hit=(...keys)=>{if(GATED){try{if(isAdmin()||!navigator.onLine||!window.PSync||!PSync.state().user||!/hpaachaman\.github\.io$/.test(location.hostname))return;const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;PSync.bump(day,keys.map(sk)).catch(()=>{})}catch(e){}return}return;try{if(isAdmin()||!navigator.onLine||location.hostname!=='hpaachaman.github.io')return;
+const hit=(...keys)=>{if(GATED){try{if(isAdmin()||!navigator.onLine||!/hpaachaman\.github\.io$/.test(location.hostname))return;const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;loadSync().then(()=>PSync.ready).then(()=>{if(PSync.state().user&&!isAdmin())return PSync.bump(day,keys.map(sk))}).catch(()=>{})}catch(e){}return}return;try{if(isAdmin()||!navigator.onLine||location.hostname!=='hpaachaman.github.io')return;
   const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   const doc=`projects/hp-aachaman/databases/(default)/documents/stats/${day}`;
   fetch('https://firestore.googleapis.com/v1/projects/hp-aachaman/databases/(default)/documents:commit?key=AIzaSyD9dT6crjG2ag5M90BVTbemQ-IakDJlZqA',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},
@@ -226,7 +236,9 @@ const pvSubView=async k=>{cur=null;const d=await loadPV();let YR=null;if(k.inclu
   <div class="issues">${L.length?L.map((p,i)=>`${p.text?`<a class="row" href="#pvd-${esc(k)}--${esc(p.id)}">`:`<a class="row" href="${esc('paravani/'+p.file)}" target="_blank" rel="noopener">`}<span class="pnum">${i+1}</span><span style="flex:1"><b>${esc(p.title||p.file)}</b>${p.date?`<small>${esc(p.date)}</small>`:''}</span><span aria-hidden="true">${p.text?'→':'PDF'}</span></a>`).join(''):'<p class="empty">No PDFs here yet.</p>'}</div><div class="foot"></div></div>`;
   document.title=b.name+' · HP Aachaman'};
 let faxIdx=null;const loadFax=async()=>{if(faxIdx)return faxIdx;const d=await getJSON('faxes/index.json');if(GEN){const hid=new Set((d.cats||[]).filter(c=>c.avm).map(c=>c.id));d.cats=d.cats.filter(c=>!c.avm);d.faxes=d.faxes.filter(f=>!hid.has(f.cat))}
-  const cn={};for(const f of d.faxes){f.no=cn[f.cat]=(cn[f.cat]||0)+1;f.dt=faxDate(f.date);f.imgs=(f.imgs||[]).map(p=>(GATED?'gc:':'')+'faxes/'+p);f.img=f.imgs[0]||'';f.title='Fax '+f.no}if(d.cover)d.cover=(GATED?'gc:':'')+'faxes/'+d.cover;return faxIdx=d};
+  const cn={};for(const f of d.faxes){f.no=cn[f.cat]=(cn[f.cat]||0)+1;f.dt=faxDate(f.date);f.p0=(f.imgs||[])[0]||'';f.imgs=(f.imgs||[]).map(p=>(GATED?'gc:':'')+'faxes/'+p);f.img=f.imgs[0]||'';f.title='Fax '+f.no}if(d.cover)d.cover=(GATED?'gc:':'')+'faxes/'+d.cover;return faxIdx=d};
+/* small preview of a fax page: content file '<page>~t' (the access rules read the part before ~, so it is as private as the page) */
+const thSrc=p=>(GATED?'gc:':'')+'faxes/'+p+(GATED&&CMETA['faxes/'+p+'~t']?'~t':'');const faxTh=f=>thSrc(f.p0);
 const faxDate=t=>{const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],p=(t||'').split('.').map(x=>x.trim());
   if(p.length===3)return `${+p[0]} ${M[+p[1]-1]||p[1]} ${p[2]}`;if(p.length===2)return p[1].length===4?`${M[+p[0]-1]||p[0]} ${p[1]}`:`${+p[0]} ${M[+p[1]-1]||p[1]}`;return t||''};
 const faxText=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').split(/\n{2,}/).map(p=>`<p>${p.replace(/\n/g,'<br>')}</p>`).join('');
@@ -348,7 +360,24 @@ const tdChosen=async(auto)=>{const d=new Date();const k=d.getFullYear()+'-'+Stri
 const tdKey=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
 const todHtml=T=>`<div class="tod"><small>Thought of the day</small><a href="#${esc(T.h)}" class="todq">${esc(T.t)}</a>
       <div class="todm"><span>${esc(T.by)}<br>${esc(T.line)}</span><button class="ib" data-tod="1" aria-label="Share as image">${I.share}<span>Share</span></button></div></div>`;
-let cmT=0;const cmFresh=async()=>{if(!GATED||!navigator.onLine||Date.now()-cmT<3e5)return;try{if(!window.PSync)await loadSync();const m=await PSync.meta();cmT=Date.now();CMETA=m;store.set('pv.cmeta',m)}catch(e){}};
+const atHome=()=>!curHash||curHash==='library';
+/* new list of content hashes; true if anything changed */
+const setMeta=m=>{const ch=JSON.stringify(m)!==JSON.stringify(CMETA);cmT=Date.now();CMETA=m;store.set('pv.cmeta',m);if(ch)mgReset();return ch};
+let cmT=0;const cmFresh=async()=>{if(CHK.run){await CHK.run;return}if(!GATED||!navigator.onLine||Date.now()-cmT<3e5)return;try{if(!window.PSync)await loadSync();setMeta(await PSync.meta())}catch(e){}};
+/* The app opens from the saved copy; sign-in, reader access and new content are checked behind it */
+const CHK={st:'',run:null};
+const chkDraw=()=>{const e=$('chk');if(!e)return;const t=navigator.onLine===false?'':CHK.st==='on'?'Saved copy. Checking for updates…':CHK.st==='slow'?'Saved copy. The internet is slow, updates will follow.':'';e.textContent=t;e.hidden=!t};
+const chkRun=()=>CHK.run||(CHK.run=(async()=>{if(!navigator.onLine)return;const t1=setTimeout(()=>{CHK.st='on';chkDraw()},900),t2=setTimeout(()=>{CHK.st='slow';chkDraw()},15000);
+  const again=()=>{flushPos();location.reload()};
+  try{await loadSync();await PSync.ready;const st=PSync.state();if(!st.user){store.set('pv.gate',null);again();return}
+    const em=String(st.user.email||'').toLowerCase();let a=await ownerEmail(em);if(!a)a=await PSync.isReader(em);
+    if(!a){store.set('pv.gate',null);again();return}
+    const was=JSON.stringify([GEN,[...HIDE]]);gateKeep(em,a);if(was!==JSON.stringify([GEN,[...HIDE]])){again();return}
+    const m=await PSync.meta();clearTimeout(t1);clearTimeout(t2);
+    if(setMeta(m)&&atHome()&&app.querySelector('.homew')&&!sheet.classList.contains('on')){const y=scrollY;await libraryView('refresh');if(atHome())scrollTo(0,y)}
+    CHK.ok=1}
+  catch(e){console.warn('check',e)}finally{clearTimeout(t1);clearTimeout(t2);CHK.st=''}})().finally(()=>{CHK.run=null;chkDraw()}));
+addEventListener('online',()=>{if(gateOK&&GATED&&store.get('pv.gate',null)&&!CHK.ok)chkRun()});
 const todDay=async()=>{await cmFresh();const now=new Date(),M=now.getMonth()+1,D=now.getDate(),Y=now.getFullYear(),dk=tdKey(),g=GEN?1:0;
   {let P=null;try{P=await tdChosen()}catch(e){if(navigator.onLine)return}if(P){store.set('pv.tod2',{d:dk,g,...P,pk:1});todNow=P.share;const el=document.querySelector('.tod');if(el)el.outerHTML=todHtml(P);return}}
   {const TD=store.get('pv.tod2',null);if(TD&&TD.d===dk&&TD.g===g&&TD.t&&!TD.pk)return} // today's automatic thought stays all day
@@ -434,7 +463,7 @@ const libraryView=async(mode)=>{
     document.title='Patrika · HP Aachaman';return}
   const newest=l[0];let svx=null,fx=null,pvx=null,grx=null;try{pvx=await loadPV()}catch(e){}try{grx=await loadGR()}catch(e){}let ppx=null;try{ppx=await loadPP()}catch(e){}try{svx=await loadSV()}catch(e){}try{fx=await loadFax()}catch(e){}
   let fod='',fodL=[];if(fx){const nw=new Date();fodL=(fx.faxes||[]).filter(f=>{const m=String(f.date||'').match(/(\d{1,2})\s*[.\/-]\s*(\d{1,2})\s*[.\/-]\s*(\d{2,4})/);return m&&+m[1]===nw.getDate()&&+m[2]===nw.getMonth()+1});
-    if(fodL.length){const f=fodL[0];fod=`<a class="fod" href="#fax-${esc(f.id)}">${f.img?`<span class="fodi"><img src="${esc(f.img)}" alt=""></span>`:`<span class="fodi"></span>`}<span class="fodt"><small>On this day</small><b>${fodL.length>1?'Swamishree wrote '+fodL.length+' faxes':'Swamishree wrote a fax'}</b><small class="fodm">${esc(f.dt)} · ${esc(catName(f.cat))}</small></span><span aria-hidden="true">→</span></a>`}}
+    if(fodL.length){const f=fodL[0];fod=`<a class="fod" href="#fax-${esc(f.id)}">${f.img?`<span class="fodi"><img src="${esc(faxTh(f))}" alt=""></span>`:`<span class="fodi"></span>`}<span class="fodt"><small>On this day</small><b>${fodL.length>1?'Swamishree wrote '+fodL.length+' faxes':'Swamishree wrote a fax'}</b><small class="fodm">${esc(f.dt)} · ${esc(catName(f.cat))}</small></span><span aria-hidden="true">→</span></a>`}}
   const secs=`<div class="secs two"><a class="sec" data-sec="patrika" href="#patrika"><span class="cover ti" aria-hidden="true">${tsvg('patrika')}</span><span style="flex:1"><b>Patrika</b><small>Monthly issues${newest?' · latest '+esc(issueName(newest)):''}</small>${fresh.length?'<span class="new">New</span>':''}</span><span class="arr" aria-hidden="true">→</span></a>
     ${svx?`<a class="sec" data-sec="sv" href="#sv"><span class="cover ti svc" aria-hidden="true">${tsvg('sv')}</span><span style="flex:1"><b>Swamini Vato</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${pvx&&pvx.sections.some(x=>x.id==='jaga')?`<a class="sec" data-sec="jaga" href="#jaga"><span class="cover ti jbc" aria-hidden="true">${tsvg('jaga')}</span><span style="flex:1"><b>Jaga Bhakta ni Vato</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
@@ -449,12 +478,12 @@ const libraryView=async(mode)=>{
     <a class="sec wonly" href="#prasang"><span class="cover ti prc" aria-hidden="true">${tsvg('prasang')}</span><span style="flex:1"><b>Prasangs</b></span></a></div>`;
   const svlast=store.get('pv.svlast',null),svlp=svx&&svlast&&svx.prakarans.find(p=>p.id===svlast);
   const svc=svlp?`<a class="row svcont" href="#issue-${esc(svlp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(svlp.id)}% read</small><b class="en">${esc(svlp.name)}</b></span><span aria-hidden="true">→</span></a>`:'';
-  const wnH=await wnHtml().catch(()=>'');
-  app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><div class="gdate" id="gdate"${GCAL?'':' hidden'}>${gdHtml()}</div><a class="find wonly" href="#search">${tsvg('search',20)}Search everything</a><i></i></div></div>
+  const wnH=await wnHtml().catch(()=>'');if(mode==='refresh'&&!atHome())return;
+  app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><div class="gdate" id="gdate"${GCAL?'':' hidden'}>${gdHtml()}</div><a class="find wonly" href="#search">${tsvg('search',20)}Search everything</a><i></i></div><div class="chk" id="chk" role="status" hidden></div></div>
   <div class="wrap homew">${wnH}${offlineNote()}<div class="hl">${tod}${fod}</div><div class="hr">${main}</div>${secs}${installCard()}
   <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${(hlGroups().length+LIKES.length)||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>Everything</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
   <div class="foot"><a href="#sync">${GATED?'Your account':'Sync across devices'}</a><span data-wnall="1"${WN.notes.length?'':' hidden'}> · <a href="#library">What’s new</a></span> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#manage"><b>Manage</b></a>':''):isFixer()?' · <a href="#manage/review"><b>Review list</b></a>':''}</div></div>`;
-  document.title='HP Aachaman';if(!GCAL)gdFill();cmFresh().then(wnFill).catch(()=>{});
+  document.title='HP Aachaman';chkDraw();if(!GCAL)gdFill();cmFresh().then(wnFill).catch(()=>{});
 };
 
 const svCard=async()=>{let ix;try{ix=await loadSV()}catch(e){return''}const ps=ix.prakarans;const last=store.get('pv.svlast',null);const lp=last&&ps.find(p=>p.id===last);
@@ -466,7 +495,7 @@ const faxesView=async()=>{cur=null;const fx=await loadFax();let cat=ss.get('pv.f
     <div class="seg fxseg" role="group" aria-label="Category"><button data-cat="all">All</button>${fx.cats.map(c=>`<button data-cat="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div><div id="fxg" class="fxgrid"></div><div class="foot"></div></div>`;
   const draw=()=>{app.querySelectorAll('[data-cat]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cat===cat));
     const list=fx.faxes.filter(f=>cat==='all'||f.cat===cat);
-    $('fxg').innerHTML=list.length?list.map(f=>`<a class="fxt" href="#fax-${esc(f.id)}">${f.img?`<img src="${esc(f.img)}" alt="Fax" loading="lazy">`:`<span class="fxtx">${esc((f.text||'').slice(0,180))}…</span>`}<span><b>Fax ${f.no}${f.dt?' · '+esc(f.dt):''}</b><small>${esc(catName(f.cat))}${faxLike(f.id)?' · ♥':''}</small></span></a>`).join(''):'<p class="empty">No faxes in this category yet.</p>'};
+    $('fxg').innerHTML=list.length?list.map(f=>`<a class="fxt" href="#fax-${esc(f.id)}">${f.img?`<img src="${esc(faxTh(f))}" alt="Fax" loading="lazy">`:`<span class="fxtx">${esc((f.text||'').slice(0,180))}…</span>`}<span><b>Fax ${f.no}${f.dt?' · '+esc(f.dt):''}</b><small>${esc(catName(f.cat))}${faxLike(f.id)?' · ♥':''}</small></span></a>`).join(''):'<p class="empty">No faxes in this category yet.</p>'};
   app.querySelector('.fxseg').onclick=e=>{const b=e.target.closest('[data-cat]');if(!b)return;cat=b.dataset.cat;ss.set('pv.faxcat',cat);draw()};draw();document.title='Faxes · HP Aachaman'};
 const faxView=async fid=>{cur=null;const fx=await loadFax();const cat=ss.get('pv.faxcat','all');const list=fx.faxes.filter(f=>cat==='all'||f.cat===cat);let k=list.findIndex(f=>f.id===fid);
   const f=fx.faxes.find(x=>x.id===fid);if(!f){app.innerHTML=bar('Fax')+'<div class="wrap"><p class="empty">This fax was not found.</p></div>';return}
@@ -645,16 +674,6 @@ const readersView=async()=>{cur=null;if(!GATED||!isAdmin()){location.hash='libra
     if(e.target.id==='raddb'){const lines=$('radd').value.split(/\n/);let n=0;for(const l of lines){const m=l.match(/[^\s<>,;]+@[^\s<>,;]+\.[a-z]{2,}/i);if(!m)continue;const name=l.replace(m[0],'').replace(/[\t,;<>]+/g,' ').trim();await PSync.addReader(m[0],name);n++}
       $('radd').value='';say(n?`Added ${n}`:'No email address found');draw()}};
   window.addEventListener('hashchange',()=>{app.onclick=null},{once:true});draw();document.title='Readers · HP Aachaman'};
-const uploadView=()=>{cur=null;if(!GATED||!isAdmin()){location.hash='library';return}
-  app.innerHTML=bar('Upload content')+`<div class="wrap"><div class="ihead"><h1>Upload content</h1><p>Choose the content files (hpa-content-*.json). Only changed files are uploaded.</p></div>
-  <input type="file" id="upf" accept=".json,application/json" multiple class="field" style="padding:10px"><p class="hint" id="upi"></p><div class="foot"></div></div>`;
-  $('upf').onchange=async()=>{const fs=[...$('upf').files];const info=$('upi');let up=0,skip=0;$('upf').disabled=true;let meta={};try{meta=await PSync.meta()}catch(e){}
-    for(const f of fs){let obj;try{obj=JSON.parse(await f.text())}catch(e){info.textContent=f.name+' is not a content file';return}const E=Object.entries(obj);let k=0;
-      for(const [path,str] of E){k++;const h=[...new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(str)))].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
-        if(meta[path]===h){skip++;continue}info.textContent=`${f.name}: ${k} of ${E.length} · ${path}`;
-        {let err=null;for(let t=0;t<3;t++){try{await PSync.putContent(path,str,h);err=null;break}catch(e){err=e;try{await PSync.refresh()}catch(x){}await new Promise(r=>setTimeout(r,2500*(t+1)))}}if(err){let w=null,pg='';try{w=PSync.who&&PSync.who()}catch(x){}try{pg=await PSync.ping()}catch(x){pg=x&&x.code||String(x)}info.textContent='Upload stopped at '+path+': '+(err&&err.code||err)+'. Signed in as '+(w?w.email:'nobody')+'. Small test write: '+pg+'. Run it again; finished files are skipped.';try{await PSync.setMeta(meta)}catch(x){}return}}meta[path]=h;up++;if(up%25===0)await PSync.setMeta(meta)}}
-    await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);info.textContent=`Done · ${up} uploaded, ${skip} unchanged.`;$('upf').disabled=false};
-  document.title='Upload · HP Aachaman'};
 const sha8=async str=>[...new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(str)))].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
 const rawJ=async p=>JSON.parse(await cget(p));
 const GEMINI=`Convert this Gujarati PDF into clean Unicode Gujarati plain text, exactly as written. Do not summarise, translate, correct or rephrase anything.
@@ -716,14 +735,128 @@ const parseIssueTxt=txt=>{const TERM=['.','!','?','’','”','…','***',':','-
     else if(k==='v'&&L&&L.k==='v'&&!mk)L.x+='\n'+line;else a.blocks.push({k,x:mk+line})}
   return arts.filter(x=>x.blocks.length).map((x,i)=>({id:'a'+(i+1),title:x.title||'લેખ '+(i+1),subs:x.subs,pages:x.pages,blocks:x.blocks}))};
 const MGLOG='manage/log.json',MGCH='manage/changes.json';
-const mgReset=()=>{lib=null;extras=null;pvIdx=null;faxIdx=null;grIdx=null;ppIdx=null;svIdx=null;for(const k in PK)delete PK[k];for(const k in cache)delete cache[k];};
-const mgPut=async(files0,msg)=>{const files=stSplit(files0);const meta=await PSync.meta();let log=[],ch=[];try{log=JSON.parse(await PSync.content(MGLOG))}catch(e){}try{ch=JSON.parse(await PSync.content(MGCH))}catch(e){}
-  for(const [path,obj] of files){const str=typeof obj==='string'?obj:JSON.stringify(obj);const h=await sha8(str);
-    let err=null;for(let t=0;t<3;t++){try{await PSync.putContent(path,str,h);err=null;break}catch(e){err=e;try{await PSync.refresh()}catch(x){}await new Promise(r=>setTimeout(r,2000*(t+1)))}}if(err)throw err;
-    meta[path]=h;if(!log.includes(path))log.push(path)}
-  await PSync.putContent(MGLOG,JSON.stringify(log),'');if(msg){ch.unshift({t:Date.now(),m:msg});await PSync.putContent(MGCH,JSON.stringify(ch.slice(0,40)),'')}
-  await PSync.setMeta(meta);CMETA=meta;store.set('pv.cmeta',meta);
+const mgReset=()=>{SERVED.clear();lib=null;extras=null;pvIdx=null;faxIdx=null;grIdx=null;ppIdx=null;svIdx=null;for(const k in PK)delete PK[k];for(const k in cache)delete cache[k];};
+const tryPut=async(path,str,h)=>{let err=null;for(let t=0;t<3;t++){try{await PSync.putContent(path,str,h);return}catch(e){err=e;try{await PSync.refresh()}catch(x){}await new Promise(r=>setTimeout(r,2000*(t+1)))}}throw err};
+/* a JSON file that may not exist yet; any other failure is an error, so a list is never overwritten by an empty one */
+const jget=async(p,d)=>{let t;try{t=await PSync.content(p)}catch(e){if(/^missing/.test(String(e&&e.message)))return d;throw e}return JSON.parse(t)};
+/* adds hashes to the newest list, so two managers saving close together don't undo each other */
+const metaAdd=async add=>{const m=await PSync.meta();Object.assign(m,add);await PSync.setMeta(m);cmT=Date.now();CMETA=m;store.set('pv.cmeta',m)};
+const mgPut=async(files0,msg,o={})=>{const files=stSplit(files0);const meta=await PSync.meta(),kind=o.kind||(/^(Edited|Fixed|Applied)/.test(msg||'')?'edit':'other');const add={},ed=[];let V=null;
+  const log=files.length?await jget(MGLOG,[]):[];
+  try{for(const [path,obj] of files){const str=typeof obj==='string'?obj:JSON.stringify(obj);const h=await sha8(str);
+    if(verOK(path)&&meta[path]&&meta[path]!==h){if(!V)V=await jget(VERF,{});const old=await verKeep(V,path,kind,msg,/^Edited/.test(msg||''));if(old&&/^Edited/.test(msg||''))ed.push(...await edDiff(path,JSON.parse(old),JSON.parse(str)));
+      if(kind!=='edit'&&!(old&&onlyAdds(path,old,str)))V[path].hand=Date.now();await PSync.putContent(VERF,JSON.stringify(V),'')}
+    await tryPut(path,str,h);add[path]=h;if(!log.includes(path))log.push(path)}
+    if(files.length)await PSync.putContent(MGLOG,JSON.stringify(log),'')}
+  finally{if(Object.keys(add).length)await metaAdd(add)}
+  if(ed.length)await PSync.putContent(FXLOG,JSON.stringify([...ed,...await jget(FXLOG,[])].slice(0,3000)),'');
+  if(msg)await mgNote(msg);
   if(files0.some(([p])=>p==='paravani/index.json'||p==='faxes/index.json'))await mgAcl(files0);mgReset()};
+const mgNote=async msg=>{const ch=await jget(MGCH,[]);ch.unshift({t:Date.now(),m:msg});await PSync.putContent(MGCH,JSON.stringify(ch.slice(0,40)),'')};
+/* ---------- earlier versions: the last 3 texts of each book, in content files '<file>~v0' to '~v2' (as private as the book itself) ----------
+   manage/versions.json = {path:{cur:{t,k,m}, old:[{s:slot,t,m,until}] newest first, up:last upload, hand:last change that can't be put back by itself}} */
+const VERF='manage/versions.json';const verOK=p=>/^(books\/|sv\/sv-|issues\/\d)/.test(p)&&!/~/.test(p);
+const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
+/* call before writing a book. Corrections made on one day count as one version */
+const verKeep=async(V,path,kind,msg,need)=>{const E=V[path]||(V[path]={old:[]}),now=Date.now();const join=kind==='edit'&&E.old[0]&&E.cur&&E.cur.k==='edit'&&sameDay(E.cur.t,now);let old=null;
+  if(!join||need){old=await PSync.content(path);JSON.parse(old)}
+  if(!join){let s=[0,1,2].find(i=>!E.old.some(x=>x.s===i));if(s==null)s=E.old.pop().s;await tryPut(path+'~v'+s,old,'');E.old.unshift({s,t:E.cur?E.cur.t:0,m:E.cur?E.cur.m:'',until:now})}
+  E.cur={t:now,k:kind,m:msg||''};if(kind==='upload')E.up=now;return old};
+/* ---------- comparing two texts of a book ---------- */
+const nz=x=>String(x||'').replace(/\s+/g,' ').trim();
+const unitsOf=(p,d)=>/\/pk-/.test(p)?Object.entries(d).map(([id,x])=>[id,x.articles||[]]):[[p.split('/').pop().replace('.json',''),d.articles||[]]];
+const parasOf=(p,d)=>unitsOf(p,d).flatMap(([id,A])=>A.flatMap(a=>a.blocks.map(b=>({id,a:a.id,title:a.title,x:nz(b.x)}))));
+/* paragraphs of A that are not in B */
+const parasLost=(A,B)=>{const m=new Map();for(const x of B)m.set(x.x,(m.get(x.x)||0)+1);return A.filter(x=>{const n=m.get(x.x)||0;if(n){m.set(x.x,n-1);return false}return !!x.x})};
+const onlyAdds=(p,a,b)=>{if(!/\/pk-/.test(p))return false;a=JSON.parse(a);b=JSON.parse(b);return Object.keys(a).every(k=>b[k]&&JSON.stringify(a[k])===JSON.stringify(b[k]))};
+const artKey=a=>sha8(a.blocks.map(b=>nz(b.x)).join('\n'));
+/* what an Edit in Manage changed, written like the Fix log so a later upload can put it back */
+const edDiff=async(p,a,b)=>{const out=[],A=new Map(unitsOf(p,a)),base={t:Date.now(),who:fxWho(),p};
+  for(const [id,L] of unitsOf(p,b)){const O=A.get(id);if(!O)continue;for(const n of L){const o=O.find(x=>x.id===n.id);if(!o)continue;
+    if(o.title!==n.title)out.push({...base,id,a:n.id,tf:o.title,tt:n.title});
+    if(o.blocks.length===n.blocks.length)n.blocks.forEach((x,i)=>{if(x.x!==o.blocks[i].x)out.push({...base,id,b:n.id+'-'+i,from:o.blocks[i].x,to:x.x})});
+    else out.push({...base,id,a:n.id,whole:1,fh:await artKey(o),th:await artKey(n)})}}return out};
+/* moves the word positions (meanings, footnotes) of a paragraph to its new text */
+const reF=(blk,old,nx)=>{if(blk.f&&blk.f.length){let d=0;blk.f=blk.f.map(f=>{const w=old.slice(f[0],f[1]);let best=-1;for(let p=nx.indexOf(w);p>=0;p=nx.indexOf(w,p+1)){if(best<0||Math.abs(p-f[0]-d)<Math.abs(best-f[0]-d))best=p}if(best<0)return null;d=best-f[0];return [best,best+w.length,...f.slice(2)]}).filter(Boolean)}};
+/* ---------- upload: puts corrections made in the app back into a new file ---------- */
+const upKeep=async(path,nw,cur,L)=>{if(/\/pk-/.test(path))for(const k in cur)if(!nw[k])nw[k]=cur[k];
+  const U=new Map(unitsOf(path,nw)),C=new Map(unitsOf(path,cur)),G=new Map(),miss=[];let n=0,hard=0;
+  for(const e of L){if((e.p||fxPath(e.id))!==path)continue;const k=e.id+'|'+(e.whole?'w'+e.a:e.tt!=null?'t'+e.a:e.b);if(!G.has(k))G.set(k,[]);G.get(k).push(e)} // newest first
+  for(const g of [...G.values()].sort((a,b)=>(b[0].whole||0)-(a[0].whole||0))){const e=g[0],aid=e.a||String(e.b).split('-')[0];const ca=(C.get(e.id)||[]).find(x=>x.id===aid),na=(U.get(e.id)||[]).find(x=>x.id===aid);if(!ca||ca===na)continue;
+    if(e.tt!=null){if(na&&ca.title===e.tt&&na.title!==e.tt&&g.some(x=>x.tf===na.title)){na.title=e.tt;n++}continue}
+    if(e.whole){if(await artKey(ca)!==e.th)continue;const k=na?await artKey(na):'';if(k===e.th)continue;if(na&&g.some(x=>x.fh===k)){na.blocks=ca.blocks;n++}else hard++;continue}
+    const to=nz(e.to);if(!ca.blocks.some(b=>nz(b.x)===to))continue; // not in the app any more
+    if(!na){miss.push(e);continue}if(na.blocks.some(b=>nz(b.x)===to))continue; // the new file already has it
+    const F=new Set(g.flatMap(x=>[nz(x.from),nz(x.to)])),i0=+e.b.split('-')[1];let i=na.blocks[i0]&&F.has(nz(na.blocks[i0].x))?i0:na.blocks.findIndex(b=>F.has(nz(b.x)));
+    if(i<0){miss.push(e);continue}const b=na.blocks[i],o=b.x;if(b.o==null)b.o=o;b.x=e.to;reF(b,o,e.to);n++}
+  return {n,miss,hard,left:parasLost(parasOf(path,cur),parasOf(path,nw)).length}};
+/* lists (folders, books, issues, faxes): what was added in the app stays, and so do "AVM only" ticks and folder names */
+const idxMerge=(n,c,S,keep)=>{if(Array.isArray(n)){if(!Array.isArray(c))return;const H=new Map(n.filter(x=>x&&x.id!=null).map(x=>[x.id,x]));let prev=null;
+    for(const x of c){if(!x||x.id==null)continue;let y=H.get(x.id);if(y)idxMerge(y,x,S,keep);else if(keep){y=x;n.splice(prev?n.indexOf(prev)+1:0,0,y);H.set(x.id,y);S.n++}if(y)prev=y}return}
+  if(!n||!c||typeof n!=='object'||typeof c!=='object')return;if(c.avm===true&&n.avm==null)n.avm=true;if(keep&&(c.items||S.names)&&c.id!=null&&c.name)n.name=c.name;
+  const k0=S.n;for(const k in n)if(Array.isArray(n[k]))idxMerge(n[k],c[k],S,keep);if(S.n>k0&&n.items&&typeof n.n==='number')n.n=n.items.length};
+const isIdx=p=>/^(paravani|students|jaga|purva|pardarshi|granths|faxes|issues|sv)\/(index|new|extras)\.json$/.test(p);
+const UP={};
+const mgUpload=()=>mgCrumb([['Overview','manage'],['Upload','']])+mgHead('Upload content','Choose the content files (hpa-content-….json). You can check what will change first.')+`<div id="mgup" class="mgstack"><section class="mgcard mgpad">${mgDrop('upf','.json,application/json','Drop the content files here','Nothing changes in the app until you press Upload.')}</section></div><p class="mgmute" id="upi" role="status"></p>`;
+const mgUpInit=()=>mgDropInit('upf',async fs=>{const box=$('mgup');box.innerHTML='';try{await upPlan(fs);upDraw()}catch(e){$('upi').textContent='';box.innerHTML=`<section class="mgcard mgpad mgstack"><b>These files could not be checked</b><p class="mgmute">${esc(MGERR(e))}. Nothing was changed.</p><div class="mgbtns"><button class="mgbtn" type="button" data-mg="upagain">Start again</button></div></section>`}});
+const upName=(path,d)=>{const k=path.split('/').pop().replace('.json','');if(/^issues\//.test(path))return 'Patrika '+issueName(k);if(/\/pk-/.test(path)){for(const s of [...(MG.pv.sections||[]).flatMap(s=>s.subs||[]),...(MG.pp.folders||[])])if((s.items||[]).some(i=>packOf(i.id)===k))return s.name;const f=Object.values(d)[0];return f&&f.name||k}if(k==='sv-90')return 'Nididhyaas Vaato';if(/^sv-/.test(k)&&!isVB(k))return 'Swamini Vato · Prakaran '+(+k.slice(3));return d.name||k};
+const upPlan=async fs=>{const inf=t=>{const e=$('upi');if(e)e.textContent=t};inf('Reading the files…');const all=new Map();for(const f of fs){let o;try{o=JSON.parse(await f.text())}catch(e){throw new Error(f.name+' is not a content file')}if(!o||typeof o!=='object'||Array.isArray(o)||Object.values(o).some(v=>typeof v!=='string')||!Object.keys(o).length)throw new Error(f.name+' is not a content file');for(const p in o)all.set(p,o[p])}
+  const meta=await PSync.meta(),L=await jget(FXLOG,[]),V=await jget(VERF,{}),log=new Set(await jget(MGLOG,[]));UP.R=[];UP.same=0;UP.keep=true;let k=0;
+  for(const [path,raw] of all){k++;if(path===VERF||/~v\d$/.test(path))continue;const h=await sha8(raw);if(meta[path]===h){UP.same++;continue}const r={path,raw,h,on:true};
+    if(!meta[path]){r.k='new';if(/\.json$/.test(path)&&verOK(path))r.name=upName(path,JSON.parse(raw));UP.R.push(r);continue}
+    if(verOK(path)){inf(`Checking ${k} of ${all.size}…`);const cur=JSON.parse(await PSync.content(path)),nw=JSON.parse(raw);r.k='book';r.name=upName(path,nw);Object.assign(r,await upKeep(path,nw,cur,L));const E=V[path]||{};
+      if(/^issues\//.test(path)){r.hard+=r.miss.length;r.miss=[]}
+      r.odd=r.left>0&&(r.hard>0||(E.hand||0)>(E.up||0)||(log.has(path)&&!E.up&&!L.some(e=>(e.p||fxPath(e.id))===path)));r.str=JSON.stringify(nw);r.kh=await sha8(r.str);if(r.kh===meta[path]){UP.same++;continue}if(r.odd)r.on=false}
+    else if(isIdx(path)){const cur=JSON.parse(await PSync.content(path));r.k='list';for(const keep of [0,1]){const nw=JSON.parse(raw),S={n:0,names:/^granths/.test(path)};
+        if(/extras/.test(path)){if(keep)for(const q of ['thoughts','prasangs']){const T=new Set((nw[q]||[]).map(x=>x.issue));const M=(cur[q]||[]).filter(x=>!T.has(x.issue));nw[q]=[...(nw[q]||[]),...M]}}else idxMerge(nw,cur,S,keep);
+        const t=JSON.stringify(nw);if(keep){r.str=t;r.kh=await sha8(t);r.n=S.n}else{r.raw=t;r.h=await sha8(t)}}
+      if(r.kh===meta[path]){UP.same++;continue}}
+    else r.k='other';
+    UP.R.push(r)}inf('')};
+const upDraw=()=>{const R=UP.R,B=R.filter(r=>r.k==='book'),odd=B.filter(r=>r.odd),cor=B.reduce((t,r)=>t+r.n+r.miss.length,0),add=R.reduce((t,r)=>t+(r.k==='list'?r.n:0),0),nb=R.filter(r=>r.k==='new'&&r.name),pic=R.filter(r=>/\.jpg/.test(r.path)).length,oth=R.length-B.length-nb.length-pic;const box=$('mgup');
+  if(!R.length){box.innerHTML=`<section class="mgcard mgpad mgstack"><b>Nothing to upload</b><p class="mgmute">Everything in ${UP.same===1?'this file':'these files'} is already in the app.</p><div class="mgbtns"><button class="mgbtn" type="button" data-mg="upagain">Choose other files</button></div></section>`;return}
+  const pl=(n,w)=>n+' '+w+(n===1?'':'s');
+  const st=r=>r.odd?`Changed by hand in Manage. ${pl(r.left,'paragraph')} would be replaced and can’t be kept automatically. Tick it to upload it anyway.`:r.n||r.miss.length?`${pl(r.n+r.miss.length,'correction')} made in the app${r.left>r.miss.length?` · ${pl(r.left-r.miss.length,'other paragraph')} will change`:''}`:r.left?`No corrections to lose · ${pl(r.left,'paragraph')} will change`:'No corrections to lose';
+  const row=(r,t,c)=>`<label class="uprow${c?' warn':''}"><input type="checkbox" data-mg="uptick" data-p="${esc(r.path)}"${r.on?' checked':''}><b class="gu">${esc(r.name)}</b><span>${t}</span></label>`;
+  box.innerHTML=`<section class="mgcard upl"><h2>What is in ${UP.same||R.length>1?'these files':'this file'}</h2>${B.sort((a,b)=>(b.odd||0)-(a.odd||0)||(b.n+b.miss.length)-(a.n+a.miss.length)).map(r=>row(r,st(r),r.odd||r.n||r.miss.length)).join('')}${nb.map(r=>row(r,'New')).join('')}
+    ${pic||oth||UP.same?`<p class="mgmute">${[pic?pl(pic,'picture'):'',oth?pl(oth,'list or helper file'):'',UP.same?UP.same+' unchanged, will be skipped':''].filter(Boolean).join(' · ')}</p>`:''}</section>
+  ${cor||add?`<fieldset class="upq"><legend>What should happen to the changes made in the app?</legend>
+    <label class="upo"><input type="radio" name="upk" data-mg="upkeep" value="1"${UP.keep?' checked':''}><span><b>Keep my corrections</b><span>The new text goes in, and your corrections are put back${add?`, along with ${pl(add,'item')} added in Manage`:''}. Any that no longer fit go to the Review list.</span></span></label>
+    <label class="upo"><input type="radio" name="upk" data-mg="upkeep" value="0"${UP.keep?'':' checked'}><span><b>Use the new files as they are</b><span>Your corrections are taken out. You can bring a book’s earlier version back later.</span></span></label></fieldset>`:''}
+  <div class="mgbtns"><button class="mgbtn p" type="button" data-mg="upgo">Upload</button><button class="mgbtn" type="button" data-mg="upagain">Cancel</button></div>`;upBtn()};
+const upBtn=()=>{const b=app.querySelector('[data-mg=upgo]'),n=UP.R.filter(r=>r.on).length;if(b){b.textContent='Upload '+n+' file'+(n===1?'':'s');b.disabled=!n}};
+const upGo=async b=>{const R=UP.R.filter(r=>r.on),keep=UP.keep,inf=t=>{const e=$('upi');if(e)e.textContent=t};mgBusy(b,1,'Uploading…');$('mgup').querySelectorAll('input,button').forEach(x=>x.disabled=true);
+  const ord=r=>/^manage\//.test(r.path)?3:r.k==='list'?2:1;R.sort((a,b)=>ord(a)-ord(b));let add={},done=0,kept=0,V=await jget(VERF,{}),vn=0;const miss=[];
+  const flush=async()=>{if(vn){await PSync.putContent(VERF,JSON.stringify(V),'');vn=0}if(Object.keys(add).length){await metaAdd(add);add={}}};
+  UP.busy=true;try{for(const r of R){if(keep&&/^manage\/(fixes|log|changes)\.json$/.test(r.path))continue;const k=keep&&r.str!=null,str=k?r.str:r.raw,h=k?r.kh:r.h;inf(`${done+1} of ${R.length} · ${r.name||r.path}`);
+      if(r.k==='book'){await verKeep(V,r.path,'upload','Uploaded from a file'+(keep&&r.n?', '+r.n+' correction'+(r.n===1?'':'s')+' kept':''));vn++;await PSync.putContent(VERF,JSON.stringify(V),'');vn=0;if(keep){kept+=r.n;miss.push(...r.miss.map(e=>({r,e})))}}
+      await tryPut(r.path,str,h);add[r.path]=h;done++;if(done%20===0)await flush()}
+    await flush();
+    if(miss.length){const Q=await jget(FXREV,[]),t=Date.now();miss.forEach(({r,e},i)=>{const u=new Map(unitsOf(r.path,JSON.parse(r.str))).get(e.id)||[],a=u.find(x=>x.id===String(e.b).split('-')[0]),x=a&&a.blocks[+String(e.b).split('-')[1]];Q.push({k:'up'+t+'-'+i,id:e.id,b:e.b,seg:'',guess:e.to,ctx:x?x.x:'',where:r.name+(a&&a.title?' · '+a.title:'')+' · your correction no longer fitted after an upload'})});await PSync.putContent(FXREV,JSON.stringify(Q),'')}
+    await mgNote('Uploaded '+done+' file'+(done===1?'':'s')+(kept?', '+kept+' correction'+(kept===1?'':'s')+' kept':''));mgReset();await mgLoad();await mgAcl();mgNavCounts();TH.on=0;thRun();inf('');
+    $('mgup').innerHTML=`<section class="mgcard mgpad mgstack"><h2>Uploaded</h2><p>${done} file${done===1?' is':'s are'} in the app now.${kept?` ${kept} of your corrections ${kept===1?'was':'were'} kept.`:''}${miss.length?` ${miss.length} no longer fitted, so ${miss.length===1?'it is':'they are'} in the <a href="#manage/review">Review list</a>.`:''}</p><div class="mgbtns"><button class="mgbtn" type="button" data-mg="upagain">Upload more</button></div></section>`}
+  catch(e){try{await flush()}catch(x){}inf('');$('mgup').innerHTML=`<section class="mgcard mgpad mgstack"><h2>The upload stopped</h2><p>${done} of ${R.length} files went in before it stopped (${esc(MGERR(e))}). Choose the same files again to finish. What is already in will be skipped.</p><div class="mgbtns"><button class="mgbtn p" type="button" data-mg="upagain">Choose the files again</button></div></section>`}
+  UP.busy=false};
+/* ---------- earlier versions page: #manage/ver/<section>/<folder, book or issue> ---------- */
+const VR={};
+const verPaths=(c,k)=>{if(c==='patrika')return ['issues/'+k+'.json'];const f=mgFolders(c).find(x=>x.key===k);if(!f)return [];if(c==='granths'&&!VBK(k))return ['books/'+k+'.json'];if(c==='sv'||c==='nd'||VBK(k))return ['sv/'+k+'.json'];return [...new Set((f.obj.items||[]).map(i=>packOf(i.id)).filter(Boolean))].map(p=>'books/'+p+'.json')};
+const verWhen=t=>new Date(t).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
+const mgVer=(c,k)=>{const n=MGSEC.find(x=>x[0]===c)[1],nm=c==='patrika'?issueName(k):(mgFolders(c).find(x=>x.key===k)||{}).name||k;VR.c=c;VR.k=k;VR.nm=nm;const h=c==='patrika'?'manage/patrika':'manage/sec/'+c;
+  return mgCrumb([['Overview','manage'],[n,h],[nm,h+'/'+encodeURIComponent(k)],['Earlier versions','']])+mgHead(nm,'The app keeps the last 3 earlier versions. Corrections made on the same day count as one.')+'<div id="mgver" class="mgstack"><p class="mgmute">Loading…</p></div>'};
+const mgVerInit=async()=>{const box=$('mgver');let V;try{V=await jget(VERF,{})}catch(e){box.innerHTML='<p class="mgmute">Could not load: '+esc(MGERR(e))+'</p>';return}
+  box.innerHTML=verPaths(VR.c,VR.k).map(p=>{const E=V[p]||{old:[]};return `<section class="mgcard upl"><h2>Versions</h2><div class="verrow"><div><b>${E.cur?verWhen(E.cur.t):'Now'}</b><p class="mgmute">${esc(E.cur&&E.cur.m||'The text in the app')}</p></div><span class="vernow">Readers see this now</span></div>
+    ${E.old.map(o=>`<div class="verrow"><div><b>${o.t?verWhen(o.t):'Before '+verWhen(o.until)}</b><p class="mgmute">${esc(o.m||'The text as it was before the first change')}</p></div><div class="mgbtns"><button class="mgbtn s" type="button" data-mg="verdiff" data-p="${esc(p)}" data-s="${o.s}">See what differs</button><button class="mgbtn s" type="button" data-mg="verback" data-p="${esc(p)}" data-s="${o.s}">Bring this back</button></div></div>`).join('')||'<p class="mgmute">No earlier versions yet. The first one is saved the next time this text changes.</p>'}</section>`}).join('')||'<p class="mgmute">Nothing here yet.</p>'};
+const verDiff=async(p,s)=>{const [a,b]=(await Promise.all([PSync.content(p+'~v'+s),PSync.content(p)])).map(x=>parasOf(p,JSON.parse(x)));const A=parasLost(a,b),B=parasLost(b,a),T=[...new Set([...A,...B].map(x=>x.id+'|'+x.a))];const sec=(L,h)=>L.length?`<div class="fxcap">${h}</div>${L.slice(0,40).map(x=>`<div class="fxo gu">${esc(x.x)}</div>`).join('')}${L.length>40?`<p class="mgmute">and ${L.length-40} more</p>`:''}`:'';
+  mgDlg(`<form method="dialog" class="mgcard mgpad mgstack mgwide"><div class="mghead2"><h2>What differs</h2><button class="mgbtn s" value="cancel">Close</button></div>${T.length?T.slice(0,25).map(t=>{const f=L=>L.filter(x=>x.id+'|'+x.a===t),x=[...f(A),...f(B)][0];return `<div class="mgstack"><b class="gu">${esc(x.title||'')}</b>${sec(f(A),'IN THE EARLIER VERSION')}${sec(f(B),'IN THE APP NOW')}</div>`}).join('')+(T.length>25?`<p class="mgmute">and ${T.length-25} more chapters</p>`:''):'<p class="mgmute">The words are the same.</p>'}</form>`)};
+const verBack=async(b,p,s)=>{if(!mgTwice(b,'Press again to bring it back'))return;mgBusy(b,1,'Bringing it back…');try{const v=JSON.parse(await PSync.content(p+'~v'+s));if(/\/pk-/.test(p)){const c=JSON.parse(await PSync.content(p));for(const k in c)if(!v[k])v[k]=c[k]} // pravachans added since then stay
+    await mgPut([[p,v]],'Brought back an earlier version of '+VR.nm,{kind:'restore'});say('The earlier version is back');mgVerInit()}catch(e){say('Could not bring it back: '+MGERR(e));mgBusy(b,0)}};
+/* ---------- small fax previews: made on the manager's computer for any fax that has none ---------- */
+const TH={on:0};
+const thMake=async url=>{const im=new Image();await new Promise((r,j)=>{im.onload=r;im.onerror=j;im.src=url});const W=360,H=480,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);const k=Math.max(W/im.naturalWidth,H/im.naturalHeight);x.imageSmoothingQuality='high';x.drawImage(im,(W-im.naturalWidth*k)/2,0,im.naturalWidth*k,im.naturalHeight*k);return c.toDataURL('image/jpeg',.7)};
+const thRun=async()=>{if(TH.on||!GATED||!isAdmin()||UP.busy)return;const L=[...new Set((MG.fx&&MG.fx.faxes||[]).map(f=>(f.imgs||[])[0]).filter(Boolean))].map(p=>'faxes/'+p).filter(p=>CMETA[p]&&CMETA[p+'~t']!==CMETA[p]);if(!L.length)return;TH.on=1;let add={},n=0,bad=0;const show=()=>{const e=$('mgth');if(e)e.textContent=n<L.length?`Making small previews: ${n} of ${L.length}. You can carry on working.`:''};
+  const flush=async()=>{if(Object.keys(add).length){const a=add;add={};await metaAdd(a)}};
+  try{for(const p of L){show();const h=CMETA[p];try{await PSync.putContent(p+'~t',await thMake(await PSync.content(p)),h);add[p+'~t']=h;bad=0}catch(e){if(++bad>3)throw e}n++;if(n%15===0)await flush()}}catch(e){console.warn('previews',e)}
+  try{await flush()}catch(e){}n=L.length;show();TH.on=0};
 /* AVM-only: content/_acl lists every file General readers may not open (Firestore rules check it) */
 const mgAcl=async(files=[])=>{const pick=(p,d)=>{const f=files.find(x=>x[0]===p);const v=f?f[1]:d;return typeof v==='string'?JSON.parse(v):v};
   const pv=pick('paravani/index.json',MG.pv)||{sections:[]},fx=pick('faxes/index.json',MG.fx)||{cats:[],faxes:[]};const m={};const id=p=>p.replace(/\//g,'|');
@@ -829,7 +962,7 @@ const mgCount=c=>{const n=a=>a.reduce((t,u)=>t+(u.items||[]).length,0);
   if(c==='faxes')return [MG.fx.faxes.length,MG.fx.cats.length+' categories · '+MG.fx.faxes.length+' faxes'];return [0,'']};
 const mgShell=(act,main)=>{const nav=[['Overview','manage','']];
   const L=isFixer()?`<h4>Checking</h4><a href="#manage/review" class="on" aria-current="page">Review list</a>`:`<a href="#manage"${act==='overview'?' class="on" aria-current="page"':''}>Overview</a><h4>Content</h4>`+MGSEC.map(([c,n])=>`<a href="#${c==='patrika'?'manage/patrika':c==='faxes'?'manage/faxes':'manage/sec/'+c}"${act===c?' class="on" aria-current="page"':''}>${n}<span>${mgCount(c)[0]}</span></a>`).join('')+
-    `<h4>Home page</h4><a href="#manage/new"${act==='new'?' class="on" aria-current="page"':''}>What’s new</a>`+(isTodAdmin()?`<a href="#manage/tod"${act==='tod'?' class="on" aria-current="page"':''}>Thought of the day</a>`:'')+`<h4>Checking</h4><a href="#manage/review"${act==='review'?' class="on" aria-current="page"':''}>Review list</a><h4>People</h4><a href="#manage/readers"${act==='readers'?' class="on" aria-current="page"':''}>Readers<span id="mgnr"></span></a><a href="#stats">Stats</a>`;
+    `<h4>Home page</h4><a href="#manage/new"${act==='new'?' class="on" aria-current="page"':''}>What’s new</a>`+(isTodAdmin()?`<a href="#manage/tod"${act==='tod'?' class="on" aria-current="page"':''}>Thought of the day</a>`:'')+`<h4>Checking</h4><a href="#manage/review"${act==='review'?' class="on" aria-current="page"':''}>Review list</a><h4>People</h4><a href="#manage/readers"${act==='readers'?' class="on" aria-current="page"':''}>Readers<span id="mgnr"></span></a><a href="#stats">Stats</a><h4>Files</h4><a href="#manage/upload"${act==='upload'?' class="on" aria-current="page"':''}>Upload</a>`;
   return `<div class="mg2"><header class="mgtop"><div class="mgbrand"><b>HP Aachaman</b><span>${isFixer()?'Fixing text':'Manage'}</span></div><a href="#library">Open the app</a><span class="mgwho" id="mgwho"></span></header>
   <div class="mgbody"><nav class="mgnav" aria-label="Manage menu">${L}</nav><main class="mgmain">${main}</main></div></div><dialog id="mgdlg" class="mgdlg"></dialog>`};
 const mgCrumb=a=>`<div class="mgcrumb">${a.map(([t,h],i)=>h&&i<a.length-1?`<a href="#${h}">${esc(t)}</a>`:esc(t)).join(' › ')}</div>`;
@@ -855,9 +988,9 @@ const mgOverview=()=>{const cards=[['patrika','Add issue','manage/patrika'],['sv
   <section class="mgstack"><h2>Sections</h2><div class="mggrid4">${cards.map(([c,a,h])=>`<div class="mgcard mgpad mgsc"><div><h3>${esc(MGSEC.find(x=>x[0]===c)[1])}</h3><div class="mgmute">${esc(mgCount(c)[1])}</div></div><div class="mgbtns"><a class="mgbtn s" href="#${open(c)}">Open</a>${a?`<a class="mgbtn s" href="#${h}">${MGI.plus} ${a}</a>`:''}</div></div>`).join('')}</div></section>
   <div class="mggrid3"><section class="mgcard mgpad mgstack mgspan2"><h2>Recent changes</h2><div class="mglog">${MG.ch.length?MG.ch.slice(0,8).map(x=>`<div><span>${esc(x.m)}</span><span class="mgmute">${mgWhen(x.t)}</span></div>`).join(''):'<p class="mgmute">Changes you make here will be listed.</p>'}</div></section>
   <div class="mgstack"><section class="mgcard mgpad mgstack"><h2>Readers</h2><div><b class="mgbig" id="mgrc">…</b> <span class="mgmute">invited readers</span></div><a class="mgbtn s" href="#manage/readers">Manage readers</a></section>
-  <section class="mgcard mgpad mgstack"><h2>Backup</h2><p class="mgmute">One file with all the app\'s content: every issue, book, pravachan, fax and list. Keep it on your Mac. If anything is ever lost, upload it again on the Upload page. Do this once a month.</p><button class="mgbtn s" type="button" data-mg="backup">Download full backup</button></section></div></div>`};
+  <section class="mgcard mgpad mgstack"><h2>Backup</h2><p class="mgmute">One file with all the app\'s content: every issue, book, pravachan, fax and list. Keep it on your Mac. If anything is ever lost, upload it again on the Upload page and choose “Use the new files as they are”. Do this once a month.</p><button class="mgbtn s" type="button" data-mg="backup">Download full backup</button></section></div></div>`};
 const mgBackup=async b=>{mgBusy(b,1,'Preparing…');try{let log=[];try{log=JSON.parse(await PSync.content(MGLOG))}catch(x){}const out={};let meta={};try{meta=await PSync.meta()}catch(x){}
-  const P=[...new Set([...Object.keys(meta),...log,'paravani/index.json','students/index.json',...BOOKS.map(k=>k+'/index.json').filter(k=>meta[k]),'faxes/index.json','issues/index.json','issues/extras.json','pardarshi/index.json','granths/index.json','sv/index.json'])];let k=0,bad=0;
+  const P=[...new Set([...Object.keys(meta).filter(k=>!/~t$/.test(k)),...log,'paravani/index.json','students/index.json',...BOOKS.map(k=>k+'/index.json').filter(k=>meta[k]),'faxes/index.json','issues/index.json','issues/extras.json','pardarshi/index.json','granths/index.json','sv/index.json'])];let k=0,bad=0;
   for(const p of P){k++;if(k%10===0&&b)b.textContent='Preparing '+k+' of '+P.length+'…';try{out[p]=await PSync.content(p)}catch(x){bad++}}
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a.download='hpa-content-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();say('Backup downloaded · '+Object.keys(out).length+' files'+(bad?' · '+bad+' could not be read':''))}catch(x){say('Backup failed: '+MGERR(x))}mgBusy(b,0)};
 /* ---------- one section: folders + items ---------- */
@@ -885,7 +1018,7 @@ const mgDrawItems=async(q='',lim=60)=>{const {c,f}=MGS;if(!f)return;const box=$(
   const isPV=c==='paravani'||!!OWN[c]||c==='pardarshi';const fixed=f.fixed;
   const Q=q.trim();const M=Q?L.filter(x=>(x.title+' '+x.sub).includes(Q)||x.title==='Vat '+Q):L;
   const avmT=(c==='paravani'||OWN[c])&&f.obj?`<label class="mgavm"><input type="checkbox" data-mg="avm" data-k="sec"${f.obj.avm?' checked':''}><span><b>AVM only</b><span class="mgmute">Only Full readers can see this folder. General readers won't see it in lists, search or links.</span></span></label><div class="mgavm mghid" id="mghid"><p class="mgmute">Loading readers…</p></div>`:'';
-  const fb=fixed?'':`<div class="mgbtns"><button class="mgbtn s" type="button" data-mg="renf">${c==='granths'?'Rename book':'Rename folder'}</button><button class="mgbtn s" type="button" data-mg="rmf">${c==='granths'?'Remove book':'Remove folder'}</button>${c==='granths'?(VBK(f.key)?`<button class="mgbtn s" type="button" data-mg="addvat">${MGI.plus} Add vat</button>`:`<button class="mgbtn s" type="button" data-mg="tovat" title="For books of numbered vato, like Nididhyaas">One vat per screen</button>`):''}</div>`;
+  const vb=`<a class="mgbtn s" href="#manage/ver/${c}/${encodeURIComponent(f.key)}">Earlier versions</a>`;const fb=fixed?`<div class="mgbtns">${vb}</div>`:`<div class="mgbtns">${vb}<button class="mgbtn s" type="button" data-mg="renf">${c==='granths'?'Rename book':'Rename folder'}</button><button class="mgbtn s" type="button" data-mg="rmf">${c==='granths'?'Remove book':'Remove folder'}</button>${c==='granths'?(VBK(f.key)?`<button class="mgbtn s" type="button" data-mg="addvat">${MGI.plus} Add vat</button>`:`<button class="mgbtn s" type="button" data-mg="tovat" title="For books of numbered vato, like Nididhyaas">One vat per screen</button>`):''}</div>`;
   const isV=c==='sv'||c==='nd'||VBK(f.key);const what=isV?'vat':c==='granths'?'chapter':'pravachan';
   box.innerHTML=`<div class="mghead2"><h2>${esc(f.name)}</h2>${fb}</div>${avmT}<div class="mgrow2"><span class="mgmute">${L.length} ${what}${L.length===1?'':isV?'o':'s'}${isPV?' · newest added go by date':''}</span>${L.length>20?`<label class="mgsearch"><span class="mgmute">Search</span><input id="mgq" value="${esc(Q)}" aria-label="Search this list"></label>`:''}</div>
   ${M.length?`<div class="mgtw"><table class="mgt"><thead><tr><th scope="col" style="width:6%">#</th><th scope="col" style="width:${isPV?40:58}%">Title</th>${isPV?'<th scope="col" style="width:18%">Date</th>':''}<th scope="col" style="width:${isPV?36:36}%;text-align:right">Actions</th></tr></thead><tbody>
@@ -1013,7 +1146,7 @@ const mgBookDlg=()=>{let CH=[];mgDlg(`<form method="dialog" class="mgcard mgpad 
 const MGP={};
 const mgPatrika=id=>{const it=MG.pi.find(x=>x.id===id);MGP.id=it?id:'';
   const list=`<section class="mgcard mgfolders" aria-label="Issues"><h2 class="mgcap">Issues</h2><a href="#manage/patrika" class="mgfrow${it?'':' on'}"><span>${MGI.plus} New issue</span></a>${MG.pi.map(x=>`<a href="#manage/patrika/${x.id}" class="mgfrow${x.id===id?' on':''}"><span>${MON3[x.month]} ${x.year}</span><span class="mgmute">Live</span></a>`).join('')}</section>`;
-  if(it)return mgCrumb([['Overview','manage'],['Patrika','manage/patrika'],[MON3[it.month]+' '+it.year,'']])+mgHead(MON3[it.month]+' '+it.year,'Fix a word in any article, or remove the issue.',`<button class="mgbtn" type="button" data-mg="rmissue">Remove issue</button>`)+`<div class="mgsplit">${list}<section class="mgstack mgright" id="mgpi"><p class="mgmute">Loading…</p></section></div>`;
+  if(it)return mgCrumb([['Overview','manage'],['Patrika','manage/patrika'],[MON3[it.month]+' '+it.year,'']])+mgHead(MON3[it.month]+' '+it.year,'Fix a word in any article, or remove the issue.',`<a class="mgbtn" href="#manage/ver/patrika/${it.id}">Earlier versions</a><button class="mgbtn" type="button" data-mg="rmissue">Remove issue</button>`)+`<div class="mgsplit">${list}<section class="mgstack mgright" id="mgpi"><p class="mgmute">Loading…</p></section></div>`;
   MGP.A=[];MGP.th=[];const now=new Date();
   return mgCrumb([['Overview','manage'],['Patrika','manage/patrika'],['New issue','']])+mgHead('Add a Patrika issue','Readers get a “New issue” badge once you publish.')+`<div class="mgsplit">${list}<div class="mgstack mgright">
   <section class="mgcard mgpad mgstack"><div class="mgstep"><b>1</b> Which issue?</div><div class="mggrid3"><label class="mgfld">Month<select id="mgpm">${MON3.slice(1).map((m,i)=>`<option value="${i+1}"${i===(now.getMonth()+1)%12?' selected':''}>${m}</option>`).join('')}</select></label>
@@ -1063,9 +1196,9 @@ const mgFaxes=cat=>{const fx=MG.fx;const c=fx.cats.find(x=>x.id===cat)||fx.cats[
   <div class="mgstack"><div id="mgfprev" class="mgthumbs"></div><div class="mggrid2"><label class="mgfld">Date<input id="mgfd" placeholder="e.g. 14.2.2019"></label><label class="mgfld">Place<input id="mgfp" placeholder="optional"></label></div>
   <label class="mgfld">Typed text (optional)<textarea id="mgft" class="gu" rows="3" placeholder="Only for typed faxes, so they can be searched"></textarea></label><span class="mgmute mgsmall">It will be placed by date. With no date it goes at the end.</span><p class="mgmute" id="mgfi"></p>
   <div class="mgbtns end"><button class="mgbtn p" type="button" data-mg="faxadd">Add fax</button></div></div></div></section>
-  <section class="mgstack"><div class="mgrow2"><h2>In ${esc(c.name)}</h2><span class="mgmute">Click a fax to change its date, move it or remove it</span></div><div id="mgfgrid"></div></section>`};
+  <section class="mgstack"><p class="mgmute" id="mgth" role="status"></p><div class="mgrow2"><h2>In ${esc(c.name)}</h2><span class="mgmute">Click a fax to change its date, move it or remove it</span></div><div id="mgfgrid"></div></section>`};
 const mgFaxGrid=()=>{const c=MGF.c,L=MG.fx.faxes.filter(f=>f.cat===c.id);const S=L.map((f,i)=>({f,n:i+1})).slice(-MGF.lim);
-  $('mgfgrid').innerHTML=(L.length>MGF.lim?`<p class="mgmute">Showing the latest ${MGF.lim} of ${L.length} · <button class="mglink" type="button" data-mg="faxall">Show all</button></p>`:'')+`<div class="mgfaxes">${S.map(({f,n})=>`<button type="button" class="mgfax" data-mg="faxopen" data-id="${esc(f.id)}">${f.imgs&&f.imgs[0]?`<img alt="" loading="lazy" src="${GATED?'gc:':''}faxes/${esc(f.imgs[0])}">`:`<span class="mgfaxt gu">${esc((f.text||'').slice(0,60))}</span>`}<b>Fax ${n}</b><span class="mgmute">${esc([f.date,f.place].filter(Boolean).join(' · ')||'No date')}</span></button>`).join('')}</div>`};
+  $('mgfgrid').innerHTML=(L.length>MGF.lim?`<p class="mgmute">Showing the latest ${MGF.lim} of ${L.length} · <button class="mglink" type="button" data-mg="faxall">Show all</button></p>`:'')+`<div class="mgfaxes">${S.map(({f,n})=>`<button type="button" class="mgfax" data-mg="faxopen" data-id="${esc(f.id)}">${f.imgs&&f.imgs[0]?`<img alt="" loading="lazy" src="${esc(thSrc(f.imgs[0]))}">`:`<span class="mgfaxt gu">${esc((f.text||'').slice(0,60))}</span>`}<b>Fax ${n}</b><span class="mgmute">${esc([f.date,f.place].filter(Boolean).join(' · ')||'No date')}</span></button>`).join('')}</div>`};
 const pdfToImgs=async f=>{const pj=await pdfJs();const doc=await pj.getDocument({data:await f.arrayBuffer()}).promise;const out=[];for(let i=1;i<=doc.numPages;i++){const pg=await doc.getPage(i);const v0=pg.getViewport({scale:1});const s=Math.min(3,1600/Math.max(v0.width,v0.height));const v=pg.getViewport({scale:s});
   const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:x,viewport:v}).promise;
   let q=.85,u=c.toDataURL('image/jpeg',q);while(u.length>590000&&q>.5){q-=.08;u=c.toDataURL('image/jpeg',q)}out.push(u)}return out};
@@ -1228,13 +1361,15 @@ const mgRoute=async()=>{const h=mgH;const p=h.split('/').map(decodeURIComponent)
   else if(v==='readers'){act='readers';main=mgReaders()}
   else if(v==='tod'&&isTodAdmin()){act='tod';main=mgTod()}
   else if(v==='new'){act='new';main=mgNews()}
+  else if(v==='upload'){act='upload';main=mgUpload()}
+  else if(v==='ver'&&p[3]&&MGSEC.some(x=>x[0]===p[2])){act=p[2];main=mgVer(p[2],p[3])}
   else if(v==='review'){act='review';FXR.L=null;main=mgReview()}
   else main=mgOverview();
   app.innerHTML=mgShell(act,main);
   try{const w=await PSync.who();if(w&&$('mgwho'))$('mgwho').textContent='Signed in'}catch(e){}
-  if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();else if(v==='new')await mgNewsInit();else if(v==='review')await fxRDraw();else if(v==='tod'&&isTodAdmin())await tdInit();else if(!v&&isTodAdmin()){try{await tdLoadP();const n=tdOpen();const e=$('mgnudge');if(e&&n){e.hidden=false;e.textContent='💭 '+n+' day'+(n>1?'s':'')+' in the next week '+(n>1?'have':'has')+' no thought chosen yet. Choose now →'}}catch(e){}}
+  if(v==='sec'){await mgDrawItems();mgDragInit()}else if(v==='add')mgAddInit();else if(v==='patrika')await mgPatrikaInit();else if(v==='faxes')mgFaxInit();else if(v==='readers')mgRDraw();else if(v==='new')await mgNewsInit();else if(v==='upload')mgUpInit();else if(v==='ver')await mgVerInit();else if(v==='review')await fxRDraw();else if(v==='tod'&&isTodAdmin())await tdInit();else if(!v&&isTodAdmin()){try{await tdLoadP();const n=tdOpen();const e=$('mgnudge');if(e&&n){e.hidden=false;e.textContent='💭 '+n+' day'+(n>1?'s':'')+' in the next week '+(n>1?'have':'has')+' no thought chosen yet. Choose now →'}}catch(e){}}
   if(!TDS.auto&&isTodAdmin()){TDS.auto=1;setTimeout(()=>tdAutoBuild().catch(e=>console.warn('tod auto',e)),1500)}
-  if(!isFixer())mgNavCounts()};
+  if(!isFixer()){mgNavCounts();setTimeout(()=>{if(document.body.classList.contains('mgmode'))thRun()},2500)}};
 const mgAvm=async b=>{const on=b.checked;const fax=b.dataset.k==='fax';const o=fax?MGF.c:MGS.f&&MGS.f.obj;if(!o)return;b.disabled=true;
   try{if(on)o.avm=true;else delete o.avm;const n0=o.name;await mgPut([[fax?'faxes/index.json':'paravani/index.json',fax?MG.fx:MG.pv]],(on?'Marked ':'Unmarked ')+n0+(on?' AVM only':' (open to all)'));say(on?n0+' is now AVM only':n0+' is open to all readers')}catch(e){b.checked=!on;say('Could not save: '+MGERR(e))}b.disabled=false};
 /* Hide one folder from chosen readers (readers/{email}.hide = [folder ids]) */
@@ -1256,11 +1391,13 @@ const fxFile=async id=>{const p=fxPath(id);const book=await loadIssue(id);const 
 const fxBlock=(book,bid)=>{const [aid,ix]=bid.split('-');const a=book.articles.find(x=>x.id===aid);return a?{a,blk:a.blocks[+ix]}:{}};
 const fxWho=()=>{try{const w=PSync.who();return w?String(w.email).split('@')[0]:''}catch(e){return ''}};
 /* save one paragraph; keeps the first original in blk.o and logs the change */
-const fxSave=async(id,bid,nx,spot)=>{const {p,book,file}=await fxFile(id);const {a,blk}=fxBlock(book,bid);if(!blk)throw new Error('paragraph not found');
-  const old=blk.x;if(nx===old&&!spot)return false;if(blk.o==null)blk.o=old;blk.x=nx;
-  if(blk.f&&blk.f.length){let d=0;blk.f=blk.f.map(f=>{const w=old.slice(f[0],f[1]);let best=-1;for(let p=nx.indexOf(w);p>=0;p=nx.indexOf(w,p+1)){if(best<0||Math.abs(p-f[0]-d)<Math.abs(best-f[0]-d))best=p}if(best<0)return null;d=best-f[0];return [best,best+w.length,...f.slice(2)]}).filter(Boolean)}
-  await mgPut([[p,file]],'Fixed a line in '+(book.name||id)+' · '+(a.title||''));
-  const L=await fxGet(FXLOG);L.unshift({t:Date.now(),who:fxWho(),id,b:bid,from:old,to:nx});await PSync.putContent(FXLOG,JSON.stringify(L.slice(0,2000)),'');
+/* makes sure Fix works on the newest text, not on a saved copy */
+const fxFresh=async id=>{const p=fxPath(id),m=await PSync.meta(),old=SERVED.has(p)||m[p]!==CMETA[p];setMeta(m);if(old)mgReset();STRICT++;try{return await fxFile(id)}finally{STRICT--}};
+const fxSave=async(id,bid,nx,spot,seen)=>{const {p,book,file}=await fxFresh(id);const {a,blk}=fxBlock(book,bid);if(!blk)throw new Error('paragraph not found');
+  if(seen!=null&&blk.x!==seen)throw new Error('this paragraph was changed by someone else just now. Close this and open Fix again');
+  const old=blk.x;if(nx===old&&!spot)return false;if(blk.o==null)blk.o=old;blk.x=nx;reF(blk,old,nx);
+  try{await mgPut([[p,file]],'Fixed a line in '+(book.name||id)+' · '+(a.title||''))}catch(e){mgReset();throw e}
+  const L=await jget(FXLOG,[]);L.unshift({t:Date.now(),who:fxWho(),id,b:bid,from:old,to:nx});await PSync.putContent(FXLOG,JSON.stringify(L.slice(0,3000)),'');
   if(spot){const R=await fxGet(FXREV);const s=R.find(x=>x.k===spot.k);if(s){s.st='done';s.by=fxWho();s.at=Date.now()}await PSync.putContent(FXREV,JSON.stringify(R),'')}
   return true};
 const fxHTML=(book,a,blk,bid,spot)=>{const o=spot&&spot.orig||blk.o;
@@ -1353,14 +1490,14 @@ const fxTL=()=>{const ta=$('fxta'),en=$('fxen'),ch=$('fxch');if(!ta||!en)return;
   en.oninput=()=>{clearTimeout(tm);tm=setTimeout(look,220)};
   en.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&list.length&&en.value.trim()){e.preventDefault();put(list[0])}};
   ch.onclick=e=>{const b=e.target.closest('[data-i]');if(b)put(list[+b.dataset.i])}};
-const fxOpen=async(id,bid,spot,done)=>{let book,a,blk,err='';const look=async()=>{try{book=await loadIssue(id);({a,blk}=fxBlock(book,bid));
+const fxOpen=async(id,bid,spot,done)=>{let book,a,blk,err='';const look=async()=>{try{({book}=await fxFresh(id));({a,blk}=fxBlock(book,bid));
     if(!blk&&book){const el=document.querySelector(`[data-b="${bid}"]`);const t=el&&el.textContent.replace(ZWJ,'').replace(/\s+/g,' ').trim().slice(0,40);if(t)for(const ar of book.articles||[]){const i=(ar.blocks||[]).findIndex(x=>x.x&&x.x.replace(/\s+/g,' ').includes(t));if(i>=0){a=ar;blk=ar.blocks[i];bid=`${ar.id}-${i}`;break}}}}catch(e){err=String(e&&e.message||e)}};
   await look();if(!blk){mgReset();await look()}if(!blk){say('Could not find that paragraph'+(err?' ('+err+')':''));console.warn('fx',id,bid,err);return}
   const inMg=document.body.classList.contains('mgmode');const html=fxHTML(book,a,blk,bid,spot);
   if(inMg)mgDlg(`<div class="mgcard mgpad">${html}</div>`);else openSheet(html);
-  const close=()=>{const au=$('fxaud');if(au){au.pause();au.removeAttribute('src')}inMg?mgClose():closeSheet()};$('fxno').onclick=close;fxTL();if(/^bk-pp-/.test(id)){fxPdf(id,bid);fxAudio(id,book,bid)}if(FXSRC(id))fxSrc(id,blk);
+  const seen=blk.x;const close=()=>{const au=$('fxaud');if(au){au.pause();au.removeAttribute('src')}inMg?mgClose():closeSheet()};$('fxno').onclick=close;fxTL();if(/^bk-pp-/.test(id)){fxPdf(id,bid);fxAudio(id,book,bid)}if(FXSRC(id))fxSrc(id,blk);
   $('fxok').onclick=async e=>{const b=e.target,nx=$('fxta').value.replace(/\s+$/,'');b.disabled=true;b.textContent='Saving…';
-    try{await fxSave(id,bid,nx,spot);close();say('Saved for everyone');if(done)done();else{const el=app.querySelector(`[data-b="${CSS.escape(bid)}"]`);if(el)el.textContent=nx}}catch(z){$('fxinfo').textContent='Could not save: '+MGERR(z);b.disabled=false;b.textContent='Save for everyone'}}};
+    try{await fxSave(id,bid,nx,spot,seen);close();say('Saved for everyone');if(done)done();else{const el=app.querySelector(`[data-b="${CSS.escape(bid)}"]`);if(el)el.textContent=nx}}catch(z){$('fxinfo').textContent='Could not save: '+MGERR(z);b.disabled=false;b.textContent='Save for everyone'}}};
 /* Manage > Review list */
 const FXR={L:null,tab:'open'};
 const mgReview=()=>(isFixer()?'':mgCrumb([['Overview','manage'],['Review list','']]))+mgHead('Review list','Spots where the text may be wrong. Accept the guess, fix it yourself, or leave it.')+`<div id="fxauto"></div><div id="fxrv" class="mgstack"><p class="mgmute">Loading…</p></div>`;
@@ -1373,7 +1510,7 @@ const fxAuto=async()=>{const host=$('fxauto');if(!host)return;if(isFixer()){host
       if(it.to!=null){if(h.bl.o==null)h.bl.o=h.bl.x;const from=h.bl.x;h.bl.x=from.replace(it.find,it.to);files[p]=file;ok++;log.push({t:Date.now(),who:fxWho()+' (PDF)',id:h.iid,b:h.bid,from,to:h.bl.x})}
       else if(!R.some(x=>x.k===it.rk)){R.push({k:it.rk,id:h.iid,b:h.bid,seg:it.find,guess:it.guess,ctx:it.ctx,where:(it.where||'')+' · '+(h.bk.name||h.a.title||'')});rv++}continue}
       if(it.book){const {p,file}=await fxFile(it.id);const c=file[it.id];if(!c||!c.articles||c.articles[0].blocks[0].x!==it.ifFirst){skip++;continue}file[it.id]=it.book;files[p]=file;ok++;log.push({t:Date.now(),who:fxWho()+' (PDF)',id:it.id,b:'all',from:'(old text)',to:'(new text)'});continue}const {p,book,file}=await fxFile(it.id);const {blk}=fxBlock(book,it.b);if(!blk||blk.x!==it.from){skip++;continue}if(blk.o==null)blk.o=blk.x;blk.x=it.to;files[p]=file;ok++;log.push({t:Date.now(),who:fxWho()+' (PDF)',id:it.id,b:it.b,from:it.from,to:it.to});if(it.k){const s=R.find(x=>x.k===it.k);if(s&&!s.st){s.st='done';s.by=fxWho();s.at=Date.now()}}}
-    if(ok){await mgPut(Object.entries(files),'Applied '+ok+' corrections from the original books');const L=await fxGet(FXLOG);await PSync.putContent(FXLOG,JSON.stringify([...log,...L].slice(0,2000)),'')}if(ok||rv)await PSync.putContent(FXREV,JSON.stringify(R),'');
+    if(ok){await mgPut(Object.entries(files),'Applied '+ok+' corrections from the original books');const L=await fxGet(FXLOG);await PSync.putContent(FXLOG,JSON.stringify([...log,...L].slice(0,3000)),'')}if(ok||rv)await PSync.putContent(FXREV,JSON.stringify(R),'');
     await PSync.putContent('manage/autofix-done.json',JSON.stringify({v:A.v,at:Date.now(),ok,skip}),'');say(`Applied ${ok}${rv?`, ${rv} added to the list below`:''}${skip?`, skipped ${skip}`:''}`);FXR.L=null;fxRDraw()}catch(z){$('fxainf').textContent='Could not apply: '+MGERR(z);b.disabled=false;b.textContent='Apply them'}}};
 const fxRDraw=async()=>{const L=FXR.L||(FXR.L=await fxGet(FXREV));const el=$('fxrv');if(!el)return;fxAuto();const open=L.filter(x=>!x.st),dn=L.filter(x=>x.st);const show=FXR.tab==='open'?open:dn;
   el.innerHTML=`<div class="mgbtns"><button type="button" class="mgbtn ${FXR.tab==='open'?'p':'s'}" data-fxt="open">To check · ${open.length}</button><button type="button" class="mgbtn ${FXR.tab==='done'?'p':'s'}" data-fxt="done">Done · ${dn.length}</button></div>`+
@@ -1393,9 +1530,12 @@ const fxRDraw=async()=>{const L=FXR.L||(FXR.L=await fxGet(FXREV));const el=$('fx
       again()}catch(z){say('Could not save: '+MGERR(z));mgBusy(b,0)}}};
 const manageView=async h=>{cur=null;if(!GATED||!(isAdmin()||isFixer())){location.hash='library';return}if(isFixer()&&!/^#?manage\/review/.test(h)){location.hash='manage/review';return}mgH=h;document.body.classList.add('mgmode');tabbar.hidden=true;document.title='Manage · HP Aachaman';MGR.L=null;
   app.innerHTML='<div class="mg2"><p class="mgmute" style="padding:40px">Loading…</p></div>';
+  if(SERVED.size)mgReset();if(!UP.busy)try{setMeta(await PSync.meta())}catch(e){}
   await mgRoute();
   app.onclick=async e=>{const b=e.target.closest('[data-mg]');if(!b)return;const a=b.dataset.mg;
-    try{if(a==='gprompt'){const P={pv:GEMINI,pat:GEMINI_P,book:GEMINI_G}[b.dataset.p]||GEMINI;try{await navigator.clipboard.writeText(P);say('Prompt copied. Paste it into Gemini with the PDF.')}catch(x){mgDlg(`<form method="dialog" class="mgcard mgpad mgstack mgwide"><h2>Gemini prompt</h2><textarea rows="14" readonly>${esc(P)}</textarea><div class="mgbtns end"><button class="mgbtn">Close</button></div></form>`)}return}if(a==='backup'){mgBackup(b);return}
+    try{if(a==='uptick'){const r=UP.R.find(x=>x.path===b.dataset.p);if(r)r.on=b.checked;upBtn();return}if(a==='upkeep'){UP.keep=b.value==='1';return}if(a==='upgo'){await upGo(b);return}if(a==='upagain'){mgRoute();return}
+      if(a==='verdiff'){mgBusy(b,1,'Loading…');try{await verDiff(b.dataset.p,b.dataset.s)}finally{mgBusy(b,0)}return}if(a==='verback'){await verBack(b,b.dataset.p,b.dataset.s);return}
+      if(a==='gprompt'){const P={pv:GEMINI,pat:GEMINI_P,book:GEMINI_G}[b.dataset.p]||GEMINI;try{await navigator.clipboard.writeText(P);say('Prompt copied. Paste it into Gemini with the PDF.')}catch(x){mgDlg(`<form method="dialog" class="mgcard mgpad mgstack mgwide"><h2>Gemini prompt</h2><textarea rows="14" readonly>${esc(P)}</textarea><div class="mgbtns end"><button class="mgbtn">Close</button></div></form>`)}return}if(a==='backup'){mgBackup(b);return}
       if(a==='aprev'){const x=MGA.P[+b.dataset.ix];mgEditDlg({head:'Check pravachan',title:x.title,sub:x.dt,subLabel:'Date',text:bl2txt(x.blocks),onSave:async(t,s,tx)=>{x.title=t;x.dt=s;x.blocks=txt2bl(tx,x.blocks);mgAddDraw()}});return}
       if(a==='apub'){await mgAddPub(b);return}
       if(['pread','pthrm','pedit','rmissue','ppub'].includes(a)){await mgPatAct(a,b);return}
@@ -1438,7 +1578,7 @@ const hlView=async()=>{
     $('tf').querySelectorAll('[data-tag]').forEach(a=>a.classList.toggle('on',a.dataset.tag===tag));
     const lb=app.querySelector('[data-liked]');lb&&lb.setAttribute('aria-pressed',likedOnly);
     $('hlist').innerHTML=list.length?list.map(h=>{const is=meta[h.issue];const a=is&&articleOf(is,h.b);if(h.like&&h.fax){const f=faxIdx&&faxIdx.faxes.find(x=>x.id===h.fax);return `<div class="row hcard lcard">
-      ${f&&f.img?`<a href="#fax-${esc(f.id)}"><img class="fxthumb" src="${esc(f.img)}" alt="Fax"></a>`:''}
+      ${f&&f.img?`<a href="#fax-${esc(f.id)}"><img class="fxthumb" src="${esc(faxTh(f))}" alt="Fax" loading="lazy"></a>`:''}
       <small>♥ Liked fax · ${f?esc([f.title,faxLabel(f)].filter(Boolean).join(' · ')):'Fax'}</small>
       <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
       <a href="#fax-${esc(h.fax)}" class="hbtn" style="margin-inline-start:auto">Open →</a>
@@ -1577,7 +1717,7 @@ const route=async()=>{
     if(h==='recent'){recentView();return restore()}
     if(h==='readers'){await readersView();return restore()}
     if(h==='manage'||h.startsWith('manage/')){await manageView(h);return restore()}
-    if(h==='upload'){uploadView();return restore()}
+    if(h==='upload'){location.hash='manage/upload';return}
     if(h==='search'){await searchView();return restore()}
     if(h==='prasang'){await prasangView();return restore()}
     if(h==='help'){helpView();return restore()}
@@ -2095,8 +2235,11 @@ document.addEventListener('click',e=>{const l=e.target.closest('[data-wlay]');if
 wideMQ.addEventListener('change',()=>{if(gateOK)wideSwitch(()=>{})});
 {let t;addEventListener('resize',()=>{if(!twoOn())return;clearTimeout(t);t=setTimeout(()=>{if(twoOn())rePlace()},120)})}
 let gateOK=!GATED;
-if(GATED){const BL={};const fix=async im=>{const k=im.getAttribute('src').slice(3);im.removeAttribute('src');try{const url=BL[k]||(BL[k]=URL.createObjectURL(await (await fetch(await cget(k))).blob()));im.src=url}catch(e){}};
-  new MutationObserver(()=>document.querySelectorAll('img[src^="gc:"]').forEach(fix)).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['src']})}
+if(GATED){const BL={},NIL='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+  const url=async k=>BL[k]||(BL[k]=URL.createObjectURL(await (await fetch(await cget(k))).blob()));
+  const fix=async(im,k)=>{let u='';try{u=await url(k)}catch(e){if(/~t$/.test(k))try{u=await url(k.slice(0,-2))}catch(x){}}if(u&&im.dataset.gc===k)im.src=u};
+  const io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){io.unobserve(e.target);fix(e.target,e.target.dataset.gc)}},{rootMargin:'500px 0px'}); // lists: only the pictures near the screen
+  new MutationObserver(()=>document.querySelectorAll('img[src^="gc:"]').forEach(im=>{const k=im.dataset.gc=im.getAttribute('src').slice(3);if(BL[k]&&BL[k].then==null){im.src=BL[k];return}im.src=NIL;im.loading==='lazy'?io.observe(im):fix(im,k)})).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['src']})}
 const gateScreen=html=>{tabbar.hidden=true;app.innerHTML=`<div class="mast"><div class="wrap"><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><i></i></div></div><div class="wrap gbox">${html}</div>`};
 const ownerEmail=async e=>{try{const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(e.toLowerCase())))].map(b=>b.toString(16).padStart(2,'0')).join('');return ADMIN_HS.includes(h)}catch(x){return false}};
 const waitAuth=want=>new Promise(r=>{const chk=st=>{if(!!st.user===want)r()};chk(PSync.state());PSync.on(chk)});
@@ -2108,8 +2251,10 @@ const signInScreen=()=>{gateScreen(`<h2>Welcome</h2><p>This app is for invited r
   return waitAuth(true)};
 const blockedScreen=em=>{gateScreen(`<h2>Not on the readers list</h2><p>You are signed in as <b>${esc(em)}</b>. This app is for invited readers only. Ask the admin to add this account, or sign in with the account you were invited with.</p><button class="gbtn" id="gso">Sign out</button>`);
   $('gso').onclick=()=>PSync.signOut().catch(()=>{});return waitAuth(false)};
+/* what this reader may see, remembered for the next opening */
+const gateKeep=(em,a)=>{GEN=!!(a&&a.g==='general');HIDE=new Set(a&&Array.isArray(a.hide)?a.hide:[]);store.set('pv.hide',[...HIDE]);try{localStorage.setItem('patrika.fx',a&&a.fx===true?'1':'0')}catch(e){}store.set('pv.gen',GEN);store.set('pv.gate',em);if(!gateKeep.on){gateKeep.on=1;PSync.on(x=>{if(gateOK&&!x.user)location.reload()})}};
 const gateBoot=async()=>{const ok=store.get('pv.gate',null);
-  if(ok&&!navigator.onLine)return;
+  if(ok&&!/[?&]oobCode=/.test(location.href)){setTimeout(chkRun,0);return}
   gateScreen('<p class="hint">Loading…</p>');
   try{await loadSync()}catch(e){if(ok)return;gateScreen('<p>Connect to the internet to sign in.</p><button class="gbtn" onclick="location.reload()">Try again</button>');return new Promise(()=>{})}
   await PSync.ready;
@@ -2118,8 +2263,8 @@ const gateBoot=async()=>{const ok=store.get('pv.gate',null);
     history.replaceState(null,'',location.pathname)}
   for(;;){const st=PSync.state();if(!st.user){store.set('pv.gate',null);await signInScreen();continue}
     const em=String(st.user.email||'').toLowerCase();let allowed=await ownerEmail(em);
-    if(!allowed){gateScreen('<p class="hint">Checking access…</p>');try{allowed=await PSync.isReader(em)}catch(e){if(ok===em)return}}
-    if(allowed){GEN=!!(allowed&&allowed.g==='general');HIDE=new Set(allowed&&Array.isArray(allowed.hide)?allowed.hide:[]);store.set('pv.hide',[...HIDE]);try{localStorage.setItem('patrika.fx',allowed&&allowed.fx===true?'1':'0')}catch(e){}store.set('pv.gen',GEN);store.set('pv.gate',em);try{CMETA=await PSync.meta();cmT=Date.now();store.set('pv.cmeta',CMETA)}catch(e){}tabbar.hidden=false;PSync.on(x=>{if(gateOK&&!x.user)location.reload()});return}
+    if(!allowed){gateScreen('<p class="hint">Checking access…</p>');try{allowed=await PSync.isReader(em)}catch(e){if(ok===em)return;gateScreen('<p>Could not check your access. Please check your internet.</p><button class="gbtn" onclick="location.reload()">Try again</button>');return new Promise(()=>{})}}
+    if(allowed){gateKeep(em,allowed);try{setMeta(await PSync.meta());CHK.ok=1}catch(e){}tabbar.hidden=false;return}
     store.set('pv.gate',null);await blockedScreen(em)}};
 addEventListener('hashchange',()=>{if(gateOK)route2()});
 (GATED?gateBoot():Promise.resolve()).then(()=>{gateOK=true;route2()});
@@ -2129,5 +2274,14 @@ if(store.get('pv.sync',0)==1&&navigator.onLine!==false)loadSync().catch(()=>{});
 {const tz=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'unknown'}catch(e){return'unknown'}})();const pl=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)?'iPhone_iPad':/android/i.test(navigator.userAgent)?'Android':'Computer';
  const nw=!localStorage.getItem('patrika.dev');if(nw)localStorage.setItem('patrika.dev','1');const ks=['opens','tz_'+tz,'pl_'+pl];if(nw)ks.push('new_devices');hitOnce('open',...ks)}
 if(/[?&]oobCode=/.test(location.href)&&location.hash.indexOf('#sync')<0)location.hash='#sync';
-if('serviceWorker' in navigator){try{const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW&&!reloaded&&!spk){reloaded=true;location.reload()}});navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{})})}).catch(()=>{})}catch(e){}}
+/* App updates: a new version downloads quietly and waits (sw.js). It takes over once the app is put away, and shows at the next opening.
+   If the app was only in the background for 30 minutes or more, it reloads on return, to the same place; never in Manage or with something half done. */
+if('serviceWorker' in navigator){try{const sw=navigator.serviceWorker;let reg=null,fresh=false,away=0;const had=!!sw.controller;
+  const busy=()=>{const f=document.activeElement;return document.body.classList.contains('mgmode')||sheet.classList.contains('on')||!!spk||!!pen||!!(f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))||!!String(getSelection()||'')};
+  sw.addEventListener('controllerchange',()=>{if(had)fresh=true});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='hidden'){away=Date.now();if(reg&&reg.waiting)reg.waiting.postMessage('use');return}
+    if(fresh&&away&&Date.now()-away>=18e5&&!busy()){flushPos();location.reload();return}
+    if(reg)reg.update().catch(()=>{})});
+  sw.register('sw.js',{updateViaCache:'none'}).then(r=>{reg=r}).catch(()=>{})}catch(e){}}
 }
