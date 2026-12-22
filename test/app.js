@@ -125,6 +125,7 @@ const BOOKS=['jaga','purva']; // book-like sections, each with its own <id>/inde
 const isPU=x=>/^bk-pv-purva-\d{2,3}$/.test(typeof x==='string'?x:x&&x.id); // Purvashram prasangs
 const puNo=x=>+String(typeof x==='string'?x:x.id).split('-').pop();
 const puAuto=t=>/^પ્રસંગ \d+$/.test(t||''); // a prasang without its own title; lists show its opening words (it.o)
+const PUQ='સ્વામીશ્રીના પૂર્વાશ્રમના પ્રસંગોમાંથી'; // bottom line of a shared prasang quote (shown alone, without the prasang's title)
 const itemWord=x=>isPU(x)?'prasang':isJB(x)?'topic':'pravachan';
 const isGB=x=>/^bk-g-/.test(typeof x==='string'?x:x&&x.id); // Granths books
 const isJB=x=>/^bk-pv-jaga-\d-\d\d$/.test(typeof x==='string'?x:x&&x.id); // topics of the Jaga Bhakta book; list file jaga/index.json
@@ -271,7 +272,7 @@ const shortDate=(a,is)=>{const l=a&&(a.subs||[]).find(x=>/^\s*તા\./.test(x))
   const bits=rest.split(/,\s*/).map(x=>x.trim()).filter(Boolean);const out=[date];
   for(const b of bits){if(TIMES[b]){continue}if(/^\S+\s+(સવારે|રાત્રે|સાંજે)$/.test(b))continue;out.push(b);break}
   return out.filter(Boolean).join(' · ')};
-const spokenOf=(a,is,b)=>{if(is&&isSV(is)){const v=b?vatOf(is,b):null;if(isND(is)&&!isVB(is)&&v){const bl=is.articles[0].blocks;const k=bl.findIndex(x=>x.n===v);for(let j=k+1;j<bl.length&&j<k+4&&!bl[j].n;j++){const m=(bl[j].x||'').match(/સ્વામીની વાતો\s*·\s*પ્રકરણ\s*(\d+)\s*·\s*વાત\s*(\d+)/);if(m)return 'સ્વામીની વાતો · પ્રકરણ '+m[1]+' · વાત '+m[2]}}return (isVB(is)?(is.theme||is.name):isND(is)?'નિદિધ્યાસ વાતો':'સ્વામીની વાતો · પ્રકરણ '+svNum(is))+(v?' · વાત '+v:'')}const l=a&&(a.subs||[]).find(x=>/^\s*તા\./.test(x));return l?l.trim():(is?issueName(is):'')};
+const spokenOf=(a,is,b)=>{if(is&&isPU(is))return PUQ;if(is&&isSV(is)){const v=b?vatOf(is,b):null;if(isND(is)&&!isVB(is)&&v){const bl=is.articles[0].blocks;const k=bl.findIndex(x=>x.n===v);for(let j=k+1;j<bl.length&&j<k+4&&!bl[j].n;j++){const m=(bl[j].x||'').match(/સ્વામીની વાતો\s*·\s*પ્રકરણ\s*(\d+)\s*·\s*વાત\s*(\d+)/);if(m)return 'સ્વામીની વાતો · પ્રકરણ '+m[1]+' · વાત '+m[2]}}return (isVB(is)?(is.theme||is.name):isND(is)?'નિદિધ્યાસ વાતો':'સ્વામીની વાતો · પ્રકરણ '+svNum(is))+(v?' · વાત '+v:'')}const l=a&&(a.subs||[]).find(x=>/^\s*તા\./.test(x));return l?l.trim():(is?issueName(is):'')};
 
 /* ---------- icons ---------- */
 const TI={
@@ -1613,7 +1614,7 @@ act.addEventListener('click',e=>{
     if(a==='rm'){removeHL(grp);say(h.k==='u'?'Underline removed':'Highlight removed')}
     if(a==='adj'){adjustHL(grp);return}
     if(a==='tag')tagSheet(grp,null,true);
-    if(a==='share')shareQuote(grp.map(x=>x.t).join('\n'),{by:(cur&&cur.id===h.issue)?guBy(artOf(h.b),h.b):'',title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur,h.b):issueName(h.issue),...(isSV(h.issue)?{title:''}:{})});
+    if(a==='share')shareQuote(grp.map(x=>x.t).join('\n'),{by:(cur&&cur.id===h.issue)?guBy(artOf(h.b),h.b):isPU(h.issue)?'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ':'',title:h.title,name:(cur&&cur.id===h.issue)?spokenOf(artOf(h.b),cur,h.b):isPU(h.issue)?PUQ:issueName(h.issue),...(isSV(h.issue)?{title:''}:{})});
     return}
   const segs=selSegs;if(!segs)return;hideAct();getSelection().removeAllRanges();
   if(a==='fix'){fxOpen(cur.id,segs[0].b);return}
@@ -1764,7 +1765,7 @@ const quoteImage=async(text,meta)=>{
   let y=top+Math.max(0,(H-top-foot-lines.length*LH)/2)+size;for(const ln of lines){if(ln)ctx.fillText(ln.w.join(' '),W/2,y);y+=LH}
   const fy=H-foot+60;lotus(W/2,fy,1);
   if(meta.by){ctx.fillStyle=GOLD;ctx.font='700 48px "Noto Serif Gujarati", "Noto Sans Gujarati", serif';ctx.fillText(meta.by,W/2,fy+100,W-2*P)}
-  const sub=[meta.title,meta.name].filter(Boolean).join(' · ');
+  const sub=[meta.name===PUQ?'':meta.title,meta.name].filter((x,i,A)=>x&&A.indexOf(x)===i).join(' · ');
   ctx.fillStyle='#f3dcd2';ctx.font='34px "Noto Sans Gujarati", sans-serif';
   wrapLines(ctx,sub,W-200).filter(Boolean).slice(0,2).forEach((ln,i)=>ctx.fillText(ln.w.join(' '),W/2,fy+(meta.by?165:95)+i*48,W-200));
   return new Promise(r=>c.toBlob(r,'image/png'));
