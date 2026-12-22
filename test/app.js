@@ -1594,6 +1594,21 @@ const prasangView=async()=>{
   app.innerHTML=bar('Prasangs')+`<div class="wrap"><div class="ihead"><h1>Prasangs</h1><p>Every story (પ્રસંગ) in the issues. Tap one to read it.</p></div>${parts.join('')||'<p class="empty">No stories listed yet.</p>'}<div class="foot"></div></div>`;
   document.title='Prasangs · HP Aachaman';
 };
+/* ---------- share from My highlights ---------- */
+/* a whole vat as text: its own lines only, without its number, date headings and the "(સ્વામીની વાતો · …)" pointer */
+const vatText=(is,n)=>{const bl=is.articles.flatMap(a=>a.blocks||[]);const k=bl.findIndex(x=>x.n===n);if(k<0)return '';const out=[];
+  for(let j=k;j<bl.length&&(j===k||!bl[j].n);j++){const x=bl[j];if(x.k==='h'||x.k==='c')continue;const t=plain(x.x).trim();if(t&&!/^\(સ્વામીની વાતો\s*·[^)]*\)$/.test(t))out.push(t)}
+  return out.join('\n').replace(/^\(\s*[\d૦-૯]+\s*\)\s*/,'')};
+const VATMAX=1000; // a longer liked vat is shared as a link, not a picture
+/* name and source lines of a quote, the same as in the reader (guBy and spokenOf look at the open issue, so lend them this one) */
+const quoteMeta=(is,h)=>{if(!is)return{by:isPU(h.issue)?'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ':'',title:isSV(h.issue)?'':h.title,name:isPU(h.issue)?PUQ:h.name||issueName(h.issue)};
+  const c0=cur;cur=is;try{const a=articleOf(is,h.b);return{by:guBy(a,h.b),title:isSV(is)?'':(a?a.title:h.title),name:spokenOf(a,is,h.b)}}finally{cur=c0}};
+const likeVat=(h,is)=>{const t=is?vatText(is,h.n):'';return t.length<=VATMAX?t:''};
+const shareCard=(h,is)=>{
+  if(!h.like){shareQuote(h.t,quoteMeta(is,h));return}
+  if(isPP(h.issue)){shareLink(h.t.split('\n')[0]||issueName(h.issue),'issue-'+h.issue);return}
+  const t=likeVat(h,is);if(t){const a=is.articles.find(x=>(x.blocks||[]).some(y=>y.n===h.n));shareQuote(t,quoteMeta(is,{...h,b:a.id+'-'+a.blocks.findIndex(y=>y.n===h.n)}));return}
+  shareLink((isVB(h.issue)?'':'Swamini Vato · ')+issueName(h.issue)+' · Vat '+h.n,'issue-'+h.issue+'--v'+h.n)};
 const hlView=async()=>{
   cur=null;let q='',tag='',sort=store.get('pv.hlsort','new');
   const tags=allTags();const meta={};
@@ -1607,6 +1622,7 @@ const hlView=async()=>{
     <div class="btns"><button data-bk="save">Save a backup</button><label class="bkin">Restore from backup<input type="file" accept="application/json,.json" hidden></label></div></div></div>`;
   app.querySelector('[data-bk=save]').onclick=saveBackup;app.querySelector('.bkin input').onchange=e=>{const f=e.target.files[0];if(f)restoreBackup(f)};
   const order=(a,b)=>sort==='issue'?(b.issue.localeCompare(a.issue)||a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s):b.ts-a.ts;
+  const shBtn=h=>`<button type="button" class="hbtn hsh" data-hshare="${esc(h.id)}">${I.share}<span>Share</span></button>`;
   const draw=()=>{
     const ql=q.trim().toLowerCase();
     const list=[...(likedOnly?[]:hlGroups()),...LIKES.map(x=>({...x,like:true}))].filter(h=>(!tag||(h.tags||[]).includes(tag))&&(!ql||h.t.toLowerCase().includes(ql)||(h.tags||[]).some(t=>t.toLowerCase().includes(ql)))).sort(order);
@@ -1617,31 +1633,32 @@ const hlView=async()=>{
       ${f&&f.img?`<a href="#fax-${esc(f.id)}"><img class="fxthumb" src="${esc(faxTh(f))}" alt="Fax" loading="lazy"></a>`:''}
       <small>♥ Liked fax · ${f?esc([f.title,faxLabel(f)].filter(Boolean).join(' · ')):'Fax'}</small>
       <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
-      <a href="#fax-${esc(h.fax)}" class="hbtn" style="margin-inline-start:auto">Open →</a>
-      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></div></div>`}
+      <span class="hbs"><a href="#fax-${esc(h.fax)}" class="hbtn">Open →</a>
+      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></span></div></div>`}
       if(h.like&&isPP(h.issue))return `<div class="row hcard lcard">
       <div class="htext">${esc(h.t).split('\n').join('<br>')}</div>
       <small>♥ Liked ${itemWord(h.issue)} · ${esc(issueName(h.issue))}</small>
       <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
-      <a href="#issue-${esc(h.issue)}" class="hbtn" style="margin-inline-start:auto">Open →</a>
-      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></div></div>`;
+      <span class="hbs"><a href="#issue-${esc(h.issue)}" class="hbtn">Open →</a>
+      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a>${shBtn(h)}</span></div></div>`;
       if(h.like)return `<div class="row hcard lcard">
       <div class="htext">${esc(h.t.length>420?h.t.slice(0,420)+'…':h.t).split('\n').join('<br>')}</div>
       <small>♥ Liked vat · ${isVB(h.issue)?'':'Swamini Vato · '}${esc(issueName(h.issue))} · Vat ${h.n}</small>
       <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
-      <a href="#issue-${esc(h.issue)}--v${h.n}" class="hbtn" style="margin-inline-start:auto">Open →</a>
-      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></div></div>`;return `<div class="row hcard">
+      <span class="hbs"><a href="#issue-${esc(h.issue)}--v${h.n}" class="hbtn">Open →</a>
+      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a>${shBtn(h)}</span></div></div>`;return `<div class="row hcard">
       <div class="htext">${h.t.split('\n').map(esc).join('<br>')}</div>
       <small>${isSV(h.issue)?'Swamini Vato · '+esc(issueName(h.issue))+(vatOf(is,h.b)?' · Vat '+vatOf(is,h.b):''):`${esc(issueName(h.issue))}${a?' · '+esc(a.title):''}${a?'<br>'+esc(shortDate(a,is)):''}`}</small>
       <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
-      <a href="#issue-${esc(h.issue)}--${esc(h.b)}" class="hbtn" style="margin-inline-start:auto">Open →</a>
-      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></div></div>`}).join(''):`<p class="empty">${HL.length||LIKES.length?'Nothing found for this search.':'No highlights yet. While reading, select some text and tap “Highlight”.'}</p>`;
+      <span class="hbs"><a href="#issue-${esc(h.issue)}--${esc(h.b)}" class="hbtn">Open →</a>
+      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a>${shBtn(h)}</span></div></div>`}).join(''):`<p class="empty">${HL.length||LIKES.length?'Nothing found for this search.':'No highlights yet. While reading, select some text and tap “Highlight”.'}</p>`;
   };
   $('q').addEventListener('input',e=>{q=e.target.value;draw()});
   app.querySelector('[data-liked]').onclick=()=>{likedOnly=!likedOnly;draw()};
   app.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-sort]');if(!b)return;sort=b.dataset.sort;store.set('pv.hlsort',sort);draw()});
   $('tf').addEventListener('click',e=>{const t=e.target.closest('[data-tag]');if(t){e.preventDefault();tag=tag===t.dataset.tag?'':t.dataset.tag;draw()}});
-  $('hlist').addEventListener('click',e=>{const ed=e.target.closest('[data-edit]');if(ed){e.preventDefault();const h=HL.find(x=>x.id===ed.dataset.edit);if(h)tagSheet(hlGroup(h),()=>draw(),true);else{const L=LIKES.find(x=>x.id===ed.dataset.edit);if(L)tagSheet([L],()=>draw(),true)}}});
+  $('hlist').addEventListener('click',e=>{const sb=e.target.closest('[data-hshare]');if(sb){const id=sb.dataset.hshare,h=hlGroups().find(x=>x.id===id),L=!h&&LIKES.find(x=>x.id===id);if(h||L)shareCard(h||{...L,like:true},meta[(h||L).issue]);return}
+    const ed=e.target.closest('[data-edit]');if(ed){e.preventDefault();const h=HL.find(x=>x.id===ed.dataset.edit);if(h)tagSheet(hlGroup(h),()=>draw(),true);else{const L=LIKES.find(x=>x.id===ed.dataset.edit);if(L)tagSheet([L],()=>draw(),true)}}});
   draw();document.title='My highlights · HP Aachaman';
 };
 /* ---------- optional sign-in sync (Firebase, loaded only when used) ---------- */
@@ -1706,7 +1723,7 @@ const helpView=()=>{
   <h3>Swamini Vato and Nididhyaas</h3><p>Each vat shows on its own screen: tap ← → at the bottom, swipe, or use the arrow keys. Tap the vat number to jump to any vat. In Swamini Vato, words with a dotted line under them have a meaning: tap one to read it. The <b>Index</b> at the top of the Swamini Vato list has the word meanings, people, prasangs, topics, Swami's words about himself, Yogi Vani and lists.</p>
   <h3>Like, Favourite, Highlight and Tags</h3><p><b>♡ Like</b> keeps a vat, a pravachan or a fax. <b>☆ Favourite</b> is for up to 10 things you are studying now; the Favourites tab opens them in one tap. <b>Highlight</b>: press and hold a word, drag over the lines you want, pick a colour, then tap Highlight. <b>Underline</b>: with an Apple Pencil, just draw a line under the words. With a finger, tap the pen button at the top first (two fingers scroll), then tap Done. Keep your finger down to go on to the next line. Right after, ↶ Undo removes it and Adjust gives you handles to change where it starts and ends. <b>Tags</b> are your own topics, so you can find things later. Likes, highlights and tags all show under <b>Highlights</b>.</p>
   <h3>Search</h3><p>Search looks through everything, or pick one section. Type a word, a year (1984), a month (Dec 1978) or a place (Ukai). Common words like સ્વામીજી appear almost everywhere, so add a second word.</p>
-  <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos. Faxes can't be shared as quotes.</p>
+  <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos. You can also tap <b>Share</b> on any card in My highlights: a highlight or a liked vat becomes a picture, and a liked pravachan or a very long vat is sent as a link. Faxes can't be shared as quotes.</p>
   <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, change the line spacing, choose a font, and pick Light, Sepia or Night.</p>
   <h3>Read aloud</h3><p>Tap ${I.speak} to have the text read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
   <h3>What’s new</h3><p>When something is added, a note shows at the top of Home. Tap a line to open it, and <b>Got it</b> to close the note. <b>What’s new</b> at the bottom of Home shows the notes again.</p>
@@ -2024,6 +2041,9 @@ const quoteImage=async(text,meta)=>{
   return new Promise(r=>c.toBlob(r,'image/png'));
 };
 
+const shareLink=async(title,hash)=>{const url=location.origin+location.pathname+'#'+hash;
+  try{if(navigator.share){await navigator.share({title,text:title,url});return}}catch(err){if(err&&err.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(url);say('Link copied. Paste it in WhatsApp.')}catch(err){say(url,8000)}};
 const shareQuote=async(text,meta)=>{
   if(!text.trim())return;say('Making the image…',1500);getSelection().removeAllRanges();
   const blob=await quoteImage(text.trim(),meta||{});if(!blob){say('Could not make the image');return}
@@ -2123,10 +2143,7 @@ document.addEventListener('click',e=>{
   const td=e.target.closest('[data-tod]');if(td&&todNow){shareQuote(todNow.t,{by:todNow.by,title:todNow.title,name:todNow.name});return}
   if(e.target.closest('[data-noinstall]')){store.set('patrika.noinstall',true);const c=app.querySelector('.install');c&&c.remove();return}
   if(e.target.closest('#instbtn')&&installEvt){installEvt.prompt();installEvt.userChoice.finally(()=>{installEvt=null;const c=app.querySelector('.install');c&&c.remove()});return}
-  const ln=e.target.closest('[data-link]');if(ln&&cur){const a=cur.articles.find(x=>x.id===ln.dataset.link);const url=location.origin+location.pathname+'#issue-'+cur.id+'--'+ln.dataset.link;
-    const title=(a?a.title:'')+' · '+issueName(cur);
-    (async()=>{try{if(navigator.share){await navigator.share({title,text:title,url});return}}catch(err){if(err&&err.name==='AbortError')return}
-      try{await navigator.clipboard.writeText(url);say('Link copied. Paste it in WhatsApp.')}catch(err){say(url,8000)}})();return}
+  const ln=e.target.closest('[data-link]');if(ln&&cur){const a=cur.articles.find(x=>x.id===ln.dataset.link);shareLink((a?a.title:'')+' · '+issueName(cur),'issue-'+cur.id+'--'+ln.dataset.link);return}
   if(e.target.closest('[data-do="speak"]')){speakClick();return}
   const lk=e.target.closest('[data-do="look"]');if(lk){lookSheet();return}
   const co=e.target.closest('[data-colour-set]');if(co){setColour(co.dataset.colourSet);lookSheet();return}
