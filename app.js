@@ -217,12 +217,16 @@ const likeOf=(issue,n)=>LIKES.find(x=>x.issue===issue&&x.n===n);
 const allTags=()=>{const c={};for(const h of [...HL,...LIKES])for(const t of h.tags||[])c[t]=(c[t]||0)+1;for(const t of store.get(K.tags,[]))c[t]=c[t]||0;return Object.keys(c).sort((a,b)=>c[b]-c[a]||a.localeCompare(b,'gu'))};
 
 /* text offset helpers: offsets count only real text (page chips are CSS-only) */
-const offsetIn=(el,node,off)=>{const r=document.createRange();r.selectNodeContents(el);try{r.setEnd(node,off)}catch(e){return 0}return r.toString().length};
+const ZWJ=/\u200d/g,LL=t=>t.replace(ZWJ,'').length,PH=(d,o)=>{let i=0,c=0;while(i<d.length&&c<o){if(d.charCodeAt(i)!==0x200d)c++;i++}return i};
+/* ષ્ઠ: draw half ષ + full ઠ (font ligature looks like ઢ); ZWJ only in the page, offsets above ignore it */
+const zwjFix=root=>{const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){if(n.data.indexOf('ષ્ઠ')<0)continue;const p=n.parentElement;if(!p||p.closest('textarea,input,[contenteditable]')||!p.closest('[data-b]'))continue;n.data=n.data.replace(/ષ્ઠ/g,'ષ્\u200dઠ')}};
+const offsetIn=(el,node,off)=>{const r=document.createRange();r.selectNodeContents(el);try{r.setEnd(node,off)}catch(e){return 0}return LL(r.toString())};
 const wrapRange=(el,s,e,hid,h)=>{
   const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let pos=0,n;const todo=[];
-  while(n=w.nextNode()){const L=n.data.length,a=Math.max(s,pos),b=Math.min(e,pos+L);if(a<b)todo.push([n,a-pos,b-pos]);pos+=L;if(pos>=e)break}
+  while(n=w.nextNode()){const L=LL(n.data),a=Math.max(s,pos),b=Math.min(e,pos+L);if(a<b)todo.push([n,PH(n.data,a-pos),PH(n.data,b-pos)]);pos+=L;if(pos>=e)break}
   for(const [node,a,b] of todo){let t=node;if(a>0)t=t.splitText(a);if(b-a<t.data.length)t.splitText(b-a);const m=document.createElement('mark');m.className='hl'+(h&&h.k==='u'?' u':'');if(h&&h.c)m.style.setProperty('--c',h.c);m.dataset.h=hid;t.parentNode.insertBefore(m,t);m.appendChild(t)}
 };
+try{new MutationObserver(ms=>{for(const m of ms)for(const nd of m.addedNodes){if(nd.nodeType===1)zwjFix(nd);else if(nd.nodeType===3&&nd.parentElement)zwjFix(nd.parentElement)}}).observe(document.body,{childList:true,subtree:true})}catch(e){}
 const paintHL=()=>{if(!cur)return;for(const h of HL){if(h.issue!==cur.id)continue;const el=app.querySelector(`[data-b="${CSS.escape(h.b)}"]`);if(el)wrapRange(el,h.s,h.e,h.id,h)}};
 
 /* ---------- English labels ---------- */
@@ -1235,7 +1239,9 @@ const fxAudio=async(id,book,bid)=>{const box=$('fxau');if(!box)return;const D=aw
   $('fxplay').onclick=go;
   sel.onchange=()=>{localStorage.setItem(KP,sel.value);au.pause();loaded=-1;go()};
   $('fxjog').onclick=e=>{const b=e.target.closest('[data-j]');if(!b||!au.src)return;const j=+b.dataset.j;seek(j?Math.max(0,au.currentTime+j):start);au.play().catch(()=>{})}};
-const fxOpen=async(id,bid,spot,done)=>{let book,a,blk;try{book=await loadIssue(id);({a,blk}=fxBlock(book,bid))}catch(e){}if(!blk){say('Could not find that paragraph');return}
+const fxOpen=async(id,bid,spot,done)=>{let book,a,blk,err='';const look=async()=>{try{book=await loadIssue(id);({a,blk}=fxBlock(book,bid));
+    if(!blk&&book){const el=document.querySelector(`[data-b="${bid}"]`);const t=el&&el.textContent.replace(ZWJ,'').replace(/\s+/g,' ').trim().slice(0,40);if(t)for(const ar of book.articles||[]){const i=(ar.blocks||[]).findIndex(x=>x.x&&x.x.replace(/\s+/g,' ').includes(t));if(i>=0){a=ar;blk=ar.blocks[i];bid=`${ar.id}-${i}`;break}}}}catch(e){err=String(e&&e.message||e)}};
+  await look();if(!blk){mgReset();await look()}if(!blk){say('Could not find that paragraph'+(err?' ('+err+')':''));console.warn('fx',id,bid,err);return}
   const inMg=document.body.classList.contains('mgmode');const html=fxHTML(book,a,blk,bid,spot);
   if(inMg)mgDlg(`<div class="mgcard mgpad">${html}</div>`);else openSheet(html);
   const close=()=>{const au=$('fxaud');if(au){au.pause();au.removeAttribute('src')}inMg?mgClose():closeSheet()};$('fxno').onclick=close;if(/^bk-pp-/.test(id)){fxPdf(id,bid);fxAudio(id,book,bid)}if(FXSRC(id))fxSrc(id,blk);
@@ -1348,7 +1354,7 @@ const hlView=async()=>{
 };
 /* ---------- optional sign-in sync (Firebase, loaded only when used) ---------- */
 let syncP=null;
-const loadSync=()=>(GATED?null:Promise.reject(new Error('preview')))||syncP||(syncP=new Promise((res,rej)=>{if(window.PSync)return res(window.PSync);addEventListener('psync-ready',()=>{window.PSync.init({snapshot,mergeData,applyData,onRemote:()=>{if(!cur)route()}});window.PSync.on(async st=>{try{const e=st.user&&st.user.email;let a=false;if(e&&crypto.subtle){const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(e.toLowerCase())))].map(b=>b.toString(16).padStart(2,'0')).join('');a=ADMIN_HS.includes(h);localStorage.setItem('patrika.tod',a&&!TOD_NO.includes(h)?'1':'0')}localStorage.setItem('patrika.admin',a?'1':'0')}catch(err){}if(location.hash==='#sync')drawSync()});res(window.PSync)},{once:true});
+const loadSync=()=>(GATED?null:Promise.reject(new Error('preview')))||syncP||(syncP=new Promise((res,rej)=>{if(window.PSync)return res(window.PSync);addEventListener('psync-ready',()=>{{const P=window.PSync;const wrap=f=>{const g=P[f];if(typeof g!=='function'||g.__w)return;const w=async(...a)=>{try{return await g.apply(P,a)}catch(e){if(!/unauthenticated|permission/i.test(String(e&&(e.code||e.message))))throw e;try{await P.ready;await P.refresh()}catch(x){}await new Promise(r=>setTimeout(r,500));return await g.apply(P,a)}};w.__w=1;P[f]=w};['content','putContent','meta','setMeta'].forEach(wrap)}window.PSync.init({snapshot,mergeData,applyData,onRemote:()=>{if(!cur)route()}});window.PSync.on(async st=>{try{const e=st.user&&st.user.email;let a=false;if(e&&crypto.subtle){const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(e.toLowerCase())))].map(b=>b.toString(16).padStart(2,'0')).join('');a=ADMIN_HS.includes(h);localStorage.setItem('patrika.tod',a&&!TOD_NO.includes(h)?'1':'0')}localStorage.setItem('patrika.admin',a?'1':'0')}catch(err){}if(location.hash==='#sync')drawSync()});res(window.PSync)},{once:true});
   const sc=document.createElement('script');sc.src=SYNC_SRC;sc.onerror=()=>{syncP=null;rej(new Error('offline'))};document.head.appendChild(sc)}));
 const whenAgo=t=>{if(!t)return'not yet';const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':new Date(t).toLocaleString()};
 const drawSync=()=>{const box=$('syncbox');if(!box||!window.PSync)return;const st=PSync.state();
@@ -1531,10 +1537,10 @@ const segsOf=r=>{
   const segs=[];
   for(const el of app.querySelectorAll('[data-b]')){
     if(!r.intersectsNode(el))continue;
-    const len=el.textContent.length;
+    const tc=el.textContent.replace(ZWJ,''),len=tc.length;
     const st=el.contains(r.startContainer)?offsetIn(el,r.startContainer,r.startOffset):0;
     const en=el.contains(r.endContainer)?offsetIn(el,r.endContainer,r.endOffset):len;
-    if(en>st)segs.push({b:el.dataset.b,s:st,e:en,t:el.textContent.slice(st,en)});
+    if(en>st)segs.push({b:el.dataset.b,s:st,e:en,t:tc.slice(st,en)});
   }
   return segs.length&&segs.some(x=>x.t.trim())?segs:null;
 };
@@ -1605,7 +1611,7 @@ const snapR=(p0,p1)=>{const a=probe(...p0),b=probe(...p1);if(!a||!b)return null;
   while(so>0&&!ws.test(sn.data[so-1]))so--;while(eo<en.data.length&&!ws.test(en.data[eo]))eo++;r.setStart(sn,so);r.setEnd(en,eo);return r};
 /* Adjust: turn a highlight/underline back into a normal selection with handles; Save writes it again */
 let ADJ=null;
-const posAt=(el,off)=>{const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n,pos=0,last=null;while(n=w.nextNode()){last=n;if(pos+n.data.length>=off)return[n,off-pos];pos+=n.data.length}return last?[last,last.data.length]:[el,0]};
+const posAt=(el,off)=>{const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n,pos=0,last=null;while(n=w.nextNode()){last=n;const L=LL(n.data);if(pos+L>=off)return[n,PH(n.data,off-pos)];pos+=L}return last?[last,last.data.length]:[el,0]};
 const adjustHL=grp=>{grp=[...grp].sort((a,b)=>a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s);const f=grp[0],l=grp[grp.length-1];
   const ef=app.querySelector(`[data-b="${CSS.escape(f.b)}"]`),el=app.querySelector(`[data-b="${CSS.escape(l.b)}"]`);if(!ef||!el)return;
   grp.forEach(x=>unpaint(x.id));ADJ={old:grp,c:f.c||hlCol,k:f.k,tags:[...new Set(grp.flatMap(x=>x.tags||[]))],pen};if(pen)penSet(false);hideAct();
@@ -1836,10 +1842,10 @@ const inAK=(id,k='akshar')=>!!(pvIdx&&pvIdx.sections.some(x=>x.id===k&&x.subs.so
 const recordLast=()=>{const h=location.hash.slice(1);let sec=null,id=null;const m=h.match(/^issue-(.+?)(?:--.*)?$/);
   if(m){id=m[1];sec=isVB(id)?'granths':isND(id)?'nd':isSV(id)?'sv':/^bk-pp-/.test(id)?'pardarshi':/^bk-g-/.test(id)?'granths':inAK(id)?'akshar':inAK(id,'students')?'students':/^bk-/.test(id)?'paravani':'patrika'}
   else if(h.startsWith('fax-'))sec='faxes';else if(h.startsWith('pvd-'))sec='paravani';
-  if(!sec)return;let t=document.title.replace(/ · HP Aachaman$/,'');if(cur&&isPP(cur)&&cur.articles[0])t=cur.articles[0].title+'\n'+t;
+  if(!sec)return;let t=document.title.replace(/ · HP Aachaman$/,'');if(cur&&isPP(cur)&&cur.articles[0])t=cur.articles[0].title+'\n'+t;const bad=x=>!x||/^(HP Aachaman|Manage)/.test(x);if(bad(t)){const old=store.get('pv.recent',[]).find(x=>x.k===(id||h));if(old&&!bad(old.t))t=old.t;else if(/^bk-pp-\d+-\d+$/.test(id||''))t='Pravachan '+(+id.split('-').pop());else return}
   const it={h:m?'issue-'+id:h,id,sec,t,at:Date.now()};const ls=store.get('pv.lastsec',{});ls[sec]=it;store.set('pv.lastsec',ls);store.set('pv.lastany',it);
   const k=id||it.h;let R=store.get('pv.recent',[]).filter(x=>x.k!==k);R.unshift({...it,k});const gone=R.slice(10).map(x=>x.k);R=R.slice(0,10);store.set('pv.recent',R);if(gone.length){const d=store.get('pv.recdel',{});for(const g of gone)d[g]=Date.now();store.set('pv.recdel',d)}};
-const recRow=(x,home)=>{const tl=String(x.t||'').split('\n');const pc=x.id?libPct(x.id):0;const st=pc>=100?(home?'Read':'<span class="rdone">✓ Read</span>'):pc?pc+'% read':(x.sec==='faxes'?'':'Just opened');
+const recRow=(x,home)=>{const tl=String(x.t||'').split('\n');if(/^(HP Aachaman|Manage)/.test(tl[0])&&/^bk-pp-\d+-\d+$/.test(x.id||''))tl[0]='Pravachan '+(+x.id.split('-').pop());const pc=x.id?libPct(x.id):0;const st=pc>=100?(home?'Read':'<span class="rdone">✓ Read</span>'):pc?pc+'% read':(x.sec==='faxes'?'':'Just opened');
   const sn=SECN[x.sec]||'';const t1=String(tl[1]||'').split(' · ').filter(z=>z&&z!==sn&&z!==tl[0]).join(' · ');const sub=[sn,t1,st].filter(Boolean).join(' · ');const bar=pc&&pc<100?`<span class="rbar"><i style="width:${pc}%"></i></span>`:'';
   return home?`<a class="it" href="#${esc(x.h)}"><span class="tx"><b class="gu">${esc(tl[0])}</b><small>${sub}</small>${bar}</span><span aria-hidden="true">→</span></a>`
    :`<div class="row rrow"><a href="#${esc(x.h)}" style="flex:1;min-width:0;text-decoration:none;color:inherit"><b class="gu">${esc(tl[0])}</b><small>${sub}</small>${bar}</a><button class="vb rx" data-rdel="${esc(x.k)}" aria-label="Remove from Recent">×</button></div>`};
