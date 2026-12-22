@@ -668,11 +668,22 @@ Rules:
 - If a word is unreadable, write it as [?word?].
 - Return everything as one .txt file.`;
 const MON3=['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+/* Text copied from a page keeps the page's own line ends. If a pravachan looks like that (lines of one even width, many stopping mid-sentence), join its lines back into paragraphs. */
+const LEND=/[.!?’”"'…:॥।)\]*]$/;
+const unwrap=bl=>{const len=s=>s.replace(/\p{M}/gu,'').length,strip=b=>{if(!('gap' in b))return b;const {gap,...r}=b;return r},P=bl.filter(b=>b.k==='p');const same=()=>bl.map(strip);
+  if(P.length<8)return same();const L=P.map(b=>len(b.x)).sort((a,b)=>a-b),W=L[Math.floor(L.length*.9)],max=L[L.length-1];
+  if(W<25||W>130||max>W*1.35||L.filter(n=>n>=W*.75).length<L.length*.45||P.filter(b=>!LEND.test(b.x)).length<L.length*.35)return same();
+  const gaps=P.filter(b=>b.gap).length,useGap=gaps>0&&gaps<P.length*.6;const out=[];let pv=null;
+  for(const b of bl){const o=out[out.length-1];
+    const join=pv&&pv.k==='p'&&b.k==='p'&&!(useGap&&b.gap)&&!/^[•\-–*▪●]|^\(?[\d૦-૯]+[.)]\s/.test(b.x)&&(LEND.test(pv.x)?len(pv.x)>=W*.8:len(pv.x)>=W*.55);
+    if(join)o.x+=' '+b.x;else out.push({...strip(b)});pv=b}
+  return out};
 const parseTxt=(txt,fname)=>{txt=txt.replace(/\r/g,'').replace(/૫\.પૂ/g,'પ.પૂ');const secs=txt.split(/^### /m);const out=[];
   const mk=(head,body)=>{let [date,when,topic]=head.split('|').map(x=>(x||'').trim());let dt='',m=date.match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{4})$/);
     if(m)dt=`${+m[1]} ${MON3[+m[2]]} ${m[3]}`;else if(date){topic=topic||date}
     const title=(topic||fname||'Pravachan').split(/[,.]/)[0].trim().slice(0,80)||'Pravachan';
-    const blocks=body.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>/^સ્વાધ્યાય\s*[:ઃ]?$/.test(l)?{k:'h',x:'સ્વાધ્યાય'}:{k:'p',x:l});
+    let gap=false;const raw=[];for(const l0 of body.split('\n')){const l=l0.trim();if(!l){gap=true;continue}raw.push(/^સ્વાધ્યાય\s*[:ઃ]?$/.test(l)?{k:'h',x:'સ્વાધ્યાય'}:{k:'p',x:l,gap});gap=false}
+    const blocks=unwrap(raw);
     return {title,dt,when,blocks}};
   if(secs.length<2){out.push(mk('|'+'|'+(fname||''),txt))}else for(const s of secs.slice(1)){const i=s.indexOf('\n');out.push(mk(i<0?s:s.slice(0,i),i<0?'':s.slice(i+1)))}
   return out.filter(x=>x.blocks.length)};
@@ -903,7 +914,7 @@ const mgPvSave=async(c,f,it,title,sub,blocks)=>{const pk=packOf(it.id);const pac
   await mgPut([['books/'+pk+'.json',pack],[c==='pardarshi'?'pardarshi/index.json':'paravani/index.json',c==='pardarshi'?MG.pp:MG.pv]],'Edited '+title+' ('+f.name+')')};
 const mgSecAct=async(a,b)=>{const {c,f,L}=MGS;const x=L&&b.dataset.ix!=null?L.find(y=>y.ix===+b.dataset.ix):null;const isPV=c==='paravani'||!!OWN[c]||c==='pardarshi';const idxP=c==='pardarshi'?'pardarshi/index.json':'paravani/index.json',idxO=()=>c==='pardarshi'?MG.pp:MG.pv;
   if(a==='edit'&&x){if(isPV){const pack=await rawJ('books/'+packOf(x.id)+'.json');const ar=pack[x.id].articles[0];
-      mgEditDlg({head:'Edit pravachan',title:ar.title,sub:(ar.subs||[])[0]||'',subLabel:'Date line',text:bl2txt(ar.blocks),onSave:async(t,s,tx)=>{await mgPvSave(c,f,x.it,t,s,txt2bl(tx,ar.blocks));mgDrawItems()}})}
+      mgEditDlg({head:'Edit pravachan',title:ar.title,sub:(ar.subs||[])[0]||'',subLabel:'Date line',text:bl2txt(unwrap(ar.blocks)),onSave:async(t,s,tx)=>{await mgPvSave(c,f,x.it,t,s,txt2bl(tx,ar.blocks));mgDrawItems()}})}
     else if(c==='granths'&&!VBK(f.key)){const bk=await rawJ('books/'+f.key+'.json');const ar=bk.articles[x.ix];mgEditDlg({head:'Edit chapter',title:ar.title,text:bl2txt(ar.blocks),onSave:async(t,s,tx)=>{ar.title=t;ar.blocks=txt2bl(tx,ar.blocks);await mgPut([['books/'+f.key+'.json',bk]],'Edited '+f.name+' · '+t);mgDrawItems()}})}
     else{const d=await rawJ('sv/'+f.key+'.json');const bl=d.articles[0].blocks;mgEditDlg({head:'Edit '+x.title,text:bl[x.ix].x,single:1,onSave:async(t,s,tx)=>{bl[x.ix].x=tx.replace(/\s*\n\s*/g,' ').trim();await mgPut([['sv/'+f.key+'.json',d]],'Edited '+(c==='nd'?'Nididhyaas ':f.name+' · ')+x.title);mgDrawItems()}})}return}
   if(a==='rmi'&&x){if(!mgTwice(b))return;mgBusy(b,1,'Removing…');try{
