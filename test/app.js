@@ -1171,7 +1171,7 @@ const fxSave=async(id,bid,nx,spot)=>{const {p,book,file}=await fxFile(id);const 
   return true};
 const fxHTML=(book,a,blk,bid,spot)=>{const o=spot&&spot.orig||blk.o;
   return `<div class="fx"><h3>Fix this line</h3><p class="fxmeta">${esc(book.name||'')}${a.title?' · <span class="gu">'+esc(a.title)+'</span>':''} · paragraph ${+bid.split('-')[1]+1}</p>
-  <label class="fxcap on" for="fxta">IN THE APP (edit here)</label><textarea id="fxta" class="gu" rows="6">${esc(blk.x)}</textarea>
+  <label class="fxcap on" for="fxta">IN THE APP (edit here)</label><textarea id="fxta" class="gu" rows="6">${esc(blk.x)}</textarea><div class="fxtl"><label for="fxen">Type in English</label><input id="fxen" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="e.g. nishtha"><div id="fxch" class="fxch" aria-live="polite"></div></div>
   <div class="fxcap">ORIGINAL SOURCE TEXT</div>${o&&o!==blk.x?`<div class="fxo gu">${fxMark(o,blk.x)}</div><p class="fxhint">Yellow = words the computer changed or could not read.</p>`:`<p class="fxhint">Same as the app: the computer did not change this paragraph.</p>`}
   ${/^bk-pp-/.test(book.id||'')?'<div id="fxpdf" class="fxpdf"></div><div id="fxau" class="fxau"></div>':''}
   ${FXSRC(book.id||'')?'<div id="fxpdf" class="fxpdf"></div>':''}
@@ -1239,12 +1239,32 @@ const fxAudio=async(id,book,bid)=>{const box=$('fxau');if(!box)return;const D=aw
   $('fxplay').onclick=go;
   sel.onchange=()=>{localStorage.setItem(KP,sel.value);au.pause();loaded=-1;go()};
   $('fxjog').onclick=e=>{const b=e.target.closest('[data-j]');if(!b||!au.src)return;const j=+b.dataset.j;seek(j?Math.max(0,au.currentTime+j):start);au.play().catch(()=>{})}};
+/* English letters -> Gujarati words for the Fix box (Google Input Tools, local fallback) */
+const TLC={kSh:'ક્ષ',Gy:'જ્ઞ',x:'ક્ષ',GY:'જ્ઞ',gny:'જ્ઞ',chh:'છ',Ch:'છ',kh:'ખ',gh:'ઘ',ch:'ચ',jh:'ઝ',Th:'ઠ',Dh:'ઢ',th:'થ',dh:'ધ',ph:'ફ',bh:'ભ',Sh:'ષ',sh:'શ',k:'ક',g:'ગ',c:'ક',j:'જ',z:'ઝ',T:'ટ',D:'ડ',N:'ણ',t:'ત',d:'દ',n:'ન',p:'પ',f:'ફ',b:'બ',m:'મ',y:'ય',r:'ર',l:'લ',L:'ળ',v:'વ',w:'વ',s:'સ',h:'હ',q:'ક'};
+const TLV=[['aa','આ','ા'],['A','આ','ા'],['ai','ઐ','ૈ'],['au','ઔ','ૌ'],['ee','ઈ','ી'],['ii','ઈ','ી'],['I','ઈ','ી'],['oo','ઊ','ૂ'],['uu','ઊ','ૂ'],['U','ઊ','ૂ'],['RRi','ઋ','ૃ'],['Ru','ઋ','ૃ'],['a','અ',''],['i','ઇ','િ'],['u','ઉ','ુ'],['e','એ','ે'],['o','ઓ','ો']];
+const tlLocal=w=>{let o='',i=0,pc=false;const CK=Object.keys(TLC).sort((a,b)=>b.length-a.length);
+  while(i<w.length){if(w[i]==='M'||(w[i]==='n'&&pc===false&&i>0&&/[kgcjtdpbmTD]/.test(w[i+1]||'')&&o)){o+='ં';i++;pc=false;continue}
+    const v=TLV.find(x=>w.startsWith(x[0],i));if(v){o+=pc?v[2]:v[1];i+=v[0].length;pc=false;continue}
+    const c=CK.find(k=>w.startsWith(k,i));if(c){if(pc)o+='્';o+=TLC[c];i+=c.length;pc=true;continue}
+    o+=w[i];i++;pc=false}return o};
+let TLN=0;const tlGoogle=w=>new Promise((res,rej)=>{const cb='__tl'+(++TLN);const sc=document.createElement('script');const t=setTimeout(()=>{done();rej(new Error('slow'))},2500);
+  const done=()=>{clearTimeout(t);delete window[cb];sc.remove()};window[cb]=d=>{done();try{res(d[1][0][1])}catch(e){rej(e)}};sc.onerror=()=>{done();rej(new Error('net'))};
+  sc.src='https://inputtools.google.com/request?text='+encodeURIComponent(w)+'&itc=gu-t-i0-und&num=6&cp=0&cs=1&ie=utf-8&oe=utf-8&app=hpa&cb='+cb;document.head.appendChild(sc)});
+const fxTL=()=>{const ta=$('fxta'),en=$('fxen'),ch=$('fxch');if(!ta||!en)return;let sel=[ta.selectionStart,ta.selectionEnd],tm=0,list=[];
+  const keep=()=>{sel=[ta.selectionStart,ta.selectionEnd]};['select','keyup','mouseup','touchend','input','blur'].forEach(e=>ta.addEventListener(e,keep));
+  const draw=()=>{ch.innerHTML=list.map((w,i)=>`<button type="button" class="gu${i?'':' on'}" data-i="${i}">${esc(w)}</button>`).join('')};
+  const put=w=>{let [a,b]=sel;const v=ta.value;if(a==null){a=b=v.length}if(a===b&&a>0&&!/\s/.test(v[a-1]))w=' '+w;ta.value=v.slice(0,a)+w+v.slice(b);const c=a+w.length;sel=[c,c];try{ta.setSelectionRange(c,c)}catch(e){}en.value='';list=[];draw();en.focus()};
+  const look=async()=>{const w=en.value.trim();if(!w){list=[];draw();return}const loc=tlLocal(w);list=[loc];draw();
+    try{const g=await tlGoogle(w);if(en.value.trim()!==w)return;list=[...new Set([...(g||[]),loc])].slice(0,6);draw()}catch(e){}};
+  en.oninput=()=>{clearTimeout(tm);tm=setTimeout(look,220)};
+  en.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&list.length&&en.value.trim()){e.preventDefault();put(list[0])}};
+  ch.onclick=e=>{const b=e.target.closest('[data-i]');if(b)put(list[+b.dataset.i])}};
 const fxOpen=async(id,bid,spot,done)=>{let book,a,blk,err='';const look=async()=>{try{book=await loadIssue(id);({a,blk}=fxBlock(book,bid));
     if(!blk&&book){const el=document.querySelector(`[data-b="${bid}"]`);const t=el&&el.textContent.replace(ZWJ,'').replace(/\s+/g,' ').trim().slice(0,40);if(t)for(const ar of book.articles||[]){const i=(ar.blocks||[]).findIndex(x=>x.x&&x.x.replace(/\s+/g,' ').includes(t));if(i>=0){a=ar;blk=ar.blocks[i];bid=`${ar.id}-${i}`;break}}}}catch(e){err=String(e&&e.message||e)}};
   await look();if(!blk){mgReset();await look()}if(!blk){say('Could not find that paragraph'+(err?' ('+err+')':''));console.warn('fx',id,bid,err);return}
   const inMg=document.body.classList.contains('mgmode');const html=fxHTML(book,a,blk,bid,spot);
   if(inMg)mgDlg(`<div class="mgcard mgpad">${html}</div>`);else openSheet(html);
-  const close=()=>{const au=$('fxaud');if(au){au.pause();au.removeAttribute('src')}inMg?mgClose():closeSheet()};$('fxno').onclick=close;if(/^bk-pp-/.test(id)){fxPdf(id,bid);fxAudio(id,book,bid)}if(FXSRC(id))fxSrc(id,blk);
+  const close=()=>{const au=$('fxaud');if(au){au.pause();au.removeAttribute('src')}inMg?mgClose():closeSheet()};$('fxno').onclick=close;fxTL();if(/^bk-pp-/.test(id)){fxPdf(id,bid);fxAudio(id,book,bid)}if(FXSRC(id))fxSrc(id,blk);
   $('fxok').onclick=async e=>{const b=e.target,nx=$('fxta').value.replace(/\s+$/,'');b.disabled=true;b.textContent='Saving…';
     try{await fxSave(id,bid,nx,spot);close();say('Saved for everyone');if(done)done();else{const el=app.querySelector(`[data-b="${CSS.escape(bid)}"]`);if(el)el.textContent=nx}}catch(z){$('fxinfo').textContent='Could not save: '+MGERR(z);b.disabled=false;b.textContent='Save for everyone'}}};
 /* Manage > Review list */
