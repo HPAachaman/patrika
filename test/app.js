@@ -1,7 +1,7 @@
 {
 'use strict';
 const $=id=>document.getElementById(id);
-const app=$('app'),act=$('act'),sheet=$('sheet'),panel=$('panel'),toast=$('toast');
+const WD={on:false,two:false};const app=$('app'),act=$('act'),sheet=$('sheet'),panel=$('panel'),toast=$('toast');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}if(window.PSync&&SYNCED.includes(k))window.PSync.touch()}};
 const GATED=/(^|\.)hpaachaman\.github\.io$/.test(location.hostname)||localStorage.getItem('hpa.gate')==='1';let GEN=GATED&&store.get('pv.gen',false);let HIDE=new Set(GATED?(store.get('pv.hide',[])||[]):[]);const hidH=h=>{h=String(h||'');for(const x of HIDE)if(h.includes('bk-pv-'+x+'-'))return true;return false};
@@ -289,7 +289,13 @@ const TI={
  students:'<path d="M2 9.5l10-5 10 5-10 5z"/><path d="M6 11.5v4.5c3.5 2.5 8.5 2.5 12 0v-4.5M22 9.5v5.5"/>',
  home:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
  search:'<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
- hl:'<path d="M4 20h5l10-10-5-5L4 15z"/>'};
+ hl:'<path d="M4 20h5l10-10-5-5L4 15z"/>',
+ prasang:'<path d="M5 4h11l3 3v13H5z"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4"/>',
+ phone:'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+ wide:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 5v12M8 21h8"/>',
+ help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01"/>',
+ user:'<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>',
+ manage:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'};
 const tsvg=(k,w=26)=>`<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TI[k]}</svg>`;
 const I={
  back:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -410,11 +416,12 @@ const libraryView=async(mode)=>{
     ${ppx?`<a class="sec" data-sec="pardarshi" href="#pardarshi"><span class="cover ti ppc" aria-hidden="true">${tsvg('pardarshi')}</span><span style="flex:1"><b>Pardarshi Paravani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${pvx&&pvx.sections.some(x=>x.id==='akshar')?`<a class="sec" data-sec="akshar" href="#akshar"><span class="cover ti pvc" aria-hidden="true">${tsvg('paravani')}</span><span style="flex:1"><b>Akshar Vani</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
     ${pvx&&pvx.sections.some(x=>x.id==='students')?`<a class="sec" data-sec="students" href="#students"><span class="cover ti stc" aria-hidden="true">${tsvg('students')}</span><span style="flex:1"><b>Gosthis to Students</b></span><span class="arr" aria-hidden="true">→</span></a>`:''}
-    <a class="sec" data-sec="granths" href="#granths"><span class="cover ti grc" aria-hidden="true">${tsvg('granths')}</span><span style="flex:1"><b>Granths</b></span><span class="arr" aria-hidden="true">→</span></a></div>`;
+    <a class="sec" data-sec="granths" href="#granths"><span class="cover ti grc" aria-hidden="true">${tsvg('granths')}</span><span style="flex:1"><b>Granths</b></span><span class="arr" aria-hidden="true">→</span></a>
+    <a class="sec wonly" href="#prasang"><span class="cover ti prc" aria-hidden="true">${tsvg('prasang')}</span><span style="flex:1"><b>Prasangs</b></span></a></div>`;
   const svlast=store.get('pv.svlast',null),svlp=svx&&svlast&&svx.prakarans.find(p=>p.id===svlast);
   const svc=svlp?`<a class="row svcont" href="#issue-${esc(svlp.id)}"><span style="flex:1"><small>Continue Swamini Vato · ${pct(svlp.id)}% read</small><b class="en">${esc(svlp.name)}</b></span><span aria-hidden="true">→</span></a>`:'';
-  app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><div class="gdate" id="gdate"${GCAL?'':' hidden'}>${gdHtml()}</div><i></i></div></div>
-  <div class="wrap">${offlineNote()}${tod}${fod}${main}${secs}${installCard()}
+  app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><div class="gdate" id="gdate"${GCAL?'':' hidden'}>${gdHtml()}</div><a class="find wonly" href="#search">${tsvg('search',20)}Search everything</a><i></i></div></div>
+  <div class="wrap homew">${offlineNote()}<div class="hl">${tod}${fod}</div><div class="hr">${main}</div>${secs}${installCard()}
   <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${(hlGroups().length+LIKES.length)||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>Everything</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
   <div class="foot"><a href="#sync">${GATED?'Your account':'Sync across devices'}</a> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#manage"><b>Manage</b></a>':''):isFixer()?' · <a href="#manage/review"><b>Review list</b></a>':''}</div></div>`;
   document.title='HP Aachaman';if(!GCAL)gdFill();
@@ -488,7 +495,7 @@ const issueView=async(id,opt={})=>{
     ${pu?`<div class="vnav">${older?`<a class="ib" data-nav="prev" href="#issue-${esc(older.id)}" aria-label="Previous prasang">←</a>`:'<span class="ib edge" aria-hidden="true">←</span>'}<a class="vmid" href="#purva">${puNo(is)} / ${lastNo}</a>${newer?`<a class="ib" data-nav="next" href="#issue-${esc(newer.id)}" aria-label="Next prasang">→</a>`:'<span class="ib edge" aria-hidden="true">→</span>'}</div><div class="foot"></div></div>`:`<div class="end">End of ${esc(sv&&!isND(is)?'Prakaran '+svNum(is):issueName(is))}</div>
     <div class="issnav">${older?`<a data-nav="prev" href="#issue-${esc(older.id)}"><small>${sv||pp?'← Previous':'← Older issue'}</small><b>${esc(issueName(older))}</b></a>`:'<span></span>'}${newer?`<a data-nav="next" href="#issue-${esc(newer.id)}" style="text-align:end"><small>${sv||pp?'Next →':'Newer issue →'}</small><b>${esc(issueName(newer))}</b></a>`:'<span></span>'}</div></div>`}`;
   document.title=issueName(is)+' · HP Aachaman';
-  paintHL();
+  paintHL();wideView();
 };
 const svArts=is=>{const a=is.articles[0],gs=[];let pre=[];
   a.blocks.forEach((b,i)=>{const h=blockHTML(b,a.id+'-'+i);if(b.n){gs.push({n:b.n,html:pre.join('')+h});pre=[]}else if(b.k==='h'||pre.length||!gs.length)pre.push(h);else gs[gs.length-1].html+=h});
@@ -503,7 +510,7 @@ const showVat=(n,top=true)=>{if(!cur||!isSV(cur))return;const k=svN.indexOf(n);i
   const m=$('vmid');if(m)m.innerHTML=`Vat ${n} <small>of ${svN.length}</small>`;
   app.querySelectorAll('[data-vstep]').forEach(b=>{const d=+b.dataset.vstep;const end=d<0?k===0:k===svN.length-1;b.classList.toggle('edge',end)});
   app.querySelectorAll('.end,.issnav').forEach(e=>e.style.display=k!==svN.length-1?'none':'');
-  if(top){const sec=app.querySelector(`section.vatc[data-v="${n}"]`);if(sec){const y=sec.getBoundingClientRect().top+scrollY-62;scrollTo(0,k===0?0:Math.max(0,y))}}onScroll()};
+  if(top&&twoOn())twoBox().scrollLeft=0;else if(top){const sec=app.querySelector(`section.vatc[data-v="${n}"]`);if(sec){const y=sec.getBoundingClientRect().top+scrollY-62;scrollTo(0,k===0?0:Math.max(0,y))}}onScroll()};
 const vatForBlock=b=>{const el=app.querySelector(`[data-b="${CSS.escape(b)}"]`);const s=el&&el.closest('section.vatc');return s?+s.dataset.v:null};
 const stepVat=d=>{if(!cur||!isSV(cur))return;const k=svAt+d;
   if(k<0){const p=svNum(cur)-1;if(p>=1&&!isND(cur)){location.hash='issue-sv-'+String(p).padStart(2,'0')}else say('This is the first vat');return}
@@ -531,7 +538,7 @@ addEventListener('keydown',e=>{if(!cur||!isSV(cur)||sheet.classList.contains('on
 const restoreReading=id=>{
   if(isSV(id)){const p=store.get(K.pos,{})[id];const n=(p&&vatForBlock(p.b))||svN[0];showVat(n);return Promise.resolve()}
   const fr=document.fonts&&document.fonts.ready||Promise.resolve();
-  return fr.then(()=>new Promise(res=>requestAnimationFrame(()=>{const p=store.get(K.pos,{})[id];const el=p&&app.querySelector(`[data-b="${CSS.escape(p.b)}"]`);if(el){el.scrollIntoView({block:'start'});scrollBy(0,p.d||0)}else scrollTo(0,0);onScroll();res()})));
+  return fr.then(()=>new Promise(res=>requestAnimationFrame(()=>{const p=store.get(K.pos,{})[id];const el=p&&app.querySelector(`[data-b="${CSS.escape(p.b)}"]`);if(el){toEl(el);scrollBy(0,p.d||0)}else scrollTo(0,0);onScroll();res()})));
 };
 
 const GUM=['જાન્યુઆરી','ફેબ્રુઆરી','માર્ચ','એપ્રિલ','મે','જૂન','જુલાઈ','ઓગસ્ટ','સપ્ટેમ્બર','ઓક્ટોબર','નવેમ્બર','ડિસેમ્બર'];
@@ -1457,6 +1464,7 @@ const helpView=()=>{
   <h3>What's inside</h3><p><b>Patrika</b>: the monthly issues. <b>Swamini Vato</b>: all 16 Prakarans, with word meanings and an Index. <b>Jaga Bhakta ni Vato</b>: the whole book in five parts; tap a word with a dotted line to read the book’s footnote. <b>Nididhyaas Vaato</b>. <b>Purvashram’s Prasango</b>: Swamishree’s prasangs, one per page. <b>Faxes</b> from Swamishree. <b>Paravani</b>: gosthis and Sadhak Shibirs. <b>Pardarshi Paravani</b>. <b>Akshar Vani</b>: Guruhari's pravachans. <b>Granths</b>: the books.</p>
   <h3>Add it to your home screen</h3><p><b>iPhone:</b> open the link in Safari, tap Share ${I.ios}, then <b>Add to Home Screen</b>.<br><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.<br>After that it opens like an app. Anything you have opened once can be read again without internet.</p>
   <h3>Reading</h3><p>Everything reads top to bottom in one column, and the app remembers where you stopped. The <b>Continue</b> card on Home takes you back to the last thing you read. In an issue or a book, tap ${I.list} for the contents. A pravachan has ← Previous and Next → at the end.</p>
+  <h3>On a computer</h3><p>In a wide window the sections stay in a menu on the left, and the list stays beside the text. <b>Two pages</b> opens the text like a book: turn pages with the ← → keys. <b>Phone layout</b> in the menu goes back to the narrow look, and <b>Wide layout</b> at the bottom brings the wide one back. The app remembers your choice on each computer.</p>
   <h3>Swamini Vato and Nididhyaas</h3><p>Each vat shows on its own screen: tap ← → at the bottom, swipe, or use the arrow keys. Tap the vat number to jump to any vat. In Swamini Vato, words with a dotted line under them have a meaning: tap one to read it. The <b>Index</b> at the top of the Swamini Vato list has the word meanings, people, prasangs, topics, Swami's words about himself, Yogi Vani and lists.</p>
   <h3>Like, Favourite, Highlight and Tags</h3><p><b>♡ Like</b> keeps a vat, a pravachan or a fax. <b>☆ Favourite</b> is for up to 10 things you are studying now; the Favourites tab opens them in one tap. <b>Highlight</b>: press and hold a word, drag over the lines you want, pick a colour, then tap Highlight. <b>Underline</b>: with an Apple Pencil, just draw a line under the words. With a finger, tap the pen button at the top first (two fingers scroll), then tap Done. Keep your finger down to go on to the next line. Right after, ↶ Undo removes it and Adjust gives you handles to change where it starts and ends. <b>Tags</b> are your own topics, so you can find things later. Likes, highlights and tags all show under <b>Highlights</b>.</p>
   <h3>Search</h3><p>Search looks through everything, or pick one section. Type a word, a year (1984), a month (Dec 1978) or a place (Ukai). Common words like સ્વામીજી appear almost everywhere, so add a second word.</p>
@@ -1487,12 +1495,12 @@ pill.addEventListener('click',e=>{const b=e.target.closest('[data-pill]');if(!b|
 const findTarget=t=>/^v\d+$/.test(t)?app.querySelector('#'+t):/^a\d+-\d+$/.test(t)?app.querySelector(`[data-b="${CSS.escape(t)}"]`):$(t);
 const jump=(t,mark)=>{if(cur&&isSV(cur)){const n=/^v\d+$/.test(t)?+t.slice(1):/^a\d+-\d+$/.test(t)?vatForBlock(t):null;if(n){showVat(n);if(/^v\d+$/.test(t)){return}}}
   const el=findTarget(t);if(!el)return;
-  if(/^a\d+-\d+$/.test(t)){el.scrollIntoView({block:'start'});scrollBy(0,-Math.round(innerHeight*0.18));if(mark){app.querySelectorAll('.landed').forEach(e=>e.classList.remove('landed'));el.classList.add('landed')}}
-  else{el.scrollIntoView({block:'start'});if(t.startsWith('pg-'))scrollBy(0,-110);if(/^v\d+$/.test(t))scrollBy(0,-70)}onScroll()};
+  if(/^a\d+-\d+$/.test(t)){toEl(el);scrollBy(0,-Math.round(innerHeight*0.18));if(mark){app.querySelectorAll('.landed').forEach(e=>e.classList.remove('landed'));el.classList.add('landed')}}
+  else{toEl(el);if(t.startsWith('pg-'))scrollBy(0,-110);if(/^v\d+$/.test(t))scrollBy(0,-70)}onScroll()};
 const route=async()=>{
   flushPos();if(Date.now()-(say.at||0)>500){clearTimeout(say.t);toast.style.display='none'}
   hideAct();closeSheet();stopSpeak();
-  if(curHash!==null)scrollMem[curHash]=scrollY;
+  if(curHash!==null){if(twoOn())delete scrollMem[curHash];else scrollMem[curHash]=scrollY}
   const h=location.hash.slice(1);
   const isBack=stack.length>1&&stack[stack.length-2]===h;
   const from=stack[stack.length-1];
@@ -1537,7 +1545,7 @@ const route=async()=>{
       if(!(cur&&cur.id===id&&app.querySelector('[data-b]')))await issueView(id,{jump:!!block});
       await (document.fonts&&document.fonts.ready||Promise.resolve());
       if(t){jump(t,block);history.replaceState(null,'','#issue-'+id);stack[stack.length-1]='issue-'+id;curHash='issue-'+id;saveNav()}
-      else if(isBack&&scrollMem[h]!=null&&!isSV(id)){scrollTo(0,scrollMem[h]);onScroll()}
+      else if(isBack&&scrollMem[h]!=null&&!isSV(id)&&!twoOn()){scrollTo(0,scrollMem[h]);onScroll()}
       else await restoreReading(id);
       return;
     }
@@ -1559,15 +1567,16 @@ addEventListener('offline',()=>{if(!cur&&(curHash==='library'||!curHash))library
 const curVat=()=>{let v=null;for(const p of app.querySelectorAll('p.vat')){if(p.getBoundingClientRect().top<innerHeight*.4)v=p.id.slice(1);else break}return v};
 let posT;
 let lastY=0;const onScroll=()=>{
-  {const y=scrollY,b=document.body;if(!cur||y<80||y<lastY-8)b.classList.remove('immerse');else if(y>lastY+8&&!sheet.classList.contains('on'))b.classList.add('immerse');if(Math.abs(y-lastY)>8)lastY=y}
-  const p=$('prog');let pc=0;if(p){const d=document.documentElement,max=d.scrollHeight-innerHeight;pc=cur&&isSV(cur)&&svN.length?Math.round((svAt+1)/svN.length*100):max>0?Math.min(100,Math.round(scrollY/max*100)):0;p.style.width=pc+'%'}
+  const T2=twoOn()?twoFix():null;
+  {const y=scrollY,b=document.body;if(WD.on||!cur||y<80||y<lastY-8)b.classList.remove('immerse');else if(y>lastY+8&&!sheet.classList.contains('on'))b.classList.add('immerse');if(Math.abs(y-lastY)>8)lastY=y}
+  const p=$('prog');let pc=0;if(p){const d=document.documentElement,max=d.scrollHeight-innerHeight;pc=cur&&isSV(cur)&&svN.length?Math.round((svAt+1)/svN.length*100):T2?(T2.n>1?Math.round(T2.k/(T2.n-1)*100):0):max>0?Math.min(100,Math.round(scrollY/max*100)):0;p.style.width=pc+'%'}
   if(!cur)return;
-  let here=null;for(const s of app.querySelectorAll('section.art')){if(s.getBoundingClientRect().top<120)here=s.id}
+  const here=artHere();listMark(here);
   const a=here&&cur.articles.find(x=>x.id===here);const bs=$('bs');if(bs)bs.textContent=(isSV(cur)?(svN.length?'Vat '+svN[svAt]+' of '+svN.length+' · ':''):(a?a.title+' · ':'Contents · '))+pc+'% read';
   if(jumpCtx)return; // don't move the reader's own place while visiting a story
   clearTimeout(posT);posFn=()=>{posFn=null;
-    const bl=app.querySelectorAll('[data-b]');let pick=null;
-    for(const el of bl){const r=el.getBoundingClientRect();if(r.bottom>64){pick={b:el.dataset.b,d:Math.round(64-r.top)};break}}
+    const bl=app.querySelectorAll('[data-b]');let pick=T2?twoPick():null;
+    if(!T2)for(const el of bl){const r=el.getBoundingClientRect();if(r.bottom>64){pick={b:el.dataset.b,d:Math.round(64-r.top)};break}}
     if(cur&&isSV(cur)){const sec=app.querySelector('section.vatc:not([hidden]) [data-b]');if(sec)pick={b:sec.dataset.b,d:0}}
     if(!pick)return;const all=store.get(K.pos,{});pick.pc=pc;pick.t=Date.now();if(pc>=97&&!(all[cur.id]&&all[cur.id].done))hit('fin_'+cur.id);if(pc>=97||(all[cur.id]&&all[cur.id].done))pick.done=true;all[cur.id]=pick;store.set(K.pos,all);
   };posT=setTimeout(()=>posFn&&posFn(),300);
@@ -1731,8 +1740,8 @@ const lookSheet=()=>{
   <p class="hint" style="margin-top:16px">Font</p><div class="fonts">${fontsHere().map(([k,l,f])=>`<button data-font="${k}"${rfont===k?' class="on"':''} aria-pressed="${rfont===k}"><i style='font-family:${f}'>કલ્યાણ</i>${l}</button>`).join('')}</div>
   <div class="btns" style="grid-template-columns:1fr;margin-top:16px"><button data-x="close">Done</button></div>`);
   panel.querySelector('[data-x="close"]').addEventListener('click',closeSheet);
-  panel.querySelector('.lsp').addEventListener('click',e=>{const b=e.target.closest('[data-lsp]');if(!b)return;const p=store.get(K.pos,{});setLsp(+b.dataset.lsp);lookSheet();if(cur&&p[cur.id]&&!jumpCtx){const el=app.querySelector(`[data-b="${CSS.escape(p[cur.id].b)}"]`);el&&el.scrollIntoView({block:'start'})}});
-  panel.querySelector('.fonts').addEventListener('click',e=>{const b=e.target.closest('[data-font]');if(!b)return;rfont=b.dataset.font;store.set('patrika.font',rfont);applyFont();lookSheet()});
+  panel.querySelector('.lsp').addEventListener('click',e=>{const b=e.target.closest('[data-lsp]');if(!b)return;const p=store.get(K.pos,{});setLsp(+b.dataset.lsp);lookSheet();if(cur&&p[cur.id]&&!jumpCtx){const el=app.querySelector(`[data-b="${CSS.escape(p[cur.id].b)}"]`);el&&toEl(el)}});
+  panel.querySelector('.fonts').addEventListener('click',e=>{const b=e.target.closest('[data-font]');if(!b)return;rfont=b.dataset.font;store.set('patrika.font',rfont);applyFont();lookSheet();if(twoOn())rePlace()});
 };
 /* ---------- share a quote as an image ---------- */
 const wrapLines=(ctx,text,W)=>{const out=[];for(const para of text.split('\n')){const words=para.split(/\s+/).filter(Boolean);let line=[];
@@ -1815,7 +1824,7 @@ const drawPlayer=()=>{document.body.classList.toggle('playing',!!spk);if(!spk){p
   player.innerHTML=`<button data-sp="toggle" aria-label="${spk.paused?'Play':'Pause'}">${spk.paused?'▶':'❚❚'}</button><span class="pl">${spk.paused?'Paused':'Reading'}<small>No sound? Silent mode off</small></span><button data-sp="voice" aria-label="Voice">Voice</button><button data-sp="rate" aria-label="Speed">${spk.rate}×</button><button data-sp="stop" aria-label="Stop">■</button>`;
   player.classList.add('on')};
 const mark=()=>{app.querySelectorAll('.speaking').forEach(e=>e.classList.remove('speaking'));const el=spk&&spk.els[spk.i];if(!el)return;{const sc=el.closest('section.vatc');if(sc&&sc.hidden)showVat(+sc.dataset.v,true)}el.classList.add('speaking');
-  const r=el.getBoundingClientRect();if(r.top<70||r.top>innerHeight*0.6)el.scrollIntoView({block:'start',behavior:'smooth'})};
+  const r=el.getBoundingClientRect();if(twoOn()){toEl(el);return}if(r.top<70||r.top>innerHeight*0.6)el.scrollIntoView({block:'start',behavior:'smooth'})};
 const speakNext=()=>{
   if(!spk||spk.paused)return;
   while(spk.i<spk.els.length&&spk.c>=spk.chunks.length){spk.i++;spk.c=0;spk.chunks=spk.els[spk.i]?chunksOf(spk.els[spk.i].textContent):[];if(spk.chunks.length)mark()}
@@ -1866,7 +1875,7 @@ addEventListener('pagehide',stopSpeak);
 document.addEventListener('click',e=>{
   if(e.target.closest('[data-back]')){e.preventDefault();goBack();return}
   const g=e.target.closest('[data-goto]');if(g&&cur){e.preventDefault();closeSheet();if(jumpCtx)endJump();jump(g.dataset.goto,false);return}
-  const f=e.target.closest('[data-fs]');if(f){const p=store.get(K.pos,{});setFs(fs+ +f.dataset.fs);if(sheet.classList.contains('on')&&panel.querySelector('.themes'))lookSheet();if(cur&&p[cur.id]&&!jumpCtx){const el=app.querySelector(`[data-b="${CSS.escape(p[cur.id].b)}"]`);el&&el.scrollIntoView({block:'start'})}return}
+  const f=e.target.closest('[data-fs]');if(f){const p=store.get(K.pos,{});setFs(fs+ +f.dataset.fs);if(sheet.classList.contains('on')&&panel.querySelector('.themes'))lookSheet();if(cur&&p[cur.id]&&!jumpCtx){const el=app.querySelector(`[data-b="${CSS.escape(p[cur.id].b)}"]`);el&&toEl(el)}return}
   const td=e.target.closest('[data-tod]');if(td&&todNow){shareQuote(todNow.t,{by:todNow.by,title:todNow.title,name:todNow.name});return}
   if(e.target.closest('[data-noinstall]')){store.set('patrika.noinstall',true);const c=app.querySelector('.install');c&&c.remove();return}
   if(e.target.closest('#instbtn')&&installEvt){installEvt.prompt();installEvt.userChoice.finally(()=>{installEvt=null;const c=app.querySelector('.install');c&&c.remove()});return}
@@ -1878,7 +1887,7 @@ document.addEventListener('click',e=>{
   const lk=e.target.closest('[data-do="look"]');if(lk){lookSheet();return}
   const th=e.target.closest('[data-theme-set]');if(th){setTheme(th.dataset.themeSet);lookSheet();return}
   const d=e.target.closest('[data-do="index"]');if(d&&cur){
-    let here=null;for(const s of app.querySelectorAll('section.art')){if(s.getBoundingClientRect().top<120)here=s.id}
+    const here=artHere();
     if(isSV(cur)){let v=null;for(const p of app.querySelectorAll('p.vat')){if(p.getBoundingClientRect().top<innerHeight*.4)v=p.id;else break}
       openSheet(`<h3>${isND(cur)?issueName(cur):'Prakaran '+svNum(cur)} · go to vat</h3><p class="hint">${esc(cur.theme)}</p>${vatGrid(cur)}<div class="btns" style="grid-template-columns:1fr"><button data-x="close">Close</button></div>`);
       panel.querySelector('[data-x="close"]').addEventListener('click',closeSheet);const h=v&&panel.querySelector(`[data-goto="${v}"]`);if(h){h.classList.add('here');h.scrollIntoView({block:'center'})}return}
@@ -1888,9 +1897,9 @@ document.addEventListener('click',e=>{
 });
 const SECN={patrika:'Patrika',sv:'Swamini Vato',nd:'Nididhyaas Vaato',faxes:'Faxes',paravani:'Paravani',akshar:'Akshar Vani',students:'Gosthis to Students',jaga:'Jaga Bhakta ni Vato',purva:OWN.purva,pardarshi:'Pardarshi Paravani',granths:'Granths'};
 const inAK=(id,k='akshar')=>!!(pvIdx&&pvIdx.sections.some(x=>x.id===k&&x.subs.some(u=>(u.items||[]).some(i=>i.id===id))));
+const secOf=h=>{const m=h.match(/^issue-(.+?)(?:--.*)?$/),id=m&&m[1];return m?(isVB(id)?'granths':isND(id)?'nd':isSV(id)?'sv':/^bk-pp-/.test(id)?'pardarshi':/^bk-g-/.test(id)?'granths':isJB(id)?'jaga':isPU(id)?'purva':inAK(id)?'akshar':inAK(id,'students')?'students':/^bk-/.test(id)?'paravani':'patrika'):h.startsWith('fax-')?'faxes':h.startsWith('pvd-')?'paravani':null};
 const recordLast=()=>{const h=location.hash.slice(1);let sec=null,id=null;const m=h.match(/^issue-(.+?)(?:--.*)?$/);
-  if(m){id=m[1];sec=isVB(id)?'granths':isND(id)?'nd':isSV(id)?'sv':/^bk-pp-/.test(id)?'pardarshi':/^bk-g-/.test(id)?'granths':isJB(id)?'jaga':isPU(id)?'purva':inAK(id)?'akshar':inAK(id,'students')?'students':/^bk-/.test(id)?'paravani':'patrika'}
-  else if(h.startsWith('fax-'))sec='faxes';else if(h.startsWith('pvd-'))sec='paravani';
+  if(m)id=m[1];sec=secOf(h);
   if(!sec)return;let t=document.title.replace(/ · HP Aachaman$/,'');if(cur&&isPP(cur)&&cur.articles[0])t=cur.articles[0].title+'\n'+t;const bad=x=>!x||/^(HP Aachaman|Manage)/.test(x);if(bad(t)){const old=store.get('pv.recent',[]).find(x=>x.k===(id||h));if(old&&!bad(old.t))t=old.t;else if(/^bk-pp-\d+-\d+$/.test(id||''))t='Pravachan '+(+id.split('-').pop());else return}
   const it={h:m?'issue-'+id:h,id,sec,t,at:Date.now()};const ls=store.get('pv.lastsec',{});ls[sec]=it;store.set('pv.lastsec',ls);store.set('pv.lastany',it);
   const k=id||it.h;let R=store.get('pv.recent',[]).filter(x=>x.k!==k);R.unshift({...it,k});const gone=R.slice(10).map(x=>x.k);R=R.slice(0,10);store.set('pv.recent',R);if(gone.length){const d=store.get('pv.recdel',{});for(const g of gone)d[g]=Date.now();store.set('pv.recdel',d)}};
@@ -1914,10 +1923,114 @@ const TOUR=[['favs','Favourites','Tap ☆ Favourite on a Patrika article or a pr
 const tour=(k=0)=>{const [ic,t,x]=TOUR[k];openSheet(`<div class="tour"><div class="tico">${ic==='share'?I.share.replace(/width="18" height="18"/,'width="34" height="34"'):tsvg(ic,34)}</div><h3>${t}</h3><p>${x}</p><div class="dots">${TOUR.map((_,i)=>`<i${i===k?' class="on"':''}></i>`).join('')}</div>
   <div class="btns"><button data-tour="skip">${k<TOUR.length-1?'Skip':'Close'}</button><button class="pri" data-tour="${k<TOUR.length-1?k+1:'done'}">${k<TOUR.length-1?'Next':'Start reading'}</button></div></div>`);
   panel.onclick=ev=>{const b=ev.target.closest('[data-tour]');if(!b)return;const v=b.dataset.tour;if(v==='skip'||v==='done'){store.set('pv.tour',1);panel.onclick=null;closeSheet()}else tour(+v)}};
-const route2=async()=>{document.body.classList.remove('immerse');lastY=0;await route();if(pen&&!cur)penSet(false);markTab();try{recordLast()}catch(e){}
+const route2=async()=>{document.body.classList.remove('immerse');lastY=0;wideView();await route();if(pen&&!cur)penSet(false);markTab();wideView();try{recordLast()}catch(e){}
   if(location.hash==='#tour'){location.hash='library';setTimeout(()=>tour(0),300);return}
   if(!store.get('pv.tour',0)&&(location.hash===''||location.hash==='#library'))setTimeout(()=>{if(!sheet.classList.contains('on')&&!store.get('pv.tour',0))tour(0)},700)};
 app.addEventListener('click',e=>{const a=e.target.closest('a.sec[data-resume]');if(!a)return;const it=store.get('pv.lastsec',{})[a.dataset.sec];if(!it)return;e.preventDefault();stack.push(a.getAttribute('href').slice(1));saveNav();location.hash=it.h});
+/* ---------- wide layout for computers: menu, list beside the text, two facing pages ---------- */
+/* On when the window is at least WIDE_MIN wide, unless the reader picked the phone layout on this device. */
+const WIDE_MIN=1100,wideMQ=matchMedia(`(min-width:${WIDE_MIN}px)`);
+WD.two=store.get('pv.two',false);WD.lists=store.get('pv.wlist',{one:true,two:false}); // list shown or hidden, per page view
+
+const side=document.createElement('nav');side.className='side';side.setAttribute('aria-label','Sections');
+const rlist=document.createElement('nav');rlist.className='rlist';rlist.setAttribute('aria-label','List');
+const pager=document.createElement('div');pager.className='pager';document.body.append(side,rlist,pager);
+{const b=document.createElement('button');b.className='tabwide';b.dataset.wlay='wide';b.innerHTML=tsvg('wide',24)+'<span>Wide layout</span>';tabbar.appendChild(b)}
+const curH=()=>location.hash.slice(1)||'library';
+const DIRECT=['patrika','sv','jaga','purva','granths']; // sections whose whole list fits beside the text: open the last reading straight away
+const secHere=h=>secOf(h)||(/^sv-index/.test(h)?'sv':/^pvs-(jaga|akshar|students)/.test(h)?h.split('-')[1]:/^pvs-/.test(h)?'paravani':/^pardarshi-/.test(h)?'pardarshi':h);
+let sideN=0;
+const sideDraw=async()=>{const n=++sideN,q=p=>p.catch(()=>null);const [pv,gr,pp,sv,fx]=await Promise.all([q(loadPV()),q(loadGR()),q(loadPP()),q(loadSV()),q(loadFax())]);if(n!==sideN)return;
+  const has=k=>!!(pv&&pv.sections.some(x=>x.id===k)),on=secHere(curH());
+  const L=[['patrika','Patrika',1],['sv','Swamini Vato',sv],['jaga',OWN.jaga,has('jaga')],['nd','Nididhyaas Vaato',sv&&sv.nd,'issue-sv-90'],['purva',OWN.purva,has('purva')],['faxes','Faxes',fx],['paravani',pv?pvTile(pv):'',pv],['pardarshi','Pardarshi Paravani',pp],['akshar','Akshar Vani',has('akshar')],['students',OWN.students,has('students')],['granths','Granths',gr],['prasang','Prasangs',1]];
+  const a=(h,k,t,c)=>`<a href="#${h}"${DIRECT.includes(k)?` data-wsec="${k}"`:''}${on===c?' class="on" aria-current="page"':''}>${tsvg(k==='akshar'?'paravani':k,21)}<span>${esc(t)}</span></a>`;
+  side.innerHTML=`<h2>હરિપ્રબોધમ્ આચમન</h2>${TABS.map(([h,k,t])=>a(h,k,t,h)).join('')}<hr>${L.filter(x=>x[2]).map(([k,t,,h])=>a(h||k,k,t,k)).join('')}<hr>
+  ${a('sync','user',GATED?'Your account':'Sync across devices','sync')}${a('help','help','Help','help')}${GATED&&isAdmin()?a('stats','manage','Stats','stats')+a('manage','manage','Manage','manage'):isFixer()?a('manage/review','manage','Review list','manage/review'):''}<button data-wlay="phone">${tsvg('phone',21)}<span>Phone layout</span></button>`};
+/* open the last reading of a section, or its first item */
+const secOpen=async k=>{const last=store.get('pv.lastsec',{})[k];if(last&&last.h){location.hash=last.h;return}
+  let id=null;try{if(k==='patrika')id=(await loadLib())[0].id;else if(k==='sv')id=(await loadSV()).prakarans[0].id;else if(k==='granths')id=(await loadGR()).books[0].id;
+    else{const x=(await loadPV()).sections.find(s=>s.id===k);id=x.subs.find(u=>(u.items||[]).length).items[0].id}}catch(e){}
+  location.hash=id?'issue-'+id:k};
+document.addEventListener('click',e=>{if(!WD.on||e.metaKey||e.ctrlKey||e.shiftKey)return;const a=e.target.closest('.side [data-wsec],.homew .sec[data-sec]');if(!a)return;const k=a.dataset.wsec||a.dataset.sec;
+  if(!DIRECT.includes(k)||(cur&&secOf(curH())===k))return;e.preventDefault();secOpen(k)});
+
+/* ----- list beside the text ----- */
+const lrow=(h,n,t,sub,on)=>`<a href="#${esc(h)}"${on?' class="on" aria-current="true"':''}><span class="ln">${n}</span><span><b>${esc(t)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span></a>`;
+const arows=()=>cur.articles.map((a,i)=>`<a href="#issue-${esc(cur.id)}--${esc(a.id)}" data-la="${esc(a.id)}"><span class="ln">${i+1}</span><span><b>${esc(a.title)}</b></span></a>`).join('');
+const listFor=async h=>{const s=secOf(h),id=cur&&cur.id;
+  if(s==='patrika'){const l=await loadLib();return ['patrika','Patrika',l.map(x=>`<h3>${esc(issueName(x))}</h3>`+(x.id===id?arows():(x.titles||[]).map((t,i)=>lrow(`issue-${x.id}--a${i+1}`,i+1,t)).join(''))).join('')]}
+  if(s==='nd')return ['nd',issueName(cur),vatGrid(cur)];
+  if(s==='sv'){const d=await loadSV();return ['sv','Swamini Vato',(d.idx?lrow('sv-index','≡','Index','Shabdarth · People · Prasangs · Topics'):'')+d.prakarans.map(p=>lrow('issue-'+p.id,p.n,p.name,p.theme,p.id===id)+(p.id===id?vatGrid(cur):'')).join('')]}
+  if(s==='granths'){const d=await loadGR();return ['granths','Granths',d.books.map((b,i)=>lrow('issue-'+b.id,i+1,b.name,'',b.id===id)+(b.id===id?`<div class="lsub">${isVB(id)?vatGrid(cur):cur.articles.length>1?arows():''}</div>`:'')).join('')]}
+  if(s==='faxes'){const d=await loadFax(),c=ss.get('pv.faxcat','all');return ['faxes'+c,'Faxes'+(c==='all'?'':' · '+catName(c)),d.cats.filter(x=>c==='all'||x.id===c).map(x=>(c==='all'?`<h3>${esc(x.name)}</h3>`:'')+d.faxes.filter(f=>f.cat===x.id).map(f=>lrow('fax-'+f.id,f.no,f.dt||'Fax '+f.no,f.place,h==='fax-'+f.id)).join('')).join('')]}
+  if(s==='pardarshi'){const f=((await loadPP()).folders||[]).find(f=>f.items.some(x=>x.id===id));if(f)return [f.id,f.name,f.items.map((x,i)=>lrow('issue-'+x.id,i+1,x.title,x.sub,x.id===id)).join('')];return null}
+  const pv=await loadPV();
+  if(h.startsWith('pvd-')){const [k,d]=h.slice(4).split('--');for(const x of pv.sections)for(const u of x.subs)if(x.id+'-'+u.id===k)return [k,u.name,(u.pdfs||[]).filter(p=>p.text).map((p,i)=>lrow('pvd-'+k+'--'+p.id,i+1,p.title,p.date,p.id===d)).join('')];return null}
+  for(const x of pv.sections)for(const u of x.subs){if(!(u.items||[]).some(i=>i.id===id))continue;
+    if(x.id==='purva')return ['purva',OWN.purva,u.items.map(i=>lrow('issue-'+i.id,puNo(i),puAuto(i.title)&&i.o||i.title,'',i.id===id)).join('')];
+    if(x.id==='jaga')return ['jaga',OWN.jaga,x.subs.filter(hasC).map(w=>`<h3>${esc(w.name)}</h3>`+w.items.map((i,n)=>lrow('issue-'+i.id,n+1,i.title,'',i.id===id)).join('')).join('')];
+    const Y=yrsOf(x,u),row=(i,n)=>lrow('issue-'+i.id,n+1,i.title,i.sub,i.id===id);
+    if(Y.length<2)return [x.id+u.id,u.name,u.items.map(row).join('')];
+    const dk=i=>{const t=tdDate(i.sub)||YFIX[i.id];return t?t[2]*1e4+t[0]*100+t[1]:0}; // same order as the year pages
+    return [x.id+u.id,u.name,Y.map(y=>`<h3>${esc(y||'Other')}</h3>`+u.items.filter(i=>itYear(i)===y).sort((a,b)=>dk(a)-dk(b)).map(row).join('')).join('')]}
+  return null};
+let listK=null,listN=0;
+const listShow=el=>{if(!el)return;const t=el.offsetTop,H=rlist.clientHeight;if(t<rlist.scrollTop+90||t+el.offsetHeight>rlist.scrollTop+H-20)rlist.scrollTop=Math.max(0,t-H/3)};
+const listDraw=async()=>{const n=++listN;let L=null;try{L=await listFor(curH())}catch(e){}if(n!==listN)return;
+  if(!L){rlist.innerHTML='';listK=null;document.body.classList.remove('wlist');return}
+  const y=listK===L[0]?rlist.scrollTop:0;listK=L[0];rlist.innerHTML=`<h2>${esc(L[1])}</h2>${L[2]}`;rlist.scrollTop=y;listMark(artHere());listShow(rlist.querySelector('.on'))};
+function listMark(here){if(!WD.on||!cur)return;const v=isSV(cur)&&svN.length?'v'+svN[svAt]:null;
+  for(const a of rlist.querySelectorAll('[data-la],.vgrid a')){const on=a.dataset.la?a.dataset.la===(here||cur.articles[0].id):a.dataset.goto===v;const c=a.dataset.la?'on':'here';if(on&&!a.classList.contains(c)){a.classList.add(c);listShow(a)}else if(!on)a.classList.remove(c)}}
+
+/* ----- two facing pages: the text flows in screen-high columns, one spread (two columns) at a time ----- */
+const GAP=80;
+function twoBox(){return app.querySelector(':scope>.wrap')}
+function twoOn(){return WD.on&&WD.two&&!!cur&&document.body.classList.contains('pg2')&&!!twoBox()}
+/* keeps the box on a whole spread; an empty last column is added when needed so the last spread can be reached */
+function twoFix(){const b=twoBox(),step=b.clientWidth+GAP;const old=b.querySelector('.colpad'),x=b.scrollLeft;if(old)old.remove();
+  const cols=Math.max(1,Math.round((b.scrollWidth+GAP)/(step/2)));if(cols%2){const p=document.createElement('div');p.className='colpad';b.appendChild(p)}
+  const n=Math.ceil(cols/2),k=Math.max(0,Math.min(n-1,Math.round(x/step)));if(Math.abs(b.scrollLeft-k*step)>1)b.scrollLeft=k*step;
+  const p1=2*k+1,p2=Math.min(cols,2*k+2),item=isSV(cur)?'vat':isPP(cur)?itemWord(cur):'';const edge=d=>!item&&(d<0?k<=0:k>=n-1);
+  const t=(n===1?'':p1===p2?`Page ${p1} of ${cols}`:`Pages ${p1}–${p2} of ${cols}`),v=isSV(cur)&&svN.length?`Vat ${svN[svAt]} of ${svN.length}`:'';
+  pager.innerHTML=`<button class="ib" data-pg="-1" aria-label="Previous pages"${edge(-1)?' disabled':''}>←</button><span>${[v,t].filter(Boolean).join(' · ')||(isPU(cur)?'Prasang '+puNo(cur):'Pages 1–2')}</span><button class="ib" data-pg="1" aria-label="Next pages"${edge(1)?' disabled':''}>→</button>`;
+  return {k,n,step}}
+function twoTurn(d){const T=twoFix(),k=T.k+d;if(k>=0&&k<T.n){twoBox().scrollLeft=k*T.step;onScroll();return}
+  if(isSV(cur)){stepVat(d);return}if(isPP(cur)){const a=app.querySelector(`[data-nav="${d>0?'next':'prev'}"]`);if(a)location.hash=a.getAttribute('href').slice(1);else say(d>0?'This is the last one':'This is the first one')}}
+/* bring a paragraph into view in either page view */
+function toEl(el){if(!twoOn()){el.scrollIntoView({block:'start'});return}
+  const b=twoBox(),r=el.getClientRects()[0];if(!r)return;const step=b.clientWidth+GAP;twoFix();b.scrollLeft=Math.max(0,Math.floor((r.left-b.getBoundingClientRect().left+b.scrollLeft+2)/step))*step}
+function twoPick(){const x=twoBox().getBoundingClientRect(),L=[...app.querySelectorAll('[data-b]')].filter(e=>e.getClientRects().length);const at=e=>e.getClientRects()[0].left;
+  const el=L.find(e=>at(e)>=x.left-2&&at(e)<x.right)||L.filter(e=>at(e)<x.left).pop();return el?{b:el.dataset.b,d:0}:null}
+function artHere(){let h=null;const two=twoOn(),x=two?twoBox().getBoundingClientRect():null;
+  for(const s of app.querySelectorAll('section.art')){const r=two?s.getClientRects()[0]:s.getBoundingClientRect();if(r&&(two?r.left<x.right:r.top<120))h=s.id}return h}
+pager.addEventListener('click',e=>{const b=e.target.closest('[data-pg]');if(b)twoTurn(+b.dataset.pg)});
+const typing=()=>/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'');
+document.addEventListener('keydown',e=>{if(!twoOn()||sheet.classList.contains('on')||typing()||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+  const d={ArrowRight:1,PageDown:1,ArrowLeft:-1,PageUp:-1}[e.key];if(d){e.preventDefault();e.stopImmediatePropagation();twoTurn(d)}},true);
+{let sum=0,last=0,lock=0;app.addEventListener('wheel',e=>{if(!twoOn()||e.ctrlKey)return;e.preventDefault();const t=Date.now();if(t-last>200)sum=0;last=t;if(t<lock)return;sum+=Math.abs(e.deltaY)>Math.abs(e.deltaX)?e.deltaY:e.deltaX;
+  if(Math.abs(sum)>60){lock=t+600;const d=sum>0?1:-1,T=twoFix();sum=0;if(T.k+d>=0&&T.k+d<T.n)twoTurn(d)}},{passive:false})}
+{let x=null,y=0;const on=e=>twoOn()&&app.contains(e.target);document.addEventListener('touchstart',e=>{x=on(e)&&e.touches.length===1?e.touches[0].clientX:null;if(x!=null)y=e.touches[0].clientY},{passive:true,capture:true});
+ document.addEventListener('touchend',e=>{if(x==null||!on(e))return;const t=e.changedTouches[0],dx=t.clientX-x,dy=t.clientY-y;x=null;if(Math.abs(dx)>60&&Math.abs(dy)<60&&getSelection().isCollapsed&&!pen){e.stopPropagation();twoTurn(dx<0?1:-1)}},{passive:true,capture:true})}
+
+/* ----- switching ----- */
+const wideBar=()=>{const w=app.querySelector('.bar .wrap');if(!w)return;w.querySelectorAll('.wx').forEach(e=>e.remove());if(!WD.on||!WD.read)return;
+  const add=(html,before)=>{const t=document.createElement('template');t.innerHTML=html;w.insertBefore(t.content,before)};
+  add(`<button class="ib wx" data-wl="1" aria-pressed="${!!WD.list}">${I.list}<span>List</span></button>`,w.querySelector('.t'));
+  if(cur)add(`<div class="wseg wx" role="group" aria-label="Page view"><button data-wtwo="0" aria-pressed="${!WD.two}">One page</button><button data-wtwo="1" aria-pressed="${!!WD.two}">Two pages</button></div><button class="ib wx" data-fs="-1" aria-label="Smaller text">A−</button><button class="ib wx" data-fs="1" aria-label="Larger text">A+</button>`,w.querySelector('.t').nextSibling)};
+function wideView(){const B=document.body,h=curH();WD.list=WD.lists[WD.two&&cur?'two':'one'];WD.on=wideMQ.matches&&store.get('pv.layout','wide')!=='phone'&&!tabbar.hidden&&!/^(manage|readers|upload)/.test(h);
+  WD.read=!!cur||/^(fax|pvd)-/.test(h);const c=(k,v)=>B.classList.toggle(k,!!v);
+  c('wide',WD.on);c('wread',WD.on&&WD.read);c('wlist',WD.on&&WD.read&&WD.list);c('pg2',WD.on&&WD.two&&cur);c('pg2sv',WD.on&&WD.two&&cur&&isSV(cur));wideBar();
+  if(!WD.on)return;B.classList.remove('immerse');sideDraw();if(WD.read&&WD.list)listDraw();
+  if(twoOn()){const b=twoBox();if(!b.dataset.tw){b.dataset.tw='1';b.addEventListener('scroll',()=>{if(twoOn()&&b===twoBox()&&Math.abs(b.scrollLeft/(b.clientWidth+GAP)-Math.round(b.scrollLeft/(b.clientWidth+GAP)))>.003)twoFix()})}scrollTo(0,0);twoFix()}}
+/* change the layout without losing the reader's place */
+const rePlace=(pos)=>{if(!cur)return;const p=pos||store.get(K.pos,{})[cur.id],el=p&&app.querySelector(`[data-b="${CSS.escape(p.b)}"]`);if(isSV(cur))showVat(svN[svAt]);else if(el){toEl(el);if(!twoOn())scrollBy(0,-70)}onScroll()};
+const wideSwitch=f=>{let p=null;if(cur&&!isSV(cur)){p=twoOn()?twoPick():(()=>{for(const e of app.querySelectorAll('[data-b]')){if(e.getBoundingClientRect().bottom>64)return {b:e.dataset.b}}return null})();if(!twoOn()&&scrollY<80)p=null}
+  const top=cur&&!p&&!isSV(cur);f();wideView();if(top){scrollTo(0,0);if(twoOn())twoBox().scrollLeft=0;onScroll()}else rePlace(p)};
+document.addEventListener('click',e=>{const l=e.target.closest('[data-wlay]');if(l){wideSwitch(()=>store.set('pv.layout',l.dataset.wlay));say(l.dataset.wlay==='phone'?'Phone layout. Tap “Wide layout” at the bottom to go back.':'Wide layout');return}
+  const t=e.target.closest('[data-wtwo]');if(t){wideSwitch(()=>{WD.two=t.dataset.wtwo==='1';store.set('pv.two',WD.two)});return}
+  if(e.target.closest('[data-wl]'))wideSwitch(()=>{WD.lists[WD.two&&cur?'two':'one']=!WD.list;store.set('pv.wlist',WD.lists)})});
+wideMQ.addEventListener('change',()=>{if(gateOK)wideSwitch(()=>{})});
+{let t;addEventListener('resize',()=>{if(!twoOn())return;clearTimeout(t);t=setTimeout(()=>{if(twoOn())rePlace()},120)})}
 let gateOK=!GATED;
 if(GATED){const BL={};const fix=async im=>{const k=im.getAttribute('src').slice(3);im.removeAttribute('src');try{const url=BL[k]||(BL[k]=URL.createObjectURL(await (await fetch(await cget(k))).blob()));im.src=url}catch(e){}};
   new MutationObserver(()=>document.querySelectorAll('img[src^="gc:"]').forEach(fix)).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['src']})}
