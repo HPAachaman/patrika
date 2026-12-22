@@ -18,10 +18,14 @@ setFs(fs);
 const LSP=[['Close',1.5,4],['Normal',1.8,6],['Wide',2.1,8],['Extra wide',2.4,10]];let lsp=store.get('patrika.lsp',1.8);
 const setLsp=v=>{lsp=LSP.some(o=>o[1]===v)?v:1.8;document.documentElement.style.setProperty('--lh',lsp);store.set('patrika.lsp',lsp)};setLsp(lsp);
 const THEMES=[['auto','Auto'],['light','Light'],['sepia','Sepia'],['dark','Night']];
+/* colour scheme, beside the theme: name, main colour, second colour. The colours themselves are in index.html ([data-colour]) */
+const COLOURS=[['maroon','Maroon','#8a1538','#e8b450'],['kesar','Kesar','#a33f05','#ffd88a']];
+let colour=store.get('patrika.colour','maroon');if(!COLOURS.some(c=>c[0]===colour))colour='maroon';
 let theme=store.get(K.theme,'auto');
 const setTheme=t=>{theme=t;const r=document.documentElement;if(t==='auto')r.removeAttribute('data-theme');else r.dataset.theme=t;store.set(K.theme,t);
-  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=t==='dark'?'#3d0f1d':t==='sepia'?'#7a2e1f':'#8a1538'};
-setTheme(theme);
+  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=colour==='kesar'?(t==='dark'?'#5a2405':'#a33f05'):t==='dark'?'#3d0f1d':t==='sepia'?'#7a2e1f':'#8a1538'};
+const setColour=c=>{colour=c;const r=document.documentElement;if(c==='maroon')r.removeAttribute('data-colour');else r.dataset.colour=c;store.set('patrika.colour',c);setTheme(theme)};
+setColour(colour);
 
 /* ---------- data ---------- */
 let lib=null;const cache={};
@@ -482,7 +486,7 @@ const libraryView=async(mode)=>{
   app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><div class="gdate" id="gdate"${GCAL?'':' hidden'}>${gdHtml()}</div><a class="find wonly" href="#search">${tsvg('search',20)}Search everything</a><i></i></div><div class="chk" id="chk" role="status" hidden></div></div>
   <div class="wrap homew">${wnH}${offlineNote()}<div class="hl">${tod}${fod}</div><div class="hr">${main}</div>${secs}${installCard()}
   <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${(hlGroups().length+LIKES.length)||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>Everything</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
-  <div class="foot"><a href="#sync">${GATED?'Your account':'Sync across devices'}</a><span data-wnall="1"${WN.notes.length?'':' hidden'}> · <a href="#library">What’s new</a></span> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#manage"><b>Manage</b></a>':''):isFixer()?' · <a href="#manage/review"><b>Review list</b></a>':''}</div></div>`;
+  <div class="foot"><a href="#sync">${GATED?'Your account':'Sync across devices'}</a><span data-wnall="1"${WN.notes.length?'':' hidden'}> · <a href="#library">What’s new</a></span> · <button class="lnkb" data-do="look">Colours</button> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#manage"><b>Manage</b></a>':''):isFixer()?' · <a href="#manage/review"><b>Review list</b></a>':''}</div></div>`;
   document.title='HP Aachaman';chkDraw();if(!GCAL)gdFill();cmFresh().then(wnFill).catch(()=>{});
 };
 
@@ -1947,9 +1951,10 @@ const FONTS=[['std','Standard','"Noto Sans Gujarati"'],['kohinoor','Kohinoor','"
 const fontsHere=()=>FONTS.filter(f=>!f[3]||hasFont(f[3]));
 let rfont=store.get('patrika.font','std');if(!fontsHere().some(f=>f[0]===rfont))rfont='std';const applyFont=()=>{FONTS.forEach(([k])=>document.documentElement.classList.toggle('f-'+k,k===rfont&&k!=='std'))};applyFont();
 const lookSheet=()=>{
-  openSheet(`<h3>Text size, spacing, font and theme</h3>
+  openSheet(`<h3>Text and colours</h3>
   <p class="hint">Text size</p><div class="btns" style="grid-template-columns:1fr auto 1fr;align-items:center"><button data-fs="-1" aria-label="Smaller text" style="font-size:15px">A−</button><b style="padding:0 10px">${fs}</b><button data-fs="1" aria-label="Larger text" style="font-size:22px">A+</button></div>
   <p class="hint" style="margin-top:16px">Line spacing</p><div class="lsp">${LSP.map(([l,v,g])=>`<button data-lsp="${v}"${lsp===v?' class="on"':''} aria-pressed="${lsp===v}"><span class="ic" style="gap:${g/2}px"><i></i><i></i><i></i></span>${l}</button>`).join('')}</div>
+  <p class="hint" style="margin-top:16px">Colour</p><div class="cols">${COLOURS.map(([k,l,a,b])=>`<button data-colour-set="${k}" class="sw${colour===k?' on':''}" aria-pressed="${colour===k}"><i class="dot" style="--a:${a};--b:${b}"></i>${l}</button>`).join('')}</div>
   <p class="hint" style="margin-top:16px">Theme</p><div class="themes">${THEMES.map(([k,l])=>`<button data-theme-set="${k}" class="sw${theme===k?' on':''}" aria-pressed="${theme===k}"><i class="tile tile-${k}">ક</i>${l}</button>`).join('')}</div>
   <p class="hint" style="margin-top:16px">Font</p><div class="fonts">${fontsHere().map(([k,l,f])=>`<button data-font="${k}"${rfont===k?' class="on"':''} aria-pressed="${rfont===k}"><i style='font-family:${f}'>કલ્યાણ</i>${l}</button>`).join('')}</div>
   <div class="btns" style="grid-template-columns:1fr;margin-top:16px"><button data-x="close">Done</button></div>`);
@@ -2099,6 +2104,7 @@ document.addEventListener('click',e=>{
       try{await navigator.clipboard.writeText(url);say('Link copied. Paste it in WhatsApp.')}catch(err){say(url,8000)}})();return}
   if(e.target.closest('[data-do="speak"]')){speakClick();return}
   const lk=e.target.closest('[data-do="look"]');if(lk){lookSheet();return}
+  const co=e.target.closest('[data-colour-set]');if(co){setColour(co.dataset.colourSet);lookSheet();return}
   const th=e.target.closest('[data-theme-set]');if(th){setTheme(th.dataset.themeSet);lookSheet();return}
   const d=e.target.closest('[data-do="index"]');if(d&&cur){
     const here=artHere();
