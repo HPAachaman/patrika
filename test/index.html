@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;600;700&family=Noto+Serif:wght@700;800&family=Noto+Serif+Gujarati:wght@700;800&family=Shrikhand&family=Cormorant+Garamond:wght@600&display=swap" rel="stylesheet">
-<script>try{if(JSON.parse(localStorage.getItem('patrika.colour'))==='kesar')document.documentElement.dataset.colour='kesar'}catch(e){}</script>
+<script>try{const c=JSON.parse(localStorage.getItem('patrika.colour'));if(c==='kesar'||c==='jamun')document.documentElement.dataset.colour=c}catch(e){}</script>
 <style>
 /* VOICE: calm and reverent, made for long, comfortable reading on a phone.
    IDEA: the monthly patrika reset as a pocket booklet: one column, big justified type.
@@ -35,6 +35,8 @@
 :root{--gold:#e8b450;--gl:#f3d9b0;--todA:#7a1530;--todB:#4a0a14;--todL:#e9c9b8;--fodB:#fbf3e8;--fodL:#ecd9bd}
 :root[data-colour=kesar]{--ink:light-dark(#211710,#ece8e4);--mute:light-dark(#735f50,#b5a292);--bg:light-dark(#ffffff,#15100c);--mast:light-dark(#a33f05,#5a2405);--mastInk:#fff8f0;--acc:light-dark(#8a1538,#ff9a4d);--deep:light-dark(#a33f05,#ffb27a);--card:light-dark(#fef5ec,#221a14);--line:light-dark(#f1dcc7,#3d3026);--gold:#ffd88a;--gl:#ffe9cf;--todA:#9a3b05;--todB:#7a2c02;--todL:#ffe9cf;--fodB:#fef0e0;--fodL:#f1d3b0}
 :root[data-colour=kesar][data-theme=sepia]{--bg:#f4ead8;--ink:#3b2a1e;--mute:#6d5947;--card:#ede0c8;--line:#dccbae;--mast:#a33f05;--deep:#a33f05;--acc:#8a1538}
+:root[data-colour=jamun]{--ink:light-dark(#1d1620,#ece8e4);--mute:light-dark(#695b6e,#ada0b3);--bg:light-dark(#ffffff,#131015);--mast:light-dark(#5a2a6b,#351a40);--mastInk:#fff8f0;--acc:light-dark(#b8573f,#eb9a78);--deep:light-dark(#5a2a6b,#d9b0e8);--card:light-dark(#f8f3fa,#1f1a22);--line:light-dark(#e3d6e8,#393040);--gold:#eebb8d;--gl:#ecdcec;--todA:#632f76;--todB:#331440;--todL:#ecdcec;--fodB:#f6eef9;--fodL:#dfcbe6}
+:root[data-colour=jamun][data-theme=sepia]{--bg:#f4ead8;--ink:#3b2a1e;--mute:#6d5947;--card:#ede0c8;--line:#dccbae;--mast:#5a2a6b;--deep:#5a2a6b;--acc:#b8573f}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans Gujarati","Shruti",system-ui,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
@@ -127,7 +129,7 @@ body.pen [data-b]{cursor:crosshair;-webkit-user-select:none;user-select:none}
 .pct{font-size:13px;color:var(--mute);min-width:38px;text-align:end;font-variant-numeric:tabular-nums;flex:none}
 .prog{height:4px}
 .lsp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.lsp button{min-height:64px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}.lsp button.on{border:2px solid var(--acc)}.lsp .ic{display:flex;flex-direction:column;width:26px}.lsp .ic i{display:block;height:2px;background:currentColor;border-radius:2px}
-.dot{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--a) 62%,var(--b) 62%)}.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.foot button.lnkb{border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
+.dot{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--a) 62%,var(--b) 62%)}.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.foot button.lnkb{border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
 .themes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .sw{border-radius:12px;border:2px solid var(--line);cursor:pointer;display:grid;justify-items:center;gap:6px;font-size:13px;padding:8px 4px;background:var(--card);color:var(--ink)}
 .sw.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}

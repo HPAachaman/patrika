@@ -18,12 +18,12 @@ setFs(fs);
 const LSP=[['Close',1.5,4],['Normal',1.8,6],['Wide',2.1,8],['Extra wide',2.4,10]];let lsp=store.get('patrika.lsp',1.8);
 const setLsp=v=>{lsp=LSP.some(o=>o[1]===v)?v:1.8;document.documentElement.style.setProperty('--lh',lsp);store.set('patrika.lsp',lsp)};setLsp(lsp);
 const THEMES=[['auto','Auto'],['light','Light'],['sepia','Sepia'],['dark','Night']];
-/* colour scheme, beside the theme: name, main colour, second colour. The colours themselves are in index.html ([data-colour]) */
-const COLOURS=[['maroon','Maroon','#8a1538','#e8b450'],['kesar','Kesar','#a33f05','#ffd88a']];
+/* colour scheme, beside the theme: name, main colour, second colour, main colour at night. The colours themselves are in index.html ([data-colour]) */
+const COLOURS=[['maroon','Maroon','#8a1538','#e8b450','#3d0f1d'],['kesar','Kesar','#a33f05','#ffd88a','#5a2405'],['jamun','Jamun','#5a2a6b','#eebb8d','#351a40']];
 let colour=store.get('patrika.colour','maroon');if(!COLOURS.some(c=>c[0]===colour))colour='maroon';
 let theme=store.get(K.theme,'auto');
 const setTheme=t=>{theme=t;const r=document.documentElement;if(t==='auto')r.removeAttribute('data-theme');else r.dataset.theme=t;store.set(K.theme,t);
-  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=colour==='kesar'?(t==='dark'?'#5a2405':'#a33f05'):t==='dark'?'#3d0f1d':t==='sepia'?'#7a2e1f':'#8a1538'};
+  const m=document.querySelector('meta[name=theme-color]');if(m){const c=COLOURS.find(c=>c[0]===colour);m.content=t==='dark'?c[4]:t==='sepia'&&colour==='maroon'?'#7a2e1f':c[2]}};
 const setColour=c=>{colour=c;const r=document.documentElement;if(c==='maroon')r.removeAttribute('data-colour');else r.dataset.colour=c;store.set('patrika.colour',c);setTheme(theme)};
 setColour(colour);
 
