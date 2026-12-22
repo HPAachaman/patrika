@@ -310,25 +310,27 @@ const tdAll=is=>{const C=[];(is.articles||[]).forEach(a=>(a.blocks||[]).forEach(
   return C.sort((x,y)=>y.s-x.s)};
 
 const tdChosen=async(auto)=>{const d=new Date();const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-  const F=auto?['tod/auto.json','tod/auto-avm.json']:['tod/picks.json','tod/picks-avm.json'];
-  for(const f of GEN?[F[0]]:F){if(!CMETA[f]&&GATED)continue;try{const v=(JSON.parse(await cget(f)).days||{})[k];if(v&&!(GEN&&v.avm)&&!hidH(v.h))return v}catch(e){}}return null};
+  const F=auto?['tod/auto.json','tod/auto-avm.json']:['tod/picks.json','tod/picks-avm.json'];let bad=null;
+  for(const f of GEN?[F[0]]:F){if(!CMETA[f]&&GATED)continue;try{const v=(JSON.parse(await cget(f)).days||{})[k];if(v&&!(GEN&&v.avm)&&!hidH(v.h))return v}catch(e){bad=e}}if(bad)throw bad;return null};
 const tdKey=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
 const todHtml=T=>`<div class="tod"><small>Thought of the day</small><a href="#${esc(T.h)}" class="todq">${esc(T.t)}</a>
       <div class="todm"><span>${esc(T.by)}<br>${esc(T.line)}</span><button class="ib" data-tod="1" aria-label="Share as image">${I.share}<span>Share</span></button></div></div>`;
 let cmT=0;const cmFresh=async()=>{if(!GATED||!navigator.onLine||Date.now()-cmT<3e5)return;try{if(!window.PSync)await loadSync();const m=await PSync.meta();cmT=Date.now();CMETA=m;store.set('pv.cmeta',m)}catch(e){}};
 const todDay=async()=>{await cmFresh();const now=new Date(),M=now.getMonth()+1,D=now.getDate(),Y=now.getFullYear(),dk=tdKey(),g=GEN?1:0;
-  {const P=await tdChosen().catch(()=>null);if(P){store.set('pv.tod2',{d:dk,g,...P,pk:1});todNow=P.share;const el=document.querySelector('.tod');if(el)el.outerHTML=todHtml(P);return}}
-  const t1=[],t2=[],t3=[];
+  {let P=null;try{P=await tdChosen()}catch(e){if(navigator.onLine)return}if(P){store.set('pv.tod2',{d:dk,g,...P,pk:1});todNow=P.share;const el=document.querySelector('.tod');if(el)el.outerHTML=todHtml(P);return}}
+  {const TD=store.get('pv.tod2',null);if(TD&&TD.d===dk&&TD.g===g&&TD.t&&!TD.pk)return} // today's automatic thought stays all day
+  const t1=[],t2=[],t3=[];let fail=0;
   try{const pv=await loadPV();for(const s of pv.sections||[])for(const u of s.subs||[]){if(GEN&&(s.id==='gosthi'||u.avm))continue;for(const it of u.items||[]){const dt=tdDate((it.sub||'')+' '+(it.title||''));if(!dt||dt[0]!==M||dt[1]!==D)continue;
-    (s.id==='gosthi'?t1:t3).push({id:it.id,y:dt[2],col:s.id==='gosthi'?'Gosthi to AVM Team':u.name,title:it.title,by:/guruhari$/.test(u.id)||s.id==='akshar'||(s.id==='students'&&dt[2]>2019)?'પ. પૂ. પ્રબોધ સ્વામી મહારાજ':'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ'})}}}catch(e){}
-  try{const pp=await loadPP();for(const f of pp.folders||[])for(const it of f.items||[]){const dt=tdDate(it.sub);if(dt&&dt[0]===M&&dt[1]===D)t3.push({id:it.id,y:dt[2],col:'Pardarshi Paravani',title:it.title,by:'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ'})}}catch(e){}
+    (s.id==='gosthi'?t1:t3).push({id:it.id,y:dt[2],col:s.id==='gosthi'?'Gosthi to AVM Team':u.name,title:it.title,by:/guruhari$/.test(u.id)||s.id==='akshar'||(s.id==='students'&&dt[2]>2019)?'પ. પૂ. પ્રબોધ સ્વામી મહારાજ':'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ'})}}}catch(e){fail=1}
+  try{const pp=await loadPP();for(const f of pp.folders||[])for(const it of f.items||[]){const dt=tdDate(it.sub);if(dt&&dt[0]===M&&dt[1]===D)t3.push({id:it.id,y:dt[2],col:'Pardarshi Paravani',title:it.title,by:'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ'})}}catch(e){fail=1}
   try{const l=await loadLib(true),ex=await loadExtras();for(const t of ex.thoughts||[]){if(!l.some(x=>x.id===t.issue))continue;const is=await loadIssue(t.issue);const a=articleOf(is,t.b);const dt=tdDate((a.subs||[]).join(' '));
-    if(dt&&dt[0]===M&&dt[1]===D)t2.push({pat:1,t:t.t,h:'issue-'+t.issue+'--'+t.b,by:guBy(a)||shortSwami(a),line:shortDate(a,is),share:{t:t.t,title:a.title,name:spokenOf(a,is),by:guBy(a)}})}}catch(e){}
+    if(dt&&dt[0]===M&&dt[1]===D)t2.push({pat:1,t:t.t,h:'issue-'+t.issue+'--'+t.b,by:guBy(a)||shortSwami(a),line:shortDate(a,is),share:{t:t.t,title:a.title,name:spokenOf(a,is),by:guBy(a)}})}}catch(e){fail=1}
   let T=null;
-  for(const L of [t1,t2,t3]){if(T)break;const o=L.map((x,i)=>L[(i+Y)%L.length]);
+  for(const L of [t1,t2,t3]){if(T||fail)break;const o=L.map((x,i)=>L[(i+Y)%L.length]);
     for(const c of o){if(c.pat){T=c;break}try{const is=await loadIssue(c.id);const k=tdPick(is,Y+D);if(!k)continue;const by=is.by||BKBY[c.id]||c.by;const line=D+' '+TDM[M]+' '+c.y+' · '+c.col;
-      T={t:k.t,h:'issue-'+c.id+'--'+k.b,by,line,share:{t:k.t,title:c.title||c.col,name:line,by}};break}catch(e){}}}
-  if(!T){const A=await tdChosen(1).catch(()=>null);if(A)T=A}
+      T={t:k.t,h:'issue-'+c.id+'--'+k.b,by,line,share:{t:k.t,title:c.title||c.col,name:line,by}};break}catch(e){fail=1;break}}}
+  if(fail&&navigator.onLine)return; // something didn't load: don't settle on another thought, try again next time
+  if(!T){let A=null;try{A=await tdChosen(1)}catch(e){if(navigator.onLine)return}if(A)T=A}
   const R={d:dk,g,...(T||{t:null})};store.set('pv.tod2',R);
   if(T){todNow=T.share;const el=document.querySelector('.tod');if(el)el.outerHTML=todHtml(T)}};
 /* ---------- Gujarati date (Vikram Samvat) on Home ---------- */
@@ -1730,7 +1732,7 @@ const shareQuote=async(text,meta)=>{
 /* ---------- new issue check when the app comes back ---------- */
 /* Home left open overnight: refresh today's thought (and Gujarati date) with the latest chosen picks */
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||!gateOK||!document.querySelector('.tod,#gdate'))return;
-  const TD=store.get('pv.tod2',null);if(document.getElementById('gdate'))gdFill();if(!TD||TD.d!==tdKey()||!TD.pk)todDay().catch(()=>{})});
+  const TD=store.get('pv.tod2',null);if(document.getElementById('gdate'))gdFill();if(!TD||TD.d!==tdKey()||!TD.t)todDay().catch(()=>{});else if(!TD.pk)cmFresh().then(()=>tdChosen()).then(P=>{if(P)todDay()}).catch(()=>{})});
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible')return;
   try{const before=(lib||[]).map(x=>x.id).join();const l=await loadLib(true);if(before&&l.map(x=>x.id).join()!==before){const n=l.find(x=>isNew(x.id));if(n){say('New issue: '+issueName(n)+' (see Home)',5000)}if(!cur)libraryView()}}catch(e){}});
 
