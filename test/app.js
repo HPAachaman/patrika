@@ -217,12 +217,16 @@ const likeOf=(issue,n)=>LIKES.find(x=>x.issue===issue&&x.n===n);
 const allTags=()=>{const c={};for(const h of [...HL,...LIKES])for(const t of h.tags||[])c[t]=(c[t]||0)+1;for(const t of store.get(K.tags,[]))c[t]=c[t]||0;return Object.keys(c).sort((a,b)=>c[b]-c[a]||a.localeCompare(b,'gu'))};
 
 /* text offset helpers: offsets count only real text (page chips are CSS-only) */
-const offsetIn=(el,node,off)=>{const r=document.createRange();r.selectNodeContents(el);try{r.setEnd(node,off)}catch(e){return 0}return r.toString().length};
+const ZWJ=/\u200d/g,LL=t=>t.replace(ZWJ,'').length,PH=(d,o)=>{let i=0,c=0;while(i<d.length&&c<o){if(d.charCodeAt(i)!==0x200d)c++;i++}return i};
+/* ષ્ઠ: draw half ષ + full ઠ (font ligature looks like ઢ); ZWJ only in the page, offsets above ignore it */
+const zwjFix=root=>{const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){if(n.data.indexOf('ષ્ઠ')<0)continue;const p=n.parentElement;if(!p||p.closest('textarea,input,[contenteditable]')||!p.closest('[data-b]'))continue;n.data=n.data.replace(/ષ્ઠ/g,'ષ્\u200dઠ')}};
+const offsetIn=(el,node,off)=>{const r=document.createRange();r.selectNodeContents(el);try{r.setEnd(node,off)}catch(e){return 0}return LL(r.toString())};
 const wrapRange=(el,s,e,hid,h)=>{
   const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let pos=0,n;const todo=[];
-  while(n=w.nextNode()){const L=n.data.length,a=Math.max(s,pos),b=Math.min(e,pos+L);if(a<b)todo.push([n,a-pos,b-pos]);pos+=L;if(pos>=e)break}
+  while(n=w.nextNode()){const L=LL(n.data),a=Math.max(s,pos),b=Math.min(e,pos+L);if(a<b)todo.push([n,PH(n.data,a-pos),PH(n.data,b-pos)]);pos+=L;if(pos>=e)break}
   for(const [node,a,b] of todo){let t=node;if(a>0)t=t.splitText(a);if(b-a<t.data.length)t.splitText(b-a);const m=document.createElement('mark');m.className='hl'+(h&&h.k==='u'?' u':'');if(h&&h.c)m.style.setProperty('--c',h.c);m.dataset.h=hid;t.parentNode.insertBefore(m,t);m.appendChild(t)}
 };
+try{new MutationObserver(ms=>{for(const m of ms)for(const nd of m.addedNodes){if(nd.nodeType===1)zwjFix(nd);else if(nd.nodeType===3&&nd.parentElement)zwjFix(nd.parentElement)}}).observe(document.body,{childList:true,subtree:true})}catch(e){}
 const paintHL=()=>{if(!cur)return;for(const h of HL){if(h.issue!==cur.id)continue;const el=app.querySelector(`[data-b="${CSS.escape(h.b)}"]`);if(el)wrapRange(el,h.s,h.e,h.id,h)}};
 
 /* ---------- English labels ---------- */
@@ -1236,7 +1240,7 @@ const fxAudio=async(id,book,bid)=>{const box=$('fxau');if(!box)return;const D=aw
   sel.onchange=()=>{localStorage.setItem(KP,sel.value);au.pause();loaded=-1;go()};
   $('fxjog').onclick=e=>{const b=e.target.closest('[data-j]');if(!b||!au.src)return;const j=+b.dataset.j;seek(j?Math.max(0,au.currentTime+j):start);au.play().catch(()=>{})}};
 const fxOpen=async(id,bid,spot,done)=>{let book,a,blk,err='';const look=async()=>{try{book=await loadIssue(id);({a,blk}=fxBlock(book,bid));
-    if(!blk&&book){const el=document.querySelector(`[data-b="${bid}"]`);const t=el&&el.textContent.replace(/\s+/g,' ').trim().slice(0,40);if(t)for(const ar of book.articles||[]){const i=(ar.blocks||[]).findIndex(x=>x.x&&x.x.replace(/\s+/g,' ').includes(t));if(i>=0){a=ar;blk=ar.blocks[i];bid=`${ar.id}-${i}`;break}}}}catch(e){err=String(e&&e.message||e)}};
+    if(!blk&&book){const el=document.querySelector(`[data-b="${bid}"]`);const t=el&&el.textContent.replace(ZWJ,'').replace(/\s+/g,' ').trim().slice(0,40);if(t)for(const ar of book.articles||[]){const i=(ar.blocks||[]).findIndex(x=>x.x&&x.x.replace(/\s+/g,' ').includes(t));if(i>=0){a=ar;blk=ar.blocks[i];bid=`${ar.id}-${i}`;break}}}}catch(e){err=String(e&&e.message||e)}};
   await look();if(!blk){mgReset();await look()}if(!blk){say('Could not find that paragraph'+(err?' ('+err+')':''));console.warn('fx',id,bid,err);return}
   const inMg=document.body.classList.contains('mgmode');const html=fxHTML(book,a,blk,bid,spot);
   if(inMg)mgDlg(`<div class="mgcard mgpad">${html}</div>`);else openSheet(html);
@@ -1533,10 +1537,10 @@ const segsOf=r=>{
   const segs=[];
   for(const el of app.querySelectorAll('[data-b]')){
     if(!r.intersectsNode(el))continue;
-    const len=el.textContent.length;
+    const tc=el.textContent.replace(ZWJ,''),len=tc.length;
     const st=el.contains(r.startContainer)?offsetIn(el,r.startContainer,r.startOffset):0;
     const en=el.contains(r.endContainer)?offsetIn(el,r.endContainer,r.endOffset):len;
-    if(en>st)segs.push({b:el.dataset.b,s:st,e:en,t:el.textContent.slice(st,en)});
+    if(en>st)segs.push({b:el.dataset.b,s:st,e:en,t:tc.slice(st,en)});
   }
   return segs.length&&segs.some(x=>x.t.trim())?segs:null;
 };
@@ -1607,7 +1611,7 @@ const snapR=(p0,p1)=>{const a=probe(...p0),b=probe(...p1);if(!a||!b)return null;
   while(so>0&&!ws.test(sn.data[so-1]))so--;while(eo<en.data.length&&!ws.test(en.data[eo]))eo++;r.setStart(sn,so);r.setEnd(en,eo);return r};
 /* Adjust: turn a highlight/underline back into a normal selection with handles; Save writes it again */
 let ADJ=null;
-const posAt=(el,off)=>{const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n,pos=0,last=null;while(n=w.nextNode()){last=n;if(pos+n.data.length>=off)return[n,off-pos];pos+=n.data.length}return last?[last,last.data.length]:[el,0]};
+const posAt=(el,off)=>{const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n,pos=0,last=null;while(n=w.nextNode()){last=n;const L=LL(n.data);if(pos+L>=off)return[n,PH(n.data,off-pos)];pos+=L}return last?[last,last.data.length]:[el,0]};
 const adjustHL=grp=>{grp=[...grp].sort((a,b)=>a.b.localeCompare(b.b,undefined,{numeric:true})||a.s-b.s);const f=grp[0],l=grp[grp.length-1];
   const ef=app.querySelector(`[data-b="${CSS.escape(f.b)}"]`),el=app.querySelector(`[data-b="${CSS.escape(l.b)}"]`);if(!ef||!el)return;
   grp.forEach(x=>unpaint(x.id));ADJ={old:grp,c:f.c||hlCol,k:f.k,tags:[...new Set(grp.flatMap(x=>x.tags||[]))],pen};if(pen)penSet(false);hideAct();
