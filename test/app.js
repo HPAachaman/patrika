@@ -264,6 +264,27 @@ const wrapRange=(el,s,e,hid,h)=>{
   for(const [node,a,b] of todo){let t=node;if(a>0)t=t.splitText(a);if(b-a<t.data.length)t.splitText(b-a);const m=document.createElement('mark');m.className='hl'+(h&&h.k==='u'?' u':'');if(h&&h.c)m.style.setProperty('--c',h.c);m.dataset.h=hid;t.parentNode.insertBefore(m,t);m.appendChild(t)}
 };
 try{new MutationObserver(ms=>{for(const m of ms)for(const nd of m.addedNodes){if(nd.nodeType===1)zwjFix(nd);else if(nd.nodeType===3&&nd.parentElement)zwjFix(nd.parentElement)}}).observe(document.body,{childList:true,subtree:true})}catch(e){}
+/* the text of a block as the page shows it, for highlight offsets (see blockHTML) */
+const blkText=(b,is)=>{const x=String(b.x||''),jg=isJB(is)||isGB(is),sv=isSV(is)&&!isND(is);
+  if(b.f&&b.f.length&&jg)return x.replace(/\[\?(.+?)\?\]/g,'$1').replace(ZWJ,'');
+  if(sv&&(b.f&&b.f.length||b.xr&&b.n))return x.replace(ZWJ,'');
+  return plain(x).replace(ZWJ,'')};
+/* A highlight is kept as paragraph number + place. If the text was edited since (paragraphs joined or split, words added), find the same words again, nearest to the old place.
+   Highlights whose own words are gone stay as they were. */
+const hlFix=is=>{const L=HL.filter(h=>h.issue===is.id&&h.t);if(!L.length)return;let T=null,ch=0;
+  for(const h of L){const[aid,n]=h.b.split('-'),ar=is.articles.find(a=>a.id===aid),at=ar&&ar.blocks[+n];if(at&&blkText(at,is).slice(h.s,h.e).trim()===h.t)continue;
+    if(!T){T=[];for(const a of is.articles)a.blocks.forEach((b,i)=>T.push({b:a.id+'-'+i,a:a.id,i,x:blkText(b,is)}))}
+    const re=new RegExp(h.t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+'),'g');let best=null,bd=Infinity;
+    for(const t of T)for(const m of t.x.matchAll(re)){const d=(t.a===aid?0:1e9)+Math.abs(t.i-n)*1e5+Math.abs(m.index-h.s);if(d<bd){bd=d;best={b:t.b,s:m.index,e:m.index+m[0].length}}}
+    if(best){Object.assign(h,best);ch=1}}
+  // the same words highlighted more than once: keep the newest, with the topics of all of them
+  const G=new Map();for(const h of L){const k=hlGroup(h);if(k[0]===h){const q=hlKey(k);G.set(q,[...(G.get(q)||[]),k])}}
+  const dl=store.get('pv.hldel',{}),out=new Set(),now=Date.now();
+  for(const gs of G.values()){if(gs.length<2)continue;gs.sort((a,b)=>b[0].ts-a[0].ts);const tags=[...new Set(gs.flat().flatMap(h=>h.tags||[]))];for(const h of gs[0]){h.tags=tags;h.u=now}for(const g of gs.slice(1))for(const h of g){out.add(h.id);dl[h.id]=now}}
+  if(out.size){store.set('pv.hldel',dl);HL=HL.filter(h=>!out.has(h.id));ch=1}
+  if(ch)saveHL()};
+/* same words in the same place, drawn the same way (highlight or underline) */
+const hlKey=g=>(g[0].k||'')+'|'+g.map(h=>h.b+':'+h.s+':'+h.t).join('|');
 const paintHL=()=>{if(!cur)return;for(const h of HL){if(h.issue!==cur.id)continue;const el=app.querySelector(`[data-b="${CSS.escape(h.b)}"]`);if(el)wrapRange(el,h.s,h.e,h.id,h)}};
 
 /* ---------- English labels ---------- */
@@ -544,7 +565,7 @@ const tocHTML=(is,ex,here)=>is.articles.map(a=>{const ps=(ex.prasangs||[]).filte
 const hasC=b=>!!((b.items&&b.items.length)||b.book||(b.pdfs&&b.pdfs.length));
 const issueView=async(id,opt={})=>{
   hitOnce('i'+id,'iss_'+id);
-  const is=await loadIssue(id);if(isSV(is)&&!isND(is))try{await loadSVI()}catch(e){}const ex=await loadExtras();cur=is;if(!opt.jump){store.set(K.last,id)}markSeen(id);
+  const is=await loadIssue(id);if(isSV(is)&&!isND(is))try{await loadSVI()}catch(e){}const ex=await loadExtras();cur=is;hlFix(is);if(!opt.jump){store.set(K.last,id)}markSeen(id);
   if(isSV(id)&&!isND(id))store.set('pv.svlast',id);
   if(isGS(id))await loadPV();const sv=isSV(id),pp=isPP(id);let l=sv?(await loadSV()).prakarans:pp?(isGS(id)?(()=>{for(const x of pvIdx.sections)for(const u of x.subs)if((u.items||[]).some(i=>i.id===id))return [...u.items].reverse();return []})():[...(await loadPP()).books].reverse()):await loadLib();if(sv)l=[...l].reverse();const ix=l.findIndex(x=>x.id===id);const newer=ix>0?l[ix-1]:null,older=ix>=0?l[ix+1]:null;
   const arts=sv?svArts(is):is.articles.map((a,k)=>{const nx=is.articles[k+1];return `<section class="art" id="${esc(a.id)}">${pp?'':`<h2>${esc(a.title)}</h2>${(a.subs||[]).map(s=>`<div class="sub">${esc(s)}</div>`).join('')}`}${isSV(is)?'':isPP(is)?`<div class="vtools"><span id="pplk" style="display:contents">${ppLikeHTML(is.id)}</span>${favBtn(a.id)}</div><button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this ${itemWord(is)}</button>`:`${canFav(is)?`<div class="vtools favl">${favBtn(a.id)}</div>`:''}<button class="lnk" data-link="${esc(a.id)}">${I.share} Share link to this article</button>`}
@@ -1576,7 +1597,7 @@ const prasangView=async()=>{
 const hlView=async()=>{
   cur=null;let q='',tag='',sort=store.get('pv.hlsort','new');
   const tags=allTags();const meta={};
-  let likedOnly=false;try{await loadFax()}catch(e){}for(const id of [...new Set([...HL,...LIKES].map(h=>h.issue))]){if(id==='fax')continue;try{const is=await loadIssue(id);meta[id]=is}catch(e){}}
+  let likedOnly=false;try{await loadFax()}catch(e){}for(const id of [...new Set([...HL,...LIKES].map(h=>h.issue))]){if(id==='fax')continue;try{const is=await loadIssue(id);meta[id]=is;hlFix(is)}catch(e){}}
   app.innerHTML=bar('My highlights')+`<div class="wrap"><div class="ihead"><h1>My highlights</h1><p>Your highlights, liked vato and liked faxes. Pick a topic or type a word to search.</p></div>
     <input id="q" type="search" placeholder="Search your highlights…" class="field">
     <div class="seg" role="group" aria-label="Sort"><button data-sort="new">Newest first</button><button data-sort="issue">By issue</button></div> <div class="seg"><button data-liked="1" aria-pressed="false">♥ Liked only</button></div>
@@ -1845,11 +1866,15 @@ act.addEventListener('click',e=>{
     return}
   const segs=selSegs;if(!segs)return;hideAct();getSelection().removeAllRanges();
   if(a==='fix'){fxOpen(cur.id,segs[0].b);return}
-  if(a==='hl')tagSheet(addHL(segs),null,false,true);
+  if(a==='hl'){const g=addHL(segs);tagSheet(g,null,!!g.old,!g.old)}
   if(a==='share')shareQuote(segs.map(g=>g.t.trim()).filter(Boolean).join('\n'),{by:guBy(artOf(segs[0].b),segs[0].b),title:artOf(segs[0].b)?.title,name:spokenOf(artOf(segs[0].b),cur,segs[0].b),title:isSV(cur)?'':artOf(segs[0].b)?.title});
 });
 const artOf=b=>cur&&cur.articles.find(a=>a.id===b.split('-')[0]);
-const addHL=(segs,o={})=>{const ts=Date.now();const made=segs.map((g,i)=>({id:ts.toString(36)+i,issue:cur.id,name:issueName(cur),title:artOf(g.b)?.title||'',b:g.b,s:g.s,e:g.e,t:g.t.trim(),tags:[...(o.tags||[])],ts,c:o.c||hlCol,...(o.k?{k:o.k}:{})}));
+const addHL=(segs,o={})=>{const ts=Date.now();segs=segs.filter(g=>g.t.trim()).map(g=>{const s=g.s+g.t.length-g.t.trimStart().length,t=g.t.trim();return{...g,s,e:s+t.length,t}});
+  /* already highlighted: use that one again (in the colour chosen now) instead of saving a second copy */
+  const key=(o.k||'')+'|'+segs.map(g=>g.b+':'+g.s+':'+g.t).join('|'),was=HL.find(h=>h.issue===cur.id&&hlKey(hlGroup(h))===key);
+  if(was){const grp=hlGroup(was);for(const h of grp){h.c=o.c||hlCol;h.u=ts;if(o.tags)h.tags=[...new Set([...(h.tags||[]),...o.tags])];unpaint(h.id);const el=app.querySelector(`[data-b="${CSS.escape(h.b)}"]`);if(el)wrapRange(el,h.s,h.e,h.id,h)}saveHL();grp.old=true;return grp}
+  const made=segs.map((g,i)=>({id:ts.toString(36)+i,issue:cur.id,name:issueName(cur),title:artOf(g.b)?.title||'',b:g.b,s:g.s,e:g.e,t:g.t.trim(),tags:[...(o.tags||[])],ts,c:o.c||hlCol,...(o.k?{k:o.k}:{})}));
   HL.push(...made);saveHL();for(const h of made){const el=app.querySelector(`[data-b="${CSS.escape(h.b)}"]`);if(el)wrapRange(el,h.s,h.e,h.id,h)}return made};
 const removeHL=grp=>{const ids=new Set(grp.map(x=>x.id));const dl=store.get('pv.hldel',{});ids.forEach(i=>dl[i]=Date.now());store.set('pv.hldel',dl);HL=HL.filter(x=>!ids.has(x.id));saveHL();ids.forEach(unpaint)};
 const unpaint=id=>app.querySelectorAll(`mark.hl[data-h="${CSS.escape(id)}"]`).forEach(m=>{const p=m.parentNode;while(m.firstChild)p.insertBefore(m.firstChild,m);p.removeChild(m);p.normalize()});
@@ -1902,7 +1927,7 @@ const probe=(x,y)=>{const fs=parseFloat(getComputedStyle(document.documentElemen
 const inkEnd=tgt=>{const s=stk;stk=null;inkFade();if(!s||!cur)return;
   const xs=s.map(p=>p[0]);if(Math.max(...xs)-Math.min(...xs)<20){const m=tgt&&tgt.closest&&tgt.closest('mark.hl');if(m)m.click();return}
   const r=snapR(s[0],s[s.length-1]);if(!r)return;
-  const segs=segsOf(r);if(segs)tagSheet(addHL(segs,{k:'u'}),null,false,true)};
+  const segs=segsOf(r);if(segs){const g=addHL(segs,{k:'u'});tagSheet(g,null,!!g.old,!g.old)}};
 const penTarget=t=>t&&t.closest&&t.closest('[data-b]')&&!t.closest('a,button,[data-gw],[data-gx],input,textarea');
 app.addEventListener('touchstart',e=>{const t=e.touches;if(!cur)return;
   if(pen&&t.length===2){e.preventDefault();if(stk){stk=null;inkFade()}pan=(t[0].clientY+t[1].clientY)/2;return}
