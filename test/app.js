@@ -1791,17 +1791,17 @@ const route=async()=>{
     if(h==='search'){await searchView();return restore()}
     if(h==='prasang'){await prasangView();return restore()}
     if(h==='help'){helpView();return restore()}
-    if(h==='sv'){await svView();await leftOff(h);return restore()}
+    if(h==='sv'){await svView();await lastMarks(h);return restore()}
     if(h==='sv-index'||h.startsWith('sv-index/')){await svIndexView(h.split('/')[1]);return restore()}
-    if(h==='patrika'){await libraryView('patrika');await leftOff(h);return restore()}
+    if(h==='patrika'){await libraryView('patrika');await lastMarks(h);return restore()}
     if(h==='faxes'){await faxesView();return restore()}
-    if(h==='paravani'){await paravaniView();await leftOff(h);return restore()}
-    if(h==='jaga'){await jagaView();await leftOff(h);return restore()}
-    if(h==='purva'){await purvaView();await leftOff(h);return restore()}
-    if(h==='sevan'){await sevanView();await leftOff(h);return restore()}
-    if(h==='akshar'||h==='students'){await paravaniView(h);await leftOff(h);return restore()}
-    if(h==='granths'){await granthsView();await leftOff(h);return restore()}
-    if(h==='pardarshi'){await pardarshiView();await leftOff(h);return restore()}
+    if(h==='paravani'){await paravaniView();await lastMarks(h);return restore()}
+    if(h==='jaga'){await jagaView();await lastMarks(h);return restore()}
+    if(h==='purva'){await purvaView();await lastMarks(h);return restore()}
+    if(h==='sevan'){await sevanView();await lastMarks(h);return restore()}
+    if(h==='akshar'||h==='students'){await paravaniView(h);await lastMarks(h);return restore()}
+    if(h==='granths'){await granthsView();await lastMarks(h);return restore()}
+    if(h==='pardarshi'){await pardarshiView();await lastMarks(h);return restore()}
     if(/^pardarshi-\d\d$/.test(h)){await ppFolderView('pp-'+h.slice(10));return restore()}
     if(h.startsWith('pvs-')){await pvSubView(h.slice(4));return restore()}
     if(h.startsWith('pvd-')){await pvDocView(h.slice(4));return restore()}
@@ -1837,46 +1837,39 @@ const route=async()=>{
 addEventListener('online',()=>{if(!cur&&(curHash==='library'||!curHash))libraryView()});
 addEventListener('offline',()=>{if(!cur&&(curHash==='library'||!curHash))libraryView()});
 
-/* ---------- where you left off: the last place read in each chapter, on the section pages and in the list beside the text ---------- */
-/* pv.pos holds the place (block id, %, time) and syncs. pv.where is only this device's cache of its label: {b: block, k: 'Vat 12', n: 432, x: opening words} */
+/* ---------- the last place read in each chapter, shown on its row in the section pages and in the list beside the text ---------- */
+/* pv.pos holds the place (block id, %, time) and syncs. pv.where is only this device's cache of its label: {b: block, k: 'Vat 12', n: 432} */
 const placeIn=(is,p)=>{const [aid,i]=String(p.b).split('-');const ai=is.articles.findIndex(a=>a.id===aid),a=is.articles[ai];if(!a)return null;
-  const words=t=>plain(t).replace(/^\s*\([\d૦-૯]+\)\s*/,'').replace(/\s+/g,' ').trim().slice(0,140);
   if(isSV(is)){const B=a.blocks,V=B.filter(b=>b.n);let v=null;
     for(let k=+i,h=!B[k]||B[k].n?0:B[k].k==='h';k>=0;k--){if(B[k]&&B[k].n){v=h?null:B[k];break}if(B[k]&&B[k].k==='h')h=1} // a heading belongs to the vat after it
-    if(!v)v=B.slice(+i).find(b=>b.n)||V[0];return v?{b:p.b,k:'Vat '+v.n,n:V.length,x:words(v.x)}:null}
-  if(is.articles.length>1)return {b:p.b,k:(isBK(is)?'Part ':'Article ')+(ai+1),n:is.articles.length,x:words(a.title)};
-  return {b:p.b,k:'',n:0,x:''}};
+    if(!v)v=B.slice(+i).find(b=>b.n)||V[0];return v?{b:p.b,k:'Vat '+v.n,n:V.length}:null}
+  if(is.articles.length>1)return {b:p.b,k:(isBK(is)?'Part ':'Article ')+(ai+1),n:is.articles.length};
+  return {b:p.b,k:'',n:0}};
 const whereOf=id=>{const p=store.get(K.pos,{})[id],w=store.get('pv.where',{})[id];return p&&w&&w.b===p.b?w:null};
 const wherePut=(is,p)=>{const w=placeIn(is,p);if(w){const all=store.get('pv.where',{});all[is.id]=w;store.set('pv.where',all)}return w};
 const readNow=id=>{const p=store.get(K.pos,{})[id];return !!p&&p.pc>=97};
 const placeTxt=(id,of)=>{const w=whereOf(id),p=store.get(K.pos,{})[id];return !p?'':readNow(id)?'✓ Read':w&&w.k?(of?'Last read: ':'')+w.k+(of?' of '+w.n:''):(p.pc||0)+'% read'};
-const placeFill=root=>{for(const e of root.querySelectorAll('[data-pl]'))e.textContent=placeTxt(e.dataset.pl,e.dataset.of);for(const e of root.querySelectorAll('[data-pk]')){const w=whereOf(e.dataset.pk);e.textContent=w&&w.k||(store.get(K.pos,{})[e.dataset.pk]||{}).pc+'% read'}for(const e of root.querySelectorAll('[data-px]')){const w=whereOf(e.dataset.px);e.textContent=w?w.x:''}};
+const placeFill=root=>{for(const e of root.querySelectorAll('[data-pl]'))e.textContent=placeTxt(e.dataset.pl,e.dataset.of);};
 /* draws what is known at once; places read before this device kept labels are looked up in their chapters, then filled in */
-const placeFind=async root=>{placeFill(root);const pos=store.get(K.pos,{});const ids=[...new Set([...root.querySelectorAll('[data-pl],[data-pk]')].map(e=>e.dataset.pl||e.dataset.pk))].filter(id=>pos[id]&&!whereOf(id)).sort((a,b)=>(pos[b].t||0)-(pos[a].t||0));
+const placeFind=async root=>{placeFill(root);const pos=store.get(K.pos,{});const ids=[...new Set([...root.querySelectorAll('[data-pl]')].map(e=>e.dataset.pl))].filter(id=>pos[id]&&!whereOf(id)).sort((a,b)=>(pos[b].t||0)-(pos[a].t||0));
   for(const id of ids){if(!root.isConnected)return;try{wherePut(await loadIssue(id),pos[id]);placeFill(root)}catch(e){}}};
-const dayName=t=>{const d=new Date(t),n=new Date(),k=x=>Date.UTC(x.getFullYear(),x.getMonth(),x.getDate())/864e5,g=k(n)-k(d);return g<=0?'Today':g===1?'Yesterday':d.getDate()+' '+MONTHS[d.getMonth()].slice(0,3)+(d.getFullYear()!==n.getFullYear()?' '+d.getFullYear():'')};
 /* what counts as a chapter in each section: a text with places inside it (id), or a folder of texts (items) */
-const leftUnits=async s=>{if(s==='sv')return (await loadSV()).prakarans.map(p=>({id:p.id,name:p.name}));
+const lastUnits=async s=>{if(s==='sv')return (await loadSV()).prakarans.map(p=>({id:p.id,name:p.name}));
   if(s==='patrika')return (await loadLib()).map(x=>({id:x.id,name:issueName(x)}));
   if(s==='granths')return (await loadGR()).books.map(b=>({id:b.id,name:b.name}));
   if(s==='pardarshi'){const d=await loadPP();return (d.folders||[]).map(f=>({h:'pardarshi-'+f.id.slice(3),name:f.name,items:f.items})).concat(d.folders?[]:d.books.map(b=>({id:b.id,name:b.name})))}
-  return (await loadPV()).sections.filter(x=>s==='paravani'?!OWN[x.id]:x.id===s).flatMap(x=>x.subs.map(u=>u.book?{id:u.book,name:u.name}:{h:'pvs-'+x.id+'-'+u.id,name:u.name,items:u.items||[],solo:SOLO(x),sec:x.id}))};
-const LALL={sv:'All prakarans',granths:'All granths',jaga:'All parts',sevan:'All parts'};
-const leftOff=async s=>{const pos=store.get(K.pos,{}),box=app.querySelector('.ihead');if(!box)return;const U=[];
-  for(const u of await leftUnits(s)){if(u.id){if(pos[u.id])U.push({...u,to:u.id,t:pos[u.id].t||0,done:readNow(u.id)});continue}
-    const L=u.items.filter(i=>pos[i.id]);if(!L.length)continue;const it=L.reduce((a,b)=>(pos[b.id].t||0)>(pos[a.id].t||0)?b:a);
-    const no=u.sec==='jaga'?'No. '+(u.items.indexOf(it)+1):u.sec==='purva'||u.sec==='sevan'?'Prasang '+puNo(it):'';
-    U.push({...u,it,no,to:it.id,t:pos[it.id].t||0,done:u.items.every(i=>libPct(i.id)>=100)})}
-  if(!U.length||!box.isConnected)return;
-  const T=U.filter(u=>!u.done).sort((a,b)=>b.t-a.t).slice(0,5);
-  const row=u=>{const t=u.it&&(puAuto(u.it.title)&&u.it.o||u.it.title);return `<a href="#issue-${esc(u.to)}"><span class="tx"><b>${u.solo&&u.no?`<em>${esc(u.no)}</em>`:esc(u.solo?t:u.name)+(u.it?(u.no?` · <em>${esc(u.no)}</em>`:''):` · <em data-pk="${esc(u.id)}"></em>`)}</b>${u.it?(u.solo&&!u.no?(u.it.sub?`<small>${esc(u.it.sub)}</small>`:''):t===u.name?'':`<small>${esc(t)}</small>`):`<small data-px="${esc(u.id)}"></small>`}</span><time>${u.t?dayName(u.t):''}</time></a>`};
-  if(T.length)box.insertAdjacentHTML('afterend',`<section class="loff"><h3>Where you left off</h3>${T.map(row).join('')}</section>`);
-  const list=app.querySelector('.issues');if(LALL[s]&&T.length&&list)list.insertAdjacentHTML('beforebegin',`<h3 class="lall">${LALL[s]}</h3>`);
-  for(const u of U){if(u.solo)continue;const a=[...app.querySelectorAll('.issues a.row')].find(a=>a.getAttribute('href')==='#'+(u.id?'issue-'+u.id:u.items.length===1?'issue-'+u.items[0].id:u.h));const tx=a&&a.querySelector('b').parentElement;if(!tx)continue;
-    const pc=a.querySelector('.pc');if(pc)pc.remove();const m=a.querySelector('.mini');
-    const h=u.id?`<small class="lr" data-pl="${esc(u.id)}" data-of="1"></small>`:`<small class="lr">${u.done?'✓ Read':'Last read: '+esc(u.no?u.no+(u.sec==='jaga'?' of '+u.items.length:''):u.it.title)}</small>`;
-    if(m){m.insertAdjacentHTML('beforebegin',h);if(u.id&&!u.done)m.firstElementChild.style.width=(pos[u.id].pc||0)+'%'}else tx.insertAdjacentHTML('beforeend',h)}
-  placeFind(app.querySelector('.wrap:has(.ihead)')||app)};
+  return (await loadPV()).sections.filter(x=>s==='paravani'?!OWN[x.id]:x.id===s).flatMap(x=>x.subs.map(u=>u.book?{id:u.book,name:u.name}:{h:'pvs-'+x.id+'-'+u.id,name:u.name,items:u.items||[],sec:x.id}))};
+const lastMarks=async s=>{const pos=store.get(K.pos,{}),box=app.querySelector('.ihead');if(!box)return;const units=await lastUnits(s);if(!box.isConnected)return;
+  const rows=new Map([...app.querySelectorAll('.issues a.row')].map(a=>[a.getAttribute('href').slice(1),a]));
+  for(const u of units){let a,h;
+    if(u.id){if(!pos[u.id])continue;a=rows.get('issue-'+u.id);h=`<small class="lr" data-pl="${esc(u.id)}" data-of="1"></small>`}
+    else{const L=u.items.filter(i=>pos[i.id]);if(!L.length)continue;const it=L.reduce((x,y)=>(pos[y.id].t||0)>(pos[x.id].t||0)?y:x);
+      const t=u.sec==='jaga'?'No. '+(u.items.indexOf(it)+1)+' of '+u.items.length:u.sec==='sevan'?'Prasang '+puNo(it):it.title;
+      a=rows.get(u.h)||rows.get(u.h+'~'+(itYear(it)||'other'));h=`<small class="lr">${u.items.every(i=>libPct(i.id)>=100)?'✓ Read':'Last read: '+esc(t)}</small>`;
+      if(!a&&(a=rows.get('issue-'+it.id))&&u.items.length>1)h='<small class="lr">Last read</small>'} // one flat list: mark the item itself
+    if(!a)continue;const tx=a.querySelector('b').parentElement,m=a.querySelector('.mini'),pc=a.querySelector('.pc');if(pc)pc.remove();
+    if(m){m.insertAdjacentHTML('beforebegin',h);if(u.id&&!readNow(u.id))m.firstElementChild.style.width=(pos[u.id].pc||0)+'%'}else tx.insertAdjacentHTML('beforeend',h)}
+  placeFind(box.parentElement)};
 
 /* ---------- reading position ---------- */
 const curVat=()=>{let v=null;for(const p of app.querySelectorAll('p.vat')){if(p.getBoundingClientRect().top<innerHeight*.4)v=p.id.slice(1);else break}return v};
