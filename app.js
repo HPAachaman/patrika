@@ -1980,6 +1980,76 @@ app.addEventListener('pointerdown',e=>{if(!pen||e.pointerType!=='mouse'||!penTar
 addEventListener('pointermove',e=>{if(stk&&e.pointerType==='mouse')inkMove(e.clientX,e.clientY)});
 addEventListener('pointerup',e=>{if(stk&&e.pointerType==='mouse')inkEnd(null)});
 
+/* ---------- Gujarati typing ---------- */
+/* English letters to Gujarati, offline. Words come from guwords.txt: the app's own words, most used first. */
+const guType=(()=>{
+  const C={'ક':'k','ખ':'kh','ગ':'g','ઘ':'gh','ઙ':'n','ચ':'ch','છ':'chh','જ':'j','ઝ':'z','ઞ':'n','ટ':'t','ઠ':'th','ડ':'d','ઢ':'dh','ણ':'n','ત':'t','થ':'th','દ':'d','ધ':'dh','ન':'n','પ':'p','ફ':'f','બ':'b','ભ':'bh','મ':'m','ય':'y','ર':'r','લ':'l','ળ':'l','વ':'v','શ':'sh','ષ':'sh','સ':'s','હ':'h'};
+  const V={'અ':'a','આ':'aa','ઇ':'i','ઈ':'ee','ઉ':'u','ઊ':'oo','ઋ':'ru','એ':'e','ઐ':'ai','ઓ':'o','ઔ':'au','ઍ':'e','ઑ':'o'};
+  const M={'ા':'aa','િ':'i','ી':'ee','ુ':'u','ૂ':'oo','ૃ':'r~','ે':'e','ૈ':'ai','ો':'o','ૌ':'au','ૅ':'e','ૉ':'o'};
+  // how a Gujarati word sounds in English letters (the final silent "a" is left out)
+  const roman=w=>{let o='';w=w.replace(/જ્ઞ/g,'ગ્ન');
+    for(let i=0;i<w.length;i++){const c=w[i],n=w[i+1];
+      if(C[c]){o+=C[c];if(n==='્')i++;else if(!M[n]&&i<w.length-1)o+='a'}
+      else if(M[c])o+=M[c];else if(V[c])o+=V[c];else if(c==='ં'||c==='ઁ')o+=/[પફબભમ]/.test(n||'')?'m':'n'}
+    return o};
+  // one spelling for the many ways people write the same sound
+  const norm=s=>s.toLowerCase().replace(/[^a-z~]/g,'').replace(/x/g,'ksh').replace(/w/g,'v').replace(/ph/g,'f').replace(/jh/g,'z').replace(/q/g,'k')
+    .replace(/(?:j|d)n(?=y?a)|gny|gy(?=aa?n)/g,'gn').replace(/c(?!h)/g,'k').replace(/chh/g,'C').replace(/ch/g,'c').replace(/ii/g,'ee').replace(/uu/g,'oo').replace(/m(?=[pbf])/g,'n').replace(/([^aeo])\1+/g,'$1');
+  // consonants only, near sounds joined: finds candidates fast, dist() then orders them
+  const key=s=>s.replace(/C/g,'c').replace(/z/g,'j').replace(/f/g,'p').replace(/([bcdgjklprst])h/g,'$1').replace(/(?!^)y/g,'').replace(/[aeiou~]+/g,'').replace(/(.)\1+/g,'$1');
+  const vow=s=>s.replace(/aa/g,'A').replace(/ee/g,'I').replace(/oo/g,'U').replace(/ai/g,'E').replace(/au/g,'O');
+  const VS='aAiIuUeEoO',near={aA:.18,iI:.08,uU:.08,eE:.3,oO:.3,yi:.2,yI:.2,eI:.35,ei:.5,oU:.35,sh:.3,jz:.15,cC:.2,pf:.4,'~u':.1,'~i':.1,'~a':.15};
+  const sub=(a,b)=>a===b?0:near[a+b]??near[b+a]??(VS.includes(a)&&VS.includes(b)?.8:1);
+  const gap=c=>c==='a'?.22:c==='~'?.25:c==='h'?.35:c==='y'?.4:VS.includes(c)?.7:1;
+  const dist=(a,b)=>{let p=[0];for(let j=0;j<b.length;j++)p[j+1]=p[j]+gap(b[j]);
+    for(const x of a){const q=[p[0]+gap(x)];for(let j=0;j<b.length;j++)q[j+1]=Math.min(p[j]+sub(x,b[j]),p[j+1]+gap(x),q[j]+gap(b[j]));p=q}return p[b.length]};
+  let W=[],K=new Map(),keys=[];
+  const load=txt=>{W=txt.trim().split(/\s+/).map((w,r)=>{const n=norm(roman(w));return {w,r,n:vow(n),k:key(n)}});K=new Map();
+    for(const x of W){const l=K.get(x.k);l?l.push(x):K.set(x.k,[x])}keys=[...K.keys()].sort()};
+  // letter by letter, for words the list does not have
+  const T=[['ksh','ક્ષ'],['chh','છ'],['gn','જ્ઞ'],['kh','ખ'],['gh','ઘ'],['ch','ચ'],['jh','ઝ'],['th','થ'],['dh','ધ'],['ph','ફ'],['bh','ભ'],['sh','શ'],['k','ક'],['g','ગ'],['c','ક'],['j','જ'],['z','ઝ'],['t','ત'],['d','દ'],['n','ન'],['p','પ'],['f','ફ'],['b','બ'],['m','મ'],['y','ય'],['r','ર'],['l','લ'],['v','વ'],['w','વ'],['s','સ'],['h','હ'],['x','ક્ષ'],['q','ક']];
+  const VT=[['aa','આ','ા'],['ai','ઐ','ૈ'],['au','ઔ','ૌ'],['ee','ઈ','ી'],['ii','ઈ','ી'],['oo','ઊ','ૂ'],['uu','ઊ','ૂ'],['a','અ',''],['i','ઇ','િ'],['u','ઉ','ુ'],['e','એ','ે'],['o','ઓ','ો']];
+  const spell=s=>{s=s.toLowerCase().replace(/[^a-z]/g,'');let o='',i=0,open=false;
+    while(i<s.length){if(open&&i&&s.slice(i)==='ai'){o+='ાઈ';break}
+      const v=VT.find(x=>s.startsWith(x[0],i));
+      if(v){i+=v[0].length;const end=i===s.length;o+=open?(v[0]==='a'&&end?'ા':v[0]==='i'&&end?'ી':v[2]):v[1];open=false;continue}
+      if(open)o+='્';
+      if(s[i]==='n'&&/^[kgcjtdsz]/.test(s.slice(i+1))&&!open&&o){o+='ં';i++;continue}
+      if(s[i]==='m'&&/^[pbf]/.test(s.slice(i+1))&&!open&&o){o+='ં';i++;continue}
+      const c=T.find(x=>s.startsWith(x[0],i));if(!c){i++;continue}o+=c[1];i+=c[0].length;open=true}
+    return o};
+  // best Gujarati words for one English-letter word, best first
+  const suggest=(s,max=4)=>{const n=norm(s);if(!n)return [];const q=vow(n),k=key(n),out=[];
+    const add=(x,pre)=>{let d,v0=VS.includes(q[0])!==VS.includes(x.n[0])?1:0;if(pre){d=9;for(let e=Math.max(1,q.length-2);e<=Math.min(x.n.length,q.length+3);e++)d=Math.min(d,dist(q,x.n.slice(0,e)));d+=.55+.05*Math.max(0,x.n.length-q.length)}else d=dist(q,x.n);d+=v0;
+      const lim=pre?1.5:.6+q.length*.16;if(d<=lim)out.push([d+.2*Math.log10(x.r+10),x.w,d])};
+    for(const x of K.get(k)||[])add(x,0);
+    if(q.length>=3&&k){let a=0,b=keys.length;while(a<b){const m=a+b>>1;keys[m]<k?a=m+1:b=m}
+      for(;a<keys.length&&keys[a].startsWith(k);a++)if(keys[a]!==k)for(const x of K.get(keys[a]))add(x,1)}
+    out.sort((x,y)=>x[0]-y[0]);const all=new Set(out.map(x=>x[1])),END=/(ે|ની|નો|ના|નું|નાં|ને|માં|થી|નુ|મા)$/;
+    const r=[...all].filter((w,i)=>!i||!END.test(w)||!all.has(w.replace(END,''))).slice(0,max); // no case endings beside their own word
+    const sp=spell(s);if(sp&&!r.includes(sp)){if(!out.length||out[0][2]>.7)r.unshift(sp);else if(r.length<max)r.push(sp)} // nothing close in the list: as spelled comes first
+    return r.slice(0,max)};
+  return {load,suggest,spell,roman}})();
+let guReady=null;const guLoad=()=>guReady||(guReady=fetch('guwords.txt').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{guType.load(t);return true}).catch(()=>{guReady=null;return false}));
+const GUBOX=`<div id="gsg" class="gsg" aria-label="Gujarati suggestions"></div>`,GUBTN=`<button type="button" id="glang" class="glang"></button>`;
+/* Adds English-letters-to-Gujarati typing to a text box. pool = topics already in use (they are offered first). Returns settle(): turns what is left into Gujarati. */
+const guField=(tn,sg,btn,pool)=>{let on=store.get('pv.gutype',true),ready=false;const kept=new Set();
+  const word=()=>{const c=tn.selectionStart??tn.value.length,m=tn.value.slice(0,c).match(/[A-Za-z]+$/);return m?{w:m[0],a:c-m[0].length,b:c}:null};
+  const list=w=>{const own=pool.filter(t=>t.toLowerCase()===w.toLowerCase()),all=guType.suggest(w,8);return [...new Set([...own,...all.filter(x=>pool.includes(x)),...all])].slice(0,3)};
+  const isOwn=v=>pool.some(t=>t.toLowerCase()===v.trim().toLowerCase()); // an English topic already in use stays English
+  const draw=()=>{const x=on&&ready&&word();sg.innerHTML=x&&!kept.has(x.w)&&!isOwn(tn.value)?list(x.w).map((s,i)=>`<button type="button" data-s="${esc(s)}"${i?'':' class="first"'}>${esc(s)}</button>`).join('')+`<button type="button" class="en" data-s="${esc(x.w)}">Keep “${esc(x.w)}”</button>`:''};
+  const put=(x,s,sp)=>{const v=tn.value;tn.value=v.slice(0,x.a)+s+sp+v.slice(x.b);const p=x.a+s.length+sp.length;tn.setSelectionRange(p,p)};
+  const lab=()=>{btn.textContent=on?'ગુ':'ABC';btn.setAttribute('aria-label','Gujarati typing');btn.setAttribute('aria-pressed',on);tn.placeholder=on?'New topic, e.g. suhradbhav':'New topic, e.g. સુહૃદભાવ'};
+  tn.addEventListener('input',e=>{const c=tn.selectionStart,m=on&&ready&&!/^delete/.test(e.inputType||'')&&tn.value.slice(0,c).match(/([A-Za-z]+) $/);
+    if(m&&!kept.has(m[1])&&!pool.some(t=>t.toLowerCase().startsWith(tn.value.toLowerCase()))){const s=list(m[1])[0];if(s)put({a:c-m[0].length,b:c},s,' ')}draw()});
+  sg.addEventListener('pointerdown',e=>e.preventDefault()); // keeps the keyboard open
+  sg.addEventListener('mousedown',e=>e.preventDefault());
+  sg.addEventListener('click',e=>{const b=e.target.closest('[data-s]'),x=word();if(!b||!x)return;if(b.classList.contains('en')||/^[A-Za-z]+$/.test(b.dataset.s))kept.add(b.dataset.s);put(x,b.dataset.s,tn.value[x.b]===' '?'':' ');draw()});
+  btn.addEventListener('click',()=>{on=!on;store.set('pv.gutype',on);lab();draw();tn.focus()});
+  lab();guLoad().then(r=>{ready=r;if(tn.isConnected)draw()});
+  return ()=>{const v=tn.value.trim().replace(/\s+/g,' ');tn.value='';sg.innerHTML='';
+    const own=pool.find(t=>t.toLowerCase()===v.toLowerCase());const r=own||(on&&ready?v.replace(/[A-Za-z]+/g,w=>kept.has(w)?w:list(w)[0]||w):v);kept.clear();return r}};
+
 /* ---------- tag sheet ---------- */
 const openSheet=html=>{panel.innerHTML=html;sheet.classList.add('on')};
 const closeSheet=()=>{sheet.classList.remove('on');panel.innerHTML=''};
@@ -1990,15 +2060,15 @@ const tagSheet=(hs,after,editing,fresh)=>{
   const chips=()=>[...new Set([...pool,...chosen])].map(t=>`<button data-t="${esc(t)}" style="min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);cursor:pointer;${chosen.has(t)?'background:var(--mast);color:var(--mastInk);border-color:transparent':'background:var(--card)'}">${esc(t)}</button>`).join('');
   openSheet(`<h3>Topics (tags)</h3><p class="hint">What is this highlight about? You can then find it by topic in “My highlights”.</p>
     <div id="tc" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">${chips()}</div>
-    <form id="tfm" style="display:flex;gap:8px"><input id="tn" placeholder="New topic, e.g. સુહૃદભાવ" style="flex:1;font-size:16px;min-height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)"><button class="ib" style="height:46px" type="submit">Add</button></form>
+    ${GUBOX}<form id="tfm" style="display:flex;gap:8px"><div class="gtbox">${GUBTN}<input id="tn" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="New topic"></div><button class="ib" style="height:46px" type="submit">Add</button></form>
     <div class="btns">${fresh?'<button data-x="undo">↶ Undo</button><button data-x="adj">Adjust</button>':''}<button data-x="skip">${editing?'Cancel':'Later'}</button><button class="pri" data-x="ok">Save</button></div>`);
-  const tc=$('tc');
+  const tc=$('tc'),settle=guField($('tn'),$('gsg'),$('glang'),pool);
   tc.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;chosen.has(t)?chosen.delete(t):chosen.add(t);tc.innerHTML=chips()});
-  $('tfm').addEventListener('submit',e=>{e.preventDefault();const v=$('tn').value.trim().replace(/\s+/g,' ');if(!v)return;chosen.add(v);const known=store.get(K.tags,[]);if(!known.includes(v)){known.push(v);store.set(K.tags,known)}pool.includes(v)||pool.push(v);$('tn').value='';tc.innerHTML=chips()});
+  $('tfm').addEventListener('submit',e=>{e.preventDefault();const v=settle();if(!v)return;chosen.add(v);const known=store.get(K.tags,[]);if(!known.includes(v)){known.push(v);store.set(K.tags,known)}pool.includes(v)||pool.push(v);tc.innerHTML=chips()});
   panel.querySelector('.btns').addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(!x)return;
     if(x.dataset.x==='undo'){closeSheet();removeHL(hs);say('Undone');return}
     if(x.dataset.x==='adj'){closeSheet();adjustHL(hs);return}
-    const pend=$('tn').value.trim();if(x.dataset.x==='ok'&&pend)chosen.add(pend);
+    const pend=x.dataset.x==='ok'&&settle();if(pend)chosen.add(pend);
     if(x.dataset.x==='ok'){for(const h of hs){const o=HL.find(y=>y.id===h.id)||LIKES.find(y=>y.id===h.id);if(o){o.tags=[...chosen];o.u=Date.now()}}saveHL();saveLikes();say(chosen.size?'Topics saved':'Saved')}
     closeSheet();if(after)after()});
 };
