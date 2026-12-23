@@ -1791,17 +1791,17 @@ const route=async()=>{
     if(h==='search'){await searchView();return restore()}
     if(h==='prasang'){await prasangView();return restore()}
     if(h==='help'){helpView();return restore()}
-    if(h==='sv'){await svView();return restore()}
+    if(h==='sv'){await svView();await lastMarks(h);return restore()}
     if(h==='sv-index'||h.startsWith('sv-index/')){await svIndexView(h.split('/')[1]);return restore()}
-    if(h==='patrika'){await libraryView('patrika');return restore()}
+    if(h==='patrika'){await libraryView('patrika');await lastMarks(h);return restore()}
     if(h==='faxes'){await faxesView();return restore()}
-    if(h==='paravani'){await paravaniView();return restore()}
-    if(h==='jaga'){await jagaView();return restore()}
-    if(h==='purva'){await purvaView();return restore()}
-    if(h==='sevan'){await sevanView();return restore()}
-    if(h==='akshar'||h==='students'){await paravaniView(h);return restore()}
-    if(h==='granths'){await granthsView();return restore()}
-    if(h==='pardarshi'){await pardarshiView();return restore()}
+    if(h==='paravani'){await paravaniView();await lastMarks(h);return restore()}
+    if(h==='jaga'){await jagaView();await lastMarks(h);return restore()}
+    if(h==='purva'){await purvaView();await lastMarks(h);return restore()}
+    if(h==='sevan'){await sevanView();await lastMarks(h);return restore()}
+    if(h==='akshar'||h==='students'){await paravaniView(h);await lastMarks(h);return restore()}
+    if(h==='granths'){await granthsView();await lastMarks(h);return restore()}
+    if(h==='pardarshi'){await pardarshiView();await lastMarks(h);return restore()}
     if(/^pardarshi-\d\d$/.test(h)){await ppFolderView('pp-'+h.slice(10));return restore()}
     if(h.startsWith('pvs-')){await pvSubView(h.slice(4));return restore()}
     if(h.startsWith('pvd-')){await pvDocView(h.slice(4));return restore()}
@@ -1837,6 +1837,40 @@ const route=async()=>{
 addEventListener('online',()=>{if(!cur&&(curHash==='library'||!curHash))libraryView()});
 addEventListener('offline',()=>{if(!cur&&(curHash==='library'||!curHash))libraryView()});
 
+/* ---------- the last place read in each chapter, shown on its row in the section pages and in the list beside the text ---------- */
+/* pv.pos holds the place (block id, %, time) and syncs. pv.where is only this device's cache of its label: {b: block, k: 'Vat 12', n: 432} */
+const placeIn=(is,p)=>{const [aid,i]=String(p.b).split('-');const ai=is.articles.findIndex(a=>a.id===aid),a=is.articles[ai];if(!a)return null;
+  if(isSV(is)){const B=a.blocks,V=B.filter(b=>b.n);let v=null;
+    for(let k=+i,h=!B[k]||B[k].n?0:B[k].k==='h';k>=0;k--){if(B[k]&&B[k].n){v=h?null:B[k];break}if(B[k]&&B[k].k==='h')h=1} // a heading belongs to the vat after it
+    if(!v)v=B.slice(+i).find(b=>b.n)||V[0];return v?{b:p.b,k:'Vat '+v.n,n:V.length}:null}
+  if(is.articles.length>1)return {b:p.b,k:(isBK(is)?'Part ':'Article ')+(ai+1),n:is.articles.length};
+  return {b:p.b,k:'',n:0}};
+const whereOf=id=>{const p=store.get(K.pos,{})[id],w=store.get('pv.where',{})[id];return p&&w&&w.b===p.b?w:null};
+const wherePut=(is,p)=>{const w=placeIn(is,p);if(w){const all=store.get('pv.where',{});all[is.id]=w;store.set('pv.where',all)}return w};
+const readNow=id=>{const p=store.get(K.pos,{})[id];return !!p&&p.pc>=97};
+const placeTxt=(id,of)=>{const w=whereOf(id),p=store.get(K.pos,{})[id];return !p?'':readNow(id)?'✓ Read':w&&w.k?(of?'Last read: ':'')+w.k+(of?' of '+w.n:''):(p.pc||0)+'% read'};
+const placeFill=root=>{for(const e of root.querySelectorAll('[data-pl]'))e.textContent=placeTxt(e.dataset.pl,e.dataset.of);};
+/* draws what is known at once; places read before this device kept labels are looked up in their chapters, then filled in */
+const placeFind=async root=>{placeFill(root);const pos=store.get(K.pos,{});const ids=[...new Set([...root.querySelectorAll('[data-pl]')].map(e=>e.dataset.pl))].filter(id=>pos[id]&&!whereOf(id)).sort((a,b)=>(pos[b].t||0)-(pos[a].t||0));
+  for(const id of ids){if(!root.isConnected)return;try{wherePut(await loadIssue(id),pos[id]);placeFill(root)}catch(e){}}};
+/* what counts as a chapter in each section: a text with places inside it (id), or a folder of texts (items) */
+const lastUnits=async s=>{if(s==='sv')return (await loadSV()).prakarans.map(p=>({id:p.id,name:p.name}));
+  if(s==='patrika')return (await loadLib()).map(x=>({id:x.id,name:issueName(x)}));
+  if(s==='granths')return (await loadGR()).books.map(b=>({id:b.id,name:b.name}));
+  if(s==='pardarshi'){const d=await loadPP();return (d.folders||[]).map(f=>({h:'pardarshi-'+f.id.slice(3),name:f.name,items:f.items})).concat(d.folders?[]:d.books.map(b=>({id:b.id,name:b.name})))}
+  return (await loadPV()).sections.filter(x=>s==='paravani'?!OWN[x.id]:x.id===s).flatMap(x=>x.subs.map(u=>u.book?{id:u.book,name:u.name}:{h:'pvs-'+x.id+'-'+u.id,name:u.name,items:u.items||[],sec:x.id}))};
+const lastMarks=async s=>{const pos=store.get(K.pos,{}),box=app.querySelector('.ihead');if(!box)return;const units=await lastUnits(s);if(!box.isConnected)return;
+  const rows=new Map([...app.querySelectorAll('.issues a.row')].map(a=>[a.getAttribute('href').slice(1),a]));
+  for(const u of units){let a,h;
+    if(u.id){if(!pos[u.id])continue;a=rows.get('issue-'+u.id);h=`<small class="lr" data-pl="${esc(u.id)}" data-of="1"></small>`}
+    else{const L=u.items.filter(i=>pos[i.id]);if(!L.length)continue;const it=L.reduce((x,y)=>(pos[y.id].t||0)>(pos[x.id].t||0)?y:x);
+      const t=u.sec==='jaga'?'No. '+(u.items.indexOf(it)+1)+' of '+u.items.length:u.sec==='sevan'?'Prasang '+puNo(it):it.title;
+      a=rows.get(u.h)||rows.get(u.h+'~'+(itYear(it)||'other'));h=`<small class="lr">${u.items.every(i=>libPct(i.id)>=100)?'✓ Read':'Last read: '+esc(t)}</small>`;
+      if(!a&&(a=rows.get('issue-'+it.id))&&u.items.length>1)h='<small class="lr">Last read</small>'} // one flat list: mark the item itself
+    if(!a)continue;const tx=a.querySelector('b').parentElement,m=a.querySelector('.mini'),pc=a.querySelector('.pc');if(pc)pc.remove();
+    if(m){m.insertAdjacentHTML('beforebegin',h);if(u.id&&!readNow(u.id))m.firstElementChild.style.width=(pos[u.id].pc||0)+'%'}else tx.insertAdjacentHTML('beforeend',h)}
+  placeFind(box.parentElement)};
+
 /* ---------- reading position ---------- */
 const curVat=()=>{let v=null;for(const p of app.querySelectorAll('p.vat')){if(p.getBoundingClientRect().top<innerHeight*.4)v=p.id.slice(1);else break}return v};
 let posT;
@@ -1852,7 +1886,7 @@ let lastY=0;const onScroll=()=>{
     const bl=app.querySelectorAll('[data-b]');let pick=T2?twoPick():null;
     if(!T2)for(const el of bl){const r=el.getBoundingClientRect();if(r.bottom>64){pick={b:el.dataset.b,d:Math.round(64-r.top)};break}}
     if(cur&&isSV(cur)){const sec=app.querySelector('section.vatc:not([hidden]) [data-b]');if(sec)pick={b:sec.dataset.b,d:0}}
-    if(!pick)return;const all=store.get(K.pos,{});pick.pc=pc;pick.t=Date.now();if(pc>=97&&!(all[cur.id]&&all[cur.id].done))hit('fin_'+cur.id);if(pc>=97||(all[cur.id]&&all[cur.id].done))pick.done=true;all[cur.id]=pick;store.set(K.pos,all);
+    if(!pick)return;const all=store.get(K.pos,{});pick.pc=pc;pick.t=Date.now();if(pc>=97&&!(all[cur.id]&&all[cur.id].done))hit('fin_'+cur.id);if(pc>=97||(all[cur.id]&&all[cur.id].done))pick.done=true;all[cur.id]=pick;store.set(K.pos,all);if(!isPP(cur)){wherePut(cur,pick);placeFill(rlist)}
   };posT=setTimeout(()=>posFn&&posFn(),300);
 };
 let posFn=null;const flushPos=()=>{clearTimeout(posT);if(posFn)try{posFn()}catch(e){}};
@@ -2288,31 +2322,22 @@ const rlist=document.createElement('nav');rlist.className='rlist';rlist.setAttri
 const pager=document.createElement('div');pager.className='pager';document.body.append(side,rlist,pager);
 {const b=document.createElement('button');b.className='tabwide';b.dataset.wlay='wide';b.innerHTML=tsvg('wide',24)+'<span>Wide layout</span>';tabbar.appendChild(b)}
 const curH=()=>location.hash.slice(1)||'library';
-const DIRECT=['patrika','sv','jaga','purva','sevan','granths']; // sections whose whole list fits beside the text: open the last reading straight away
 const secHere=h=>secOf(h)||(/^sv-index/.test(h)?'sv':/^pvs-(jaga|sevan|akshar|students)/.test(h)?h.split('-')[1]:/^pvs-/.test(h)?'paravani':/^pardarshi-/.test(h)?'pardarshi':h);
 let sideN=0;
 const sideDraw=async()=>{const n=++sideN,q=p=>p.catch(()=>null);const [pv,gr,pp,sv,fx]=await Promise.all([q(loadPV()),q(loadGR()),q(loadPP()),q(loadSV()),q(loadFax())]);if(n!==sideN)return;
   const has=k=>!!(pv&&pv.sections.some(x=>x.id===k)),on=secHere(curH());
   const L=[['patrika','Patrika',1],['sv','Swamini Vato',sv],['jaga',OWN.jaga,has('jaga')],['nd','Nididhyaas Vaato',sv&&sv.nd,'issue-sv-90'],['purva',OWN.purva,has('purva')],['sevan',OWN.sevan,has('sevan')],['faxes','Faxes',fx],['paravani',pv?pvTile(pv):'',pv],['pardarshi','Pardarshi Paravani',pp],['akshar','Akshar Vani',has('akshar')],['students',OWN.students,has('students')],['granths','Granths',gr],['prasang','Prasangs',1]];
-  const a=(h,k,t,c)=>`<a href="#${h}"${DIRECT.includes(k)?` data-wsec="${k}"`:''}${on===c?' class="on" aria-current="page"':''}>${tsvg(k==='akshar'?'paravani':k,21)}<span>${esc(t)}</span></a>`;
+  const a=(h,k,t,c)=>`<a href="#${h}"${on===c?' class="on" aria-current="page"':''}>${tsvg(k==='akshar'?'paravani':k,21)}<span>${esc(t)}</span></a>`;
   const y=(side.querySelector('.sscr')||{}).scrollTop||0;side.innerHTML=`<h2>હરિપ્રબોધમ્ આચમન</h2><div class="sscr">${TABS.map(([h,k,t])=>a(h,k,t,h)).join('')}<button data-wlay="phone">${tsvg('phone',21)}<span>Phone layout</span></button><hr>${L.filter(x=>x[2]).map(([k,t,,h])=>a(h||k,k,t,k)).join('')}<hr>
   ${a('sync','user',GATED?'Your account':'Sync across devices','sync')}${a('help','help','Help','help')}${GATED&&isAdmin()?a('stats','manage','Stats','stats')+a('manage','manage','Manage','manage'):isFixer()?a('manage/review','manage','Review list','manage/review'):''}</div>`;side.querySelector('.sscr').scrollTop=y};
-/* open the last reading of a section, or its first item */
-const secOpen=async k=>{const last=store.get('pv.lastsec',{})[k];if(last&&last.h){location.hash=last.h;return}
-  let id=null;try{if(k==='patrika')id=(await loadLib())[0].id;else if(k==='sv')id=(await loadSV()).prakarans[0].id;else if(k==='granths')id=(await loadGR()).books[0].id;
-    else{const x=(await loadPV()).sections.find(s=>s.id===k);id=x.subs.find(u=>(u.items||[]).length).items[0].id}}catch(e){}
-  location.hash=id?'issue-'+id:k};
-document.addEventListener('click',e=>{if(!WD.on||e.metaKey||e.ctrlKey||e.shiftKey)return;const a=e.target.closest('.side [data-wsec],.homew .sec[data-sec]');if(!a)return;const k=a.dataset.wsec||a.dataset.sec;
-  if(!DIRECT.includes(k)||(cur&&secOf(curH())===k))return;e.preventDefault();secOpen(k)});
-
 /* ----- list beside the text ----- */
-const lrow=(h,n,t,sub,on)=>`<a href="#${esc(h)}"${on?' class="on" aria-current="true"':''}><span class="ln">${n}</span><span><b>${esc(t)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span></a>`;
+const lrow=(h,n,t,sub,on,pl)=>`<a href="#${esc(h)}"${on?' class="on" aria-current="true"':''}><span class="ln">${n}</span><span><b>${esc(t)}</b>${sub?`<small>${esc(sub)}</small>`:''}${pl?`<small class="lp" data-pl="${esc(pl)}"></small>`:''}</span></a>`;
 const arows=()=>cur.articles.map((a,i)=>`<a href="#issue-${esc(cur.id)}--${esc(a.id)}" data-la="${esc(a.id)}"><span class="ln">${i+1}</span><span><b>${esc(a.title)}</b></span></a>`).join('');
 const listFor=async h=>{const s=secOf(h),id=cur&&cur.id;
   if(s==='patrika'){const l=await loadLib();return ['patrika','Patrika',l.map(x=>`<h3>${esc(issueName(x))}</h3>`+(x.id===id?arows():(x.titles||[]).map((t,i)=>lrow(`issue-${x.id}--a${i+1}`,i+1,t)).join(''))).join('')]}
   if(s==='nd')return ['nd',issueName(cur),vatGrid(cur)];
-  if(s==='sv'){const d=await loadSV();return ['sv','Swamini Vato',(d.idx?lrow('sv-index','≡','Index','Shabdarth · People · Prasangs · Topics'):'')+d.prakarans.map(p=>lrow('issue-'+p.id,p.n,p.name,p.theme,p.id===id)+(p.id===id?vatGrid(cur):'')).join('')]}
-  if(s==='granths'){const d=await loadGR();return ['granths','Granths',d.books.map((b,i)=>lrow('issue-'+b.id,i+1,b.name,'',b.id===id)+(b.id===id?`<div class="lsub">${isVB(id)?vatGrid(cur):cur.articles.length>1?arows():''}</div>`:'')).join('')]}
+  if(s==='sv'){const d=await loadSV();return ['sv','Swamini Vato',(d.idx?lrow('sv-index','≡','Index','Shabdarth · People · Prasangs · Topics'):'')+d.prakarans.map(p=>lrow('issue-'+p.id,p.n,p.name,p.theme,p.id===id,p.id)+(p.id===id?vatGrid(cur):'')).join('')]}
+  if(s==='granths'){const d=await loadGR();return ['granths','Granths',d.books.map((b,i)=>lrow('issue-'+b.id,i+1,b.name,'',b.id===id,b.id)+(b.id===id?`<div class="lsub">${isVB(id)?vatGrid(cur):cur.articles.length>1?arows():''}</div>`:'')).join('')]}
   if(s==='faxes'){const d=await loadFax(),c=ss.get('pv.faxcat','all');return ['faxes'+c,'Faxes'+(c==='all'?'':' · '+catName(c)),d.cats.filter(x=>c==='all'||x.id===c).map(x=>(c==='all'?`<h3>${esc(x.name)}</h3>`:'')+d.faxes.filter(f=>f.cat===x.id).map(f=>lrow('fax-'+f.id,f.no,f.dt||'Fax '+f.no,f.place,h==='fax-'+f.id)).join('')).join('')]}
   if(s==='pardarshi'){const f=((await loadPP()).folders||[]).find(f=>f.items.some(x=>x.id===id));if(f)return [f.id,f.name,f.items.map((x,i)=>lrow('issue-'+x.id,i+1,x.title,x.sub,x.id===id)).join('')];return null}
   const pv=await loadPV();
@@ -2330,7 +2355,7 @@ let listK=null,listN=0;
 const listShow=el=>{if(!el)return;const t=el.offsetTop,H=rlist.clientHeight;if(t<rlist.scrollTop+90||t+el.offsetHeight>rlist.scrollTop+H-20)rlist.scrollTop=Math.max(0,t-H/3)};
 const listDraw=async()=>{const n=++listN;let L=null;try{L=await listFor(curH())}catch(e){}if(n!==listN)return;
   if(!L){rlist.innerHTML='';listK=null;document.body.classList.remove('wlist');return}
-  const y=listK===L[0]?rlist.scrollTop:0;listK=L[0];rlist.innerHTML=`<h2>${esc(L[1])}</h2>${L[2]}`;rlist.scrollTop=y;listMark(artHere());listShow(rlist.querySelector('.on'))};
+  const y=listK===L[0]?rlist.scrollTop:0;listK=L[0];rlist.innerHTML=`<h2>${esc(L[1])}</h2>${L[2]}`;placeFind(rlist);rlist.scrollTop=y;listMark(artHere());listShow(rlist.querySelector('.on'))};
 function listMark(here){if(!WD.on||!cur)return;const v=isSV(cur)&&svN.length?'v'+svN[svAt]:null;
   for(const a of rlist.querySelectorAll('[data-la],.vgrid a')){const on=a.dataset.la?a.dataset.la===(here||cur.articles[0].id):a.dataset.goto===v;const c=a.dataset.la?'on':'here';if(on&&!a.classList.contains(c)){a.classList.add(c);listShow(a)}else if(!on)a.classList.remove(c)}}
 
