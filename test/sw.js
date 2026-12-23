@@ -2,8 +2,8 @@
 // The app opens from the copy saved here, so it is quick on weak internet. Issues and books are saved by app.js ('hpa-content').
 // ALWAYS change V when any file in SHELL changes: that is the only thing that brings a new version to readers.
 // A new version is downloaded whole, waits, and takes over when the app is put away (app.js sends 'use') or closed.
-const V='hpa-test-v80',FONTS='hpa-fonts';
-const SHELL=['./','index.html','app.js','manifest.webmanifest','sync.js','gujcal.json'];
+const V='hpa-test-v81',FONTS='hpa-fonts';
+const SHELL=['./','index.html','app.js','manifest.webmanifest','sync.js','gujcal.json','guwords.txt'];
 const url=p=>new URL(p,self.registration.scope).href;
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL.map(p=>new Request(url(p),{cache:'reload'})))))});
 self.addEventListener('message',e=>{if(e.data==='use')e.waitUntil(self.skipWaiting())});

@@ -444,6 +444,11 @@ body:not(.wide) .secs.two .sec:nth-last-child(2):nth-child(odd){grid-column:1/-1
 .wide .act,.wide .ptray,.wide .player,.wide .pill,.wide .toast{left:calc(50% + var(--sx)/2);max-width:calc(100% - var(--sx) - 20px)}
 .wide:not(.immerse) .act,.wide:not(.immerse) .player,.wide:not(.immerse) .ptray{bottom:20px}.wide:not(.immerse) .act.on~.player{bottom:84px}
 .wide:not(.immerse) .vnav{bottom:12px}.wide.playing:not(.immerse) .vnav{bottom:84px}
+.gsg{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.gsg:empty{display:none}
+.gsg button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:17px;cursor:pointer}.gsg .first{border:2px solid var(--deep);font-weight:600}.gsg .en{font-size:14px;color:var(--mute);background:none}
+.gtbox{flex:1;display:flex;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}.gtbox:focus-within{outline:3px solid var(--acc);outline-offset:1px}
+.gtbox input{flex:1;width:0;font:inherit;font-size:16px;height:46px;padding:0 12px;border:0;background:none;color:var(--ink);outline:0}
+.glang{border:0;border-inline-end:1px solid var(--line);background:none;width:50px;flex:none;font-weight:700;font-size:15px;color:var(--deep);cursor:pointer}
 .wide .sheet{align-items:center}.wide .panel{max-width:600px;border-radius:18px;padding:22px}
 .wide .gcard,.wide .foot{font-size:14px}
 /* wide Home */
