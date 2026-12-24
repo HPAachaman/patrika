@@ -1736,7 +1736,7 @@ const helpView=()=>{
   <h3>What's inside</h3><p><b>Patrika</b>: the monthly issues. <b>Swamini Vato</b>: all 16 Prakarans, with word meanings and an Index. <b>Jaga Bhakta ni Vato</b>: the whole book in five parts; tap a word with a dotted line to read the book’s footnote. <b>Nididhyaas Vaato</b>. <b>Purvashram’s Prasango</b>: Swamishree’s prasangs, one per page. <b>Faxes</b> from Swamishree. <b>Paravani</b>: gosthis and Sadhak Shibirs. <b>Pardarshi Paravani</b>. <b>Akshar Vani</b>: Guruhari's pravachans. <b>Granths</b>: the books.</p>
   <h3>Add it to your home screen</h3><p><b>iPhone:</b> open the link in Safari, tap Share ${I.ios}, then <b>Add to Home Screen</b>.<br><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.<br>After that it opens like an app. Anything you have opened once can be read again without internet.</p>
   <h3>Reading</h3><p>Everything reads top to bottom in one column, and the app remembers where you stopped. The <b>Continue</b> card on Home takes you back to the last thing you read. In an issue or a book, tap ${I.list} for the contents. A pravachan has ← Previous and Next → at the end.</p>
-  <h3>On a computer</h3><p>In a wide window the sections stay in a menu on the left, and the list stays beside the text. <b>Two pages</b> opens the text like a book: turn pages with the ← → keys. <b>Phone layout</b> near the top of the menu goes back to the narrow look, and <b>Wide layout</b> at the bottom brings the wide one back. The app remembers your choice on each computer.</p>
+  <h3>On a computer</h3><p>In a wide window the sections stay in a menu on the left, and the text gets the rest of the screen. Tap <b>List</b> to see the other articles or pravachans. <b>Two pages</b> opens the text like a book: turn pages with the ← → keys. <b>Phone layout</b> near the top of the menu goes back to the narrow look, and <b>Wide layout</b> at the bottom brings the wide one back. The app remembers your choice on each computer.</p>
   <h3>Swamini Vato and Nididhyaas</h3><p>Each vat shows on its own screen: tap ← → at the bottom, swipe, or use the arrow keys. Tap the vat number to jump to any vat. In Swamini Vato, words with a dotted line under them have a meaning: tap one to read it. The <b>Index</b> at the top of the Swamini Vato list has the word meanings, people, prasangs, topics, Swami's words about himself, Yogi Vani and lists.</p>
   <h3>Like, Favourite, Highlight and Tags</h3><p><b>♡ Like</b> keeps a vat, a pravachan or a fax. <b>☆ Favourite</b> is for up to 10 things you are studying now; the Favourites tab opens them in one tap. <b>Highlight</b>: press and hold a word, drag over the lines you want, pick a colour, then tap Highlight. <b>Underline</b>: with an Apple Pencil, just draw a line under the words. With a finger, tap the pen button at the top first (two fingers scroll), then tap Done. Keep your finger down to go on to the next line. Right after, ↶ Undo removes it and Adjust gives you handles to change where it starts and ends. <b>Tags</b> are your own topics, so you can find things later. Likes, highlights and tags all show under <b>Highlights</b>.</p>
   <h3>Search</h3><p>Search looks through everything, or pick one section. Type a word, a year (1984), a month (Dec 1978) or a place (Ukai). Common words like સ્વામીજી appear almost everywhere, so add a second word.</p>
@@ -2315,11 +2315,13 @@ app.addEventListener('click',e=>{const a=e.target.closest('a.sec[data-resume]');
 /* ---------- wide layout for computers: menu, list beside the text, two facing pages ---------- */
 /* On when the window is at least WIDE_MIN wide, unless the reader picked the phone layout on this device. */
 const WIDE_MIN=1100,wideMQ=matchMedia(`(min-width:${WIDE_MIN}px)`);
-WD.two=store.get('pv.two',false);WD.lists=store.get('pv.wlist',{one:true,two:false}); // list shown or hidden, per page view
+WD.two=store.get('pv.two',false);WD.lists=store.get('pv.wlist2',{one:false,two:false}); // list kept beside the text, per page view; hidden until List is tapped
+/* below this width there is no room beside the text, so List slides over it and closes after a pick */
+const roomMQ=matchMedia('(min-width:1360px)');
 
 const side=document.createElement('nav');side.className='side';side.setAttribute('aria-label','Sections');
 const rlist=document.createElement('nav');rlist.className='rlist';rlist.setAttribute('aria-label','List');
-const pager=document.createElement('div');pager.className='pager';document.body.append(side,rlist,pager);
+const pager=document.createElement('div');pager.className='pager';const rshade=document.createElement('div');rshade.className='rshade';document.body.append(side,rshade,rlist,pager);
 {const b=document.createElement('button');b.className='tabwide';b.dataset.wlay='wide';b.innerHTML=tsvg('wide',24)+'<span>Wide layout</span>';tabbar.appendChild(b)}
 const curH=()=>location.hash.slice(1)||'library';
 const secHere=h=>secOf(h)||(/^sv-index/.test(h)?'sv':/^pvs-(jaga|sevan|akshar|students)/.test(h)?h.split('-')[1]:/^pvs-/.test(h)?'paravani':/^pardarshi-/.test(h)?'pardarshi':h);
@@ -2354,7 +2356,7 @@ const listFor=async h=>{const s=secOf(h),id=cur&&cur.id;
 let listK=null,listN=0;
 const listShow=el=>{if(!el)return;const t=el.offsetTop,H=rlist.clientHeight;if(t<rlist.scrollTop+90||t+el.offsetHeight>rlist.scrollTop+H-20)rlist.scrollTop=Math.max(0,t-H/3)};
 const listDraw=async()=>{const n=++listN;let L=null;try{L=await listFor(curH())}catch(e){}if(n!==listN)return;
-  if(!L){rlist.innerHTML='';listK=null;document.body.classList.remove('wlist');return}
+  if(!L){rlist.innerHTML='';listK=null;document.body.classList.remove('wlist','wdraw');return}
   const y=listK===L[0]?rlist.scrollTop:0;listK=L[0];rlist.innerHTML=`<h2>${esc(L[1])}</h2>${L[2]}`;placeFind(rlist);rlist.scrollTop=y;listMark(artHere());listShow(rlist.querySelector('.on'))};
 function listMark(here){if(!WD.on||!cur)return;const v=isSV(cur)&&svN.length?'v'+svN[svAt]:null;
   for(const a of rlist.querySelectorAll('[data-la],.vgrid a')){const on=a.dataset.la?a.dataset.la===(here||cur.articles[0].id):a.dataset.goto===v;const c=a.dataset.la?'on':'here';if(on&&!a.classList.contains(c)){a.classList.add(c);listShow(a)}else if(!on)a.classList.remove(c)}}
@@ -2394,19 +2396,22 @@ const wideBar=()=>{const w=app.querySelector('.bar .wrap');if(!w)return;w.queryS
   const add=(html,before)=>{const t=document.createElement('template');t.innerHTML=html;w.insertBefore(t.content,before)};
   add(`<button class="ib wx" data-wl="1" aria-pressed="${!!WD.list}">${I.list}<span>List</span></button>`,w.querySelector('.t'));
   if(cur)add(`<div class="wseg wx" role="group" aria-label="Page view"><button data-wtwo="0" aria-pressed="${!WD.two}">One page</button><button data-wtwo="1" aria-pressed="${!!WD.two}">Two pages</button></div><button class="ib wx" data-fs="-1" aria-label="Smaller text">A−</button><button class="ib wx" data-fs="1" aria-label="Larger text">A+</button>`,w.querySelector('.t').nextSibling)};
-function wideView(){const B=document.body,h=curH();WD.list=WD.lists[WD.two&&cur?'two':'one'];WD.on=wideMQ.matches&&store.get('pv.layout','wide')!=='phone'&&!tabbar.hidden&&!/^(manage|readers|upload)/.test(h);
+function wideView(){const B=document.body,h=curH();WD.list=roomMQ.matches&&WD.lists[WD.two&&cur?'two':'one'];drawer(false);WD.on=wideMQ.matches&&store.get('pv.layout','wide')!=='phone'&&!tabbar.hidden&&!/^(manage|readers|upload)/.test(h);
   WD.read=!!cur||/^(fax|pvd)-/.test(h);const c=(k,v)=>B.classList.toggle(k,!!v);
   c('wide',WD.on);c('wread',WD.on&&WD.read);c('wlist',WD.on&&WD.read&&WD.list);c('pg2',WD.on&&WD.two&&cur);c('pg2sv',WD.on&&WD.two&&cur&&isSV(cur));wideBar();
   if(!WD.on)return;B.classList.remove('immerse');sideDraw();if(WD.read&&WD.list)listDraw();
   if(twoOn()){const b=twoBox();if(!b.dataset.tw){b.dataset.tw='1';b.addEventListener('scroll',()=>{if(twoOn()&&b===twoBox()&&Math.abs(b.scrollLeft/(b.clientWidth+GAP)-Math.round(b.scrollLeft/(b.clientWidth+GAP)))>.003)twoFix()})}scrollTo(0,0);twoFix()}}
+function drawer(on){document.body.classList.toggle('wdraw',!!on);const b=app.querySelector('[data-wl]');if(b)b.setAttribute('aria-pressed',!!(on||WD.list));if(on)listDraw()}
+rshade.addEventListener('click',()=>drawer(false));rlist.addEventListener('click',e=>{if(e.target.closest('a')&&document.body.classList.contains('wdraw'))setTimeout(()=>drawer(false))});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('wdraw'))drawer(false)});
 /* change the layout without losing the reader's place */
 const rePlace=(pos)=>{if(!cur)return;const p=pos||store.get(K.pos,{})[cur.id],el=p&&app.querySelector(`[data-b="${CSS.escape(p.b)}"]`);if(isSV(cur))showVat(svN[svAt]);else if(el){toEl(el);if(!twoOn())scrollBy(0,-70)}onScroll()};
 const wideSwitch=f=>{let p=null;if(cur&&!isSV(cur)){p=twoOn()?twoPick():(()=>{for(const e of app.querySelectorAll('[data-b]')){if(e.getBoundingClientRect().bottom>64)return {b:e.dataset.b}}return null})();if(!twoOn()&&scrollY<80)p=null}
   const top=cur&&!p&&!isSV(cur);f();wideView();if(top){scrollTo(0,0);if(twoOn())twoBox().scrollLeft=0;onScroll()}else rePlace(p)};
 document.addEventListener('click',e=>{const l=e.target.closest('[data-wlay]');if(l){wideSwitch(()=>store.set('pv.layout',l.dataset.wlay));say(l.dataset.wlay==='phone'?'Phone layout. Tap “Wide layout” at the bottom to go back.':'Wide layout');return}
   const t=e.target.closest('[data-wtwo]');if(t){wideSwitch(()=>{WD.two=t.dataset.wtwo==='1';store.set('pv.two',WD.two)});return}
-  if(e.target.closest('[data-wl]'))wideSwitch(()=>{WD.lists[WD.two&&cur?'two':'one']=!WD.list;store.set('pv.wlist',WD.lists)})});
-wideMQ.addEventListener('change',()=>{if(gateOK)wideSwitch(()=>{})});
+  if(e.target.closest('[data-wl]')){if(!roomMQ.matches){drawer(!document.body.classList.contains('wdraw'));return}wideSwitch(()=>{WD.lists[WD.two&&cur?'two':'one']=!WD.list;store.set('pv.wlist2',WD.lists)})}});
+for(const m of [wideMQ,roomMQ])m.addEventListener('change',()=>{if(gateOK)wideSwitch(()=>{})});
 {let t;addEventListener('resize',()=>{if(!twoOn())return;clearTimeout(t);t=setTimeout(()=>{if(twoOn())rePlace()},120)})}
 let gateOK=!GATED;
 if(GATED){const BL={},NIL='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
