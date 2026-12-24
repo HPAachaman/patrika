@@ -9,7 +9,7 @@ const SYNCED_LIVE=['pv.hl','pv.tags','pv.pos','pv.seen','pv.last','pv.hldel','pv
 const SYNCED=GATED?SYNCED_LIVE:[];
 if(GATED)for(const k of ['hl','hldel','pos','seen','last','tags','hlsort','lastq','nav']){try{const o=localStorage.getItem('patrika.'+k);if(o!=null&&localStorage.getItem('pv.'+k)==null)localStorage.setItem('pv.'+k,o)}catch(e){}}
 const K={seen:'pv.seen',theme:'patrika.theme',fs:'patrika.fs',pos:'pv.pos',last:'pv.last',hl:'pv.hl',tags:'pv.tags'};
-const say=(t,ms=2600)=>{say.at=Date.now();toast.textContent=t;toast.style.display='block';clearTimeout(say.t);say.t=setTimeout(()=>toast.style.display='none',ms)};
+const say=(t,act,fn)=>{say.at=Date.now();toast.textContent=t;toast.classList.toggle('low',!!fn);if(fn){const b=document.createElement('button');b.textContent=act;b.onclick=()=>{toast.style.display='none';fn()};toast.append(b)}toast.style.display='block';clearTimeout(say.t);say.t=setTimeout(()=>toast.style.display='none',fn?6000:typeof act==='number'?act:2600)};
 
 /* ---------- font size ---------- */
 let fs=store.get(K.fs,19);
@@ -188,10 +188,11 @@ const favView=async()=>{cur=null;
   ${FAVS.length?`<div class="issues">${FAVS.map((f,k)=>`<div class="row frow2"><a href="${esc(favHref(f))}" style="flex:1;text-decoration:none;color:inherit"><b class="gu">${esc(f.t)}</b><small>${esc(f.s)}</small></a><button class="vb" data-funfav="${k}" aria-label="Remove from Favourites">★</button></div>`).join('')}</div>`:'<p class="empty">No favourites yet. Open a Patrika article or a Paravani pravachan and tap ☆ Favourite.</p>'}<div class="foot"></div></div>`;
   app.querySelectorAll('[data-funfav]').forEach(b=>b.onclick=()=>{FAVS.splice(+b.dataset.funfav,1);saveFavs();say('Removed from Favourites');favView()});
   document.title='Favourites · HP Aachaman'};
+const likedSay=()=>say('♥ Liked','See Liked',()=>{location.hash='liked'});
 const ppRedraw=()=>{const e=$('pplk');if(e&&cur)e.innerHTML=ppLikeHTML(cur.id)};
 const ppToggle=()=>{const id=cur.id;const L=likeOf(id,1);
   if(L){LIKES=LIKES.filter(x=>x!==L);say(isJB(id)||isPR(id)?'Removed from liked':'Removed from liked pravachans')}
-  else{const a=cur.articles[0];LIKES.push({id:'lk'+Date.now().toString(36),issue:id,n:1,b:'a1-0',t:a.title+'\n'+(a.subs||[]).join(' · '),tags:[],ts:Date.now()});say('♥ Liked · find it in My highlights')}
+  else{const a=cur.articles[0];LIKES.push({id:'lk'+Date.now().toString(36),issue:id,n:1,b:'a1-0',t:a.title+'\n'+(a.subs||[]).join(' · '),tags:[],ts:Date.now()});likedSay()}
   saveLikes();ppRedraw()};
 const pardarshiView=async()=>{cur=null;const d0=await loadPP();const d={...d0,books:d0.folders||d0.books};
   app.innerHTML=bar('Pardarshi Paravani')+`<div class="wrap"><div class="ihead"><h1>Pardarshi Paravani</h1><p>${esc(d.tile||(d.books.length+' books'))}</p></div>
@@ -262,6 +263,7 @@ const catName=c=>(faxIdx&&faxIdx.cats.find(x=>x.id===c)||{name:c}).name;
 const faxLabel=f=>[catName(f.cat),f.dt,f.place].filter(Boolean).join(' · ');
 const faxCap=f=>`<p class="fxcap">Fax No. ${f.no}${f.dt?' · '+esc(f.dt):''}${f.place?' · '+esc(f.place):''}</p>`;
 const likeOf=(issue,n)=>LIKES.find(x=>x.issue===issue&&x.n===n);
+const tagCount=L=>{const c={};for(const h of L)for(const t of h.tags||[])c[t]=(c[t]||0)+1;return Object.keys(c).sort((a,b)=>c[b]-c[a]||a.localeCompare(b,'gu'))};
 const allTags=()=>{const c={};for(const h of [...HL,...LIKES])for(const t of h.tags||[])c[t]=(c[t]||0)+1;for(const t of store.get(K.tags,[]))c[t]=c[t]||0;return Object.keys(c).sort((a,b)=>c[b]-c[a]||a.localeCompare(b,'gu'))};
 
 /* text offset helpers: offsets count only real text (page chips are CSS-only) */
@@ -324,6 +326,8 @@ const spokenOf=(a,is,b)=>{if(is&&isPR(is))return PRQ(is);if(is&&isSV(is)){const 
 
 /* ---------- icons ---------- */
 const TI={
+ like:'<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/>',
+ tag:'<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.2" cy="8.2" r="1.2"/>',
  favs:'<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
  patrika:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',
  purva:'<path d="M12 4c2 2.4 3 4 3 5.6a3 3 0 0 1-6 0C9 8 10 6.4 12 4z"/><path d="M4 14h16c-.6 3.6-3.6 6-8 6s-7.4-2.4-8-6z"/>',
@@ -519,7 +523,7 @@ const libraryView=async(mode)=>{
   const wnH=await wnHtml().catch(()=>'');if(mode==='refresh'&&!atHome())return;
   app.innerHTML=`<div class="mast"><div class="wrap"><a class="helpbtn" href="#help" aria-label="Help">${I.help}</a><h1>હરિપ્રબોધમ્ આચમન</h1><p>કથાવાર્તાનું મનન ચિંતન <span lang="en">Must</span></p><div class="gdate" id="gdate"${GCAL?'':' hidden'}>${gdHtml()}</div><a class="find wonly" href="#search">${tsvg('search',20)}Search everything</a><i></i></div><div class="chk" id="chk" role="status" hidden></div></div>
   <div class="wrap homew">${wnH}${offlineNote()}<div class="hl">${tod}${fod}</div><div class="hr">${main}</div>${secs}${installCard()}
-  <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${(hlGroups().length+LIKES.length)||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>Everything</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
+  <div class="tools"><a href="#highlights"><span>${I.pen}</span><b>Highlights</b><small>${hlGroups().length||'None yet'}</small></a><a href="#search"><span>${I.search}</span><b>Search</b><small>Everything</small></a><a href="#prasang"><span>${I.book}</span><b>Prasangs</b><small>${ex.prasangs.length} stories</small></a></div>
   <div class="foot"><a href="#sync">${GATED?'Your account':'Sync across devices'}</a><span data-wnall="1"${WN.notes.length?'':' hidden'}> · <a href="#library">What’s new</a></span> · <button class="lnkb" data-do="look">Colours</button> · <a href="#help">Help</a>${isAdmin()?' · <a href="#stats">Stats</a>'+(GATED?' · <a href="#manage"><b>Manage</b></a>':''):isFixer()?' · <a href="#manage/review"><b>Review list</b></a>':''}</div></div>`;
   document.title='HP Aachaman';chkDraw();if(!GCAL)gdFill();cmFresh().then(wnFill).catch(()=>{});
 };
@@ -550,7 +554,7 @@ const faxView=async fid=>{cur=null;const fx=await loadFax();const cat=ss.get('pv
   const box=$('fximg')||app.querySelector('.fxv');let z=1;if($('fximg'))box.ondblclick=()=>{z=z>1?1:2.2;box.querySelectorAll('img').forEach(i=>i.style.width=(z*100)+'%')};
   {let tx=null,ty=0;box.parentNode.addEventListener('touchstart',e=>{if(e.touches.length!==1||z>1){tx=null;return}tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
    box.parentNode.addEventListener('touchend',e=>{if(tx==null)return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;tx=null;if(Math.abs(dx)>70&&Math.abs(dy)<45&&(visualViewport?visualViewport.scale<=1.01:true)){const g=dx<0?next:prev;if(g)location.hash='fax-'+g.id}},{passive:true})}};
-const toggleFaxLike=fid=>{const L=faxLike(fid);if(L){LIKES=LIKES.filter(x=>x!==L);say('Removed from liked faxes')}else{const f=faxIdx.faxes.find(x=>x.id===fid);LIKES.push({id:'lk'+Date.now().toString(36),issue:'fax',fax:fid,b:'',n:0,t:(f&&(f.title||''))+' '+catName(f&&f.cat),tags:[],ts:Date.now()});say('♥ Liked · find it in My highlights')}saveLikes()};
+const toggleFaxLike=fid=>{const L=faxLike(fid);if(L){LIKES=LIKES.filter(x=>x!==L);say('Removed from liked faxes')}else{const f=faxIdx.faxes.find(x=>x.id===fid);LIKES.push({id:'lk'+Date.now().toString(36),issue:'fax',fax:fid,b:'',n:0,t:(f&&(f.title||''))+' '+catName(f&&f.cat),tags:[],ts:Date.now()});likedSay()}saveLikes()};
 app.addEventListener('click',e=>{const a=e.target.closest('[data-flike]');if(a){toggleFaxLike(a.dataset.flike);faxView(a.dataset.flike);return}
   const t=e.target.closest('[data-ftag]');if(t){const fid=t.dataset.ftag;if(!faxLike(fid))toggleFaxLike(fid);tagSheet([faxLike(fid)],()=>faxView(fid),true);return}
   const st=e.target.closest('[data-fstep]');if(st){if(st.dataset.fstep)location.hash='fax-'+st.dataset.fstep;return}});
@@ -616,7 +620,7 @@ const stepVat=d=>{if(!cur||!isSV(cur))return;const k=svAt+d;
 const toggleLike=n=>{const iss=cur.id;const L=likeOf(iss,n);
   if(L){LIKES=LIKES.filter(x=>x!==L);say('Removed from liked vato')}
   else{const sec=app.querySelector(`section.vatc[data-v="${n}"]`);const p=sec&&sec.querySelector('p.vat');const t=sec?[...sec.querySelectorAll('[data-b]')].map(e=>e.textContent).join('\n'):'';
-    LIKES.push({id:'lk'+Date.now().toString(36),issue:iss,n,b:p?p.dataset.b:'a1-0',t:t.slice(0,600),tags:[],ts:Date.now()});say('♥ Liked · find it in My highlights')}
+    LIKES.push({id:'lk'+Date.now().toString(36),issue:iss,n,b:p?p.dataset.b:'a1-0',t:t.slice(0,600),tags:[],ts:Date.now()});likedSay()}
   saveLikes();redrawLike(n)};
 const redrawLike=n=>{const sec=app.querySelector(`section.vatc[data-v="${n}"] .vtools`);if(sec)sec.innerHTML=`<b class="vno">Vat ${n} <small>of ${svN.length}</small></b>${likeBtns(cur.id,n)}`};
 const tagVat=n=>{let L=likeOf(cur.id,n);if(!L){toggleLike(n);L=likeOf(cur.id,n)}tagSheet([L],()=>redrawLike(n),true)};
@@ -1628,11 +1632,11 @@ const shareCard=(h,is)=>{
   shareLink((isVB(h.issue)?'':'Swamini Vato · ')+issueName(h.issue)+' · Vat '+h.n,'issue-'+h.issue+'--v'+h.n)};
 const hlView=async()=>{
   cur=null;let q='',tag='',sort=store.get('pv.hlsort','new');
-  const tags=allTags();const meta={};
-  let likedOnly=false;try{await loadFax()}catch(e){}for(const id of [...new Set([...HL,...LIKES].map(h=>h.issue))]){if(id==='fax')continue;try{const is=await loadIssue(id);meta[id]=is;hlFix(is)}catch(e){}}
-  app.innerHTML=bar('My highlights')+`<div class="wrap"><div class="ihead"><h1>My highlights</h1><p>Your highlights, liked vato and liked faxes. Pick a topic or type a word to search.</p></div>
+  const tags=tagCount(hlGroups());const meta={};
+  for(const id of new Set(HL.map(h=>h.issue))){try{const is=await loadIssue(id);meta[id]=is;hlFix(is)}catch(e){}}
+  app.innerHTML=bar('My highlights')+`<div class="wrap"><div class="ihead"><h1>My highlights</h1><p>Only the lines you marked. Whole items you liked are in <a href="#liked">Liked</a>.</p></div>
     <input id="q" type="search" placeholder="Search your highlights…" class="field">
-    <div class="seg" role="group" aria-label="Sort"><button data-sort="new">Newest first</button><button data-sort="issue">By issue</button></div> <div class="seg"><button data-liked="1" aria-pressed="false">♥ Liked only</button></div>
+    <div class="seg" role="group" aria-label="Sort"><button data-sort="new">Newest first</button><button data-sort="issue">By issue</button></div>
     <div class="chips tagf" id="tf">${tags.map(t=>`<a href="#highlights" data-tag="${esc(t)}">${esc(t)}</a>`).join('')}</div><div id="hlist"></div>
     <div class="backup"><h3>Keep a copy</h3><p>${GATED?'Your highlights, likes, favourites and reading place are saved with your sign-in, so they are the same on every phone and computer you use. You can also save a backup file.':'Your highlights, topics and reading progress are saved on this phone only. Save a backup file to keep them safe or move them to another phone or computer.'}</p>
     ${GATED?'':'<a class="syncbtn" href="#sync">Sync across devices (optional sign-in) →</a>'}
@@ -1642,42 +1646,58 @@ const hlView=async()=>{
   const shBtn=h=>`<button type="button" class="hbtn hsh" data-hshare="${esc(h.id)}">${I.share}<span>Share</span></button>`;
   const draw=()=>{
     const ql=q.trim().toLowerCase();
-    const list=[...(likedOnly?[]:hlGroups()),...LIKES.map(x=>({...x,like:true}))].filter(h=>(!tag||(h.tags||[]).includes(tag))&&(!ql||h.t.toLowerCase().includes(ql)||(h.tags||[]).some(t=>t.toLowerCase().includes(ql)))).sort(order);
+    const list=hlGroups().filter(h=>(!tag||(h.tags||[]).includes(tag))&&(!ql||h.t.toLowerCase().includes(ql)||(h.tags||[]).some(t=>t.toLowerCase().includes(ql)))).sort(order);
     app.querySelectorAll('[data-sort]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sort===sort));
     $('tf').querySelectorAll('[data-tag]').forEach(a=>a.classList.toggle('on',a.dataset.tag===tag));
-    const lb=app.querySelector('[data-liked]');lb&&lb.setAttribute('aria-pressed',likedOnly);
-    $('hlist').innerHTML=list.length?list.map(h=>{const is=meta[h.issue];const a=is&&articleOf(is,h.b);if(h.like&&h.fax){const f=faxIdx&&faxIdx.faxes.find(x=>x.id===h.fax);return `<div class="row hcard lcard">
-      ${f&&f.img?`<a href="#fax-${esc(f.id)}"><img class="fxthumb" src="${esc(faxTh(f))}" alt="Fax" loading="lazy"></a>`:''}
-      <small>♥ Liked fax · ${f?esc([f.title,faxLabel(f)].filter(Boolean).join(' · ')):'Fax'}</small>
-      <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
-      <span class="hbs"><a href="#fax-${esc(h.fax)}" class="hbtn">Open →</a>
-      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a></span></div></div>`}
-      if(h.like&&isPP(h.issue))return `<div class="row hcard lcard">
-      <div class="htext">${esc(h.t).split('\n').join('<br>')}</div>
-      <small>♥ Liked ${itemWord(h.issue)} · ${esc(issueName(h.issue))}</small>
-      <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
-      <span class="hbs"><a href="#issue-${esc(h.issue)}" class="hbtn">Open →</a>
-      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a>${shBtn(h)}</span></div></div>`;
-      if(h.like)return `<div class="row hcard lcard">
-      <div class="htext">${esc(h.t.length>420?h.t.slice(0,420)+'…':h.t).split('\n').join('<br>')}</div>
-      <small>♥ Liked vat · ${isVB(h.issue)?'':'Swamini Vato · '}${esc(issueName(h.issue))} · Vat ${h.n}</small>
-      <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
-      <span class="hbs"><a href="#issue-${esc(h.issue)}--v${h.n}" class="hbtn">Open →</a>
-      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a>${shBtn(h)}</span></div></div>`;return `<div class="row hcard">
+    $('hlist').innerHTML=list.length?list.map(h=>{const is=meta[h.issue];const a=is&&articleOf(is,h.b);return `<div class="row hcard">
       <div class="htext">${h.t.split('\n').map(esc).join('<br>')}</div>
       <small>${isSV(h.issue)?'Swamini Vato · '+esc(issueName(h.issue))+(vatOf(is,h.b)?' · Vat '+vatOf(is,h.b):''):`${esc(issueName(h.issue))}${a?' · '+esc(a.title):''}${a?'<br>'+esc(shortDate(a,is)):''}`}</small>
       <div class="hrow">${(h.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}
       <span class="hbs"><a href="#issue-${esc(h.issue)}--${esc(h.b)}" class="hbtn">Open →</a>
-      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a>${shBtn(h)}</span></div></div>`}).join(''):`<p class="empty">${HL.length||LIKES.length?'Nothing found for this search.':'No highlights yet. While reading, select some text and tap “Highlight”.'}</p>`;
+      <a href="#highlights" data-edit="${esc(h.id)}" class="hbtn">Topics</a>${shBtn(h)}</span></div></div>`}).join(''):`<p class="empty">${HL.length?'Nothing found for this search.':'No highlights yet. While reading, select some text and tap “Highlight”.'}</p>`;
   };
   $('q').addEventListener('input',e=>{q=e.target.value;draw()});
-  app.querySelector('[data-liked]').onclick=()=>{likedOnly=!likedOnly;draw()};
   app.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-sort]');if(!b)return;sort=b.dataset.sort;store.set('pv.hlsort',sort);draw()});
   $('tf').addEventListener('click',e=>{const t=e.target.closest('[data-tag]');if(t){e.preventDefault();tag=tag===t.dataset.tag?'':t.dataset.tag;draw()}});
-  $('hlist').addEventListener('click',e=>{const sb=e.target.closest('[data-hshare]');if(sb){const id=sb.dataset.hshare,h=hlGroups().find(x=>x.id===id),L=!h&&LIKES.find(x=>x.id===id);if(h||L)shareCard(h||{...L,like:true},meta[(h||L).issue]);return}
-    const ed=e.target.closest('[data-edit]');if(ed){e.preventDefault();const h=HL.find(x=>x.id===ed.dataset.edit);if(h)tagSheet(hlGroup(h),()=>draw(),true);else{const L=LIKES.find(x=>x.id===ed.dataset.edit);if(L)tagSheet([L],()=>draw(),true)}}});
+  $('hlist').addEventListener('click',e=>{const sb=e.target.closest('[data-hshare]');if(sb){const id=sb.dataset.hshare,h=hlGroups().find(x=>x.id===id);if(h)shareCard(h,meta[h.issue]);return}
+    const ed=e.target.closest('[data-edit]');if(ed){e.preventDefault();const h=HL.find(x=>x.id===ed.dataset.edit);if(h)tagSheet(hlGroup(h),()=>draw(),true)}});
   draw();document.title='My highlights · HP Aachaman';
 };
+/* ---------- Liked: whole prasangs, vato, pravachans and faxes the reader liked (marked lines are in My highlights) ---------- */
+const LKCAT=[['pr','Prasango',['purva','sevan']],['va','Vato',['sv','jaga','nd','granths']],['pv','Pravachans',['paravani','akshar','pardarshi','students']],['fx','Faxes',['faxes']]];
+const lkSec=L=>L.fax?'faxes':secOf('issue-'+L.issue);
+const LKF={cat:'all',tag:''}; // kept while the app is open, so coming back from an item shows the same group
+const likedView=async()=>{cur=null;const quiet=f=>f().catch(()=>null);const [pv,pp]=await Promise.all([quiet(loadPV),quiet(loadPP),quiet(loadFax),quiet(loadGR)]);if(curHash!=='liked')return;
+  const IT={};if(pv)for(const x of pv.sections)for(const u of x.subs)for(const i of u.items||[])IT[i.id]={...i,u:u.name};if(pp)for(const f of pp.folders||[])for(const i of f.items)IT[i.id]=i;
+  const info=L=>{const sec=lkSec(L),nm=SECN[sec]||'',join=a=>a.filter(Boolean).join(' · ');
+    if(L.fax){const f=faxIdx&&faxIdx.faxes.find(x=>x.id===L.fax);return {sec,f,t:f?f.title||'Fax'+(f.no?' '+f.no:''):'Fax',src:f?faxLabel(f):'',h:'fax-'+L.fax}}
+    if(isPP(L.issue)){const it=IT[L.issue],o=L.t.split('\n');return {sec,t:it?puAuto(it.title)&&it.o||it.title:o[0],src:isPR(L.issue)?join([nm,sec==='sevan'&&it&&it.u,'Prasang '+puNo(L.issue)]):join([nm,it&&it.u!==nm&&it.u,it?it.sub:o[1]]),h:'issue-'+L.issue}}
+    return {sec,q:L.t.length>420?L.t.slice(0,420)+'…':L.t,src:join([isSV(L.issue)&&!isND(L.issue)?nm:'',issueName(L.issue),'Vat '+L.n]),h:'issue-'+L.issue+'--v'+L.n}};
+  let q='';
+  app.innerHTML=bar('Liked')+`<div class="wrap"><div class="ihead"><h1>Liked</h1><p>Everything you liked as a whole. Lines you marked are in <a href="#highlights">Highlights</a>.</p></div>
+    <div class="lkfind"><input id="lkq" type="search" class="field" placeholder="Search liked…" aria-label="Search liked"><select id="lkt" class="field" aria-label="Topic"></select></div>
+    <div class="lkcats" id="lkc" role="group" aria-label="Group"></div><div id="lkl"></div><div class="foot"></div></div>`;
+  const card=({L,i})=>`<article class="row lkcard"><a href="#${esc(i.h)}">${i.f&&i.f.img?`<img class="fxthumb" src="${esc(faxTh(i.f))}" alt="" loading="lazy">`:''}${i.q!=null?`<span class="lkq">${esc(i.q).split('\n').join('<br>')}</span>`:`<b class="gu">${esc(i.t)}</b>`}<small>${esc(i.src)}</small></a>
+    <div class="lkfoot"><span class="lktags">${(L.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}</span><button class="lki" data-lktag="${esc(L.id)}" aria-label="Topics" title="Topics">${tsvg('tag',22)}</button>${L.fax?'':`<button class="lki" data-lksh="${esc(L.id)}" aria-label="Share" title="Share">${I.share}</button>`}<button class="lki on" data-lkun="${esc(L.id)}" aria-label="Remove from Liked" title="Remove from Liked">${tsvg('like',22)}</button></div></article>`;
+  const group=(t,L,more)=>`<div class="lkh"><h2>${esc(t)}</h2>${more||''}</div><div class="issues">${L.map(card).join('')}</div>`;
+  const draw=()=>{const tags=tagCount(LIKES);if(!tags.includes(LKF.tag))LKF.tag='';const ql=q.trim().toLowerCase();
+    $('lkt').innerHTML='<option value="">All topics</option>'+tags.map(t=>`<option value="${esc(t)}"${t===LKF.tag?' selected':''}>${esc(t)}</option>`).join('');
+    const all=LIKES.map(L=>({L,i:info(L)})).filter(({L,i})=>(!LKF.tag||(L.tags||[]).includes(LKF.tag))&&(!ql||[i.t,i.src,i.q!=null?L.t:'',...(L.tags||[])].join('\n').toLowerCase().includes(ql))).sort((a,b)=>b.L.ts-a.L.ts);
+    const of=c=>all.filter(x=>c[2].includes(x.i.sec));
+    $('lkc').innerHTML=[['all','All'],...LKCAT].map(c=>`<button data-lkcat="${c[0]}" aria-pressed="${LKF.cat===c[0]}">${c[1]} <i>${c[2]?of(c).length:all.length}</i></button>`).join('');
+    const n=WD.on?4:3,sel=LKCAT.find(c=>c[0]===LKF.cat);
+    const html=sel?sel[2].map(k=>{const L=all.filter(x=>x.i.sec===k);return L.length?group(SECN[k],L):''}).join(''):LKCAT.map(c=>{const L=of(c);return L.length?group(c[1],L.slice(0,n),L.length>n?`<button data-lkcat="${c[0]}">See all ${L.length} →</button>`:''):''}).join('');
+    $('lkl').innerHTML=html||`<p class="empty">${LIKES.length&&(ql||LKF.tag)?'Nothing found here.':'Nothing liked here yet. Tap ♡ Like on a prasang, a vat, a pravachan or a fax and it is kept here.'}</p>`};
+  $('lkq').addEventListener('input',e=>{q=e.target.value;draw()});$('lkt').addEventListener('change',e=>{LKF.tag=e.target.value;draw()});
+  app.querySelector('.wrap:not(.bar .wrap)').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,by=id=>LIKES.find(x=>x.id===id);
+    if(d.lkcat){LKF.cat=d.lkcat;draw();if(b.closest('.lkh'))scrollTo(0,0)}
+    else if(d.lktag){const L=by(d.lktag);if(L)tagSheet([L],draw,true)}
+    else if(d.lkun){const L=by(d.lkun);if(!L)return;LIKES=LIKES.filter(x=>x!==L);saveLikes();draw();say('Removed from Liked','Undo',()=>{if(!likeSame(L)){LIKES.push({...L,u:Date.now()+1});saveLikes()}if($('lkl'))draw()})}
+    else if(d.lksh){const L=by(d.lksh);if(!L)return;let is=null;if(!isPP(L.issue))try{is=await loadIssue(L.issue)}catch(x){}shareCard({...L,like:true,t:isPP(L.issue)?info(L).t:L.t},is)}});
+  draw();document.title='Liked · HP Aachaman';
+  for(const id of new Set(LIKES.filter(L=>!L.fax&&!isPP(L.issue)).map(L=>L.issue)))loadIssue(id).catch(()=>{}); // ready for Share
+};
+const likeSame=L=>L.fax?faxLike(L.fax):likeOf(L.issue,L.n);
 /* ---------- optional sign-in sync (Firebase, loaded only when used) ---------- */
 let syncP=null;
 const loadSync=()=>(GATED?null:Promise.reject(new Error('preview')))||syncP||(syncP=new Promise((res,rej)=>{if(window.PSync)return res(window.PSync);addEventListener('psync-ready',()=>{{const P=window.PSync;const wrap=f=>{const g=P[f];if(typeof g!=='function'||g.__w)return;const w=async(...a)=>{try{return await g.apply(P,a)}catch(e){if(!/unauthenticated|permission/i.test(String(e&&(e.code||e.message))))throw e;try{await P.ready;await P.refresh()}catch(x){}await new Promise(r=>setTimeout(r,500));return await g.apply(P,a)}};w.__w=1;P[f]=w};['content','putContent','meta','setMeta'].forEach(wrap)}window.PSync.init({snapshot,mergeData,applyData,onRemote:()=>{if(!cur)route()}});window.PSync.on(async st=>{try{const e=st.user&&st.user.email;let a=false;if(e&&crypto.subtle){const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(e.toLowerCase())))].map(b=>b.toString(16).padStart(2,'0')).join('');a=ADMIN_HS.includes(h);localStorage.setItem('patrika.tod',a&&!TOD_NO.includes(h)?'1':'0')}localStorage.setItem('patrika.admin',a?'1':'0')}catch(err){}if(location.hash==='#sync')drawSync()});res(window.PSync)},{once:true});
@@ -1738,9 +1758,9 @@ const helpView=()=>{
   <h3>Reading</h3><p>Everything reads top to bottom in one column, and the app remembers where you stopped. The <b>Continue</b> card on Home takes you back to the last thing you read. In an issue or a book, tap ${I.list} for the contents. A pravachan has ← Previous and Next → at the end.</p>
   <h3>On a computer</h3><p>In a wide window the sections stay in a menu on the left, and the text gets the rest of the screen. Tap <b>List</b> to see the other articles or pravachans. <b>Two pages</b> opens the text like a book: turn pages with the ← → keys. <b>Phone layout</b> near the top of the menu goes back to the narrow look, and <b>Wide layout</b> at the bottom brings the wide one back. The app remembers your choice on each computer.</p>
   <h3>Swamini Vato and Nididhyaas</h3><p>Each vat shows on its own screen: tap ← → at the bottom, swipe, or use the arrow keys. Tap the vat number to jump to any vat. In Swamini Vato, words with a dotted line under them have a meaning: tap one to read it. The <b>Index</b> at the top of the Swamini Vato list has the word meanings, people, prasangs, topics, Swami's words about himself, Yogi Vani and lists.</p>
-  <h3>Like, Favourite, Highlight and Tags</h3><p><b>♡ Like</b> keeps a vat, a pravachan or a fax. <b>☆ Favourite</b> is for up to 10 things you are studying now; the Favourites tab opens them in one tap. <b>Highlight</b>: press and hold a word, drag over the lines you want, pick a colour, then tap Highlight. <b>Underline</b>: with an Apple Pencil, just draw a line under the words. With a finger, tap the pen button at the top first (two fingers scroll), then tap Done. Keep your finger down to go on to the next line. Right after, ↶ Undo removes it and Adjust gives you handles to change where it starts and ends. <b>Tags</b> are your own topics, so you can find things later. Likes, highlights and tags all show under <b>Highlights</b>.</p>
+  <h3>Like, Favourite, Highlight and Tags</h3><p><b>♡ Like</b> keeps a whole prasang, vat, pravachan or fax in <b>Liked</b>. <b>☆ Favourite</b> is for up to 10 things you are studying now; the Favourites tab opens them in one tap. <b>Highlight</b>: press and hold a word, drag over the lines you want, pick a colour, then tap Highlight. <b>Underline</b>: with an Apple Pencil, just draw a line under the words. With a finger, tap the pen button at the top first (two fingers scroll), then tap Done. Keep your finger down to go on to the next line. Right after, ↶ Undo removes it and Adjust gives you handles to change where it starts and ends. <b>Tags</b> are your own topics, so you can find things later. Whole items you like are in <b>Liked</b>, grouped as Prasango, Vato, Pravachans and Faxes; lines you mark are in <b>Highlights</b>. You can filter both by topic.</p>
   <h3>Search</h3><p>Search looks through everything, or pick one section. Type a word, a year (1984), a month (Dec 1978) or a place (Ukai). Common words like સ્વામીજી appear almost everywhere, so add a second word.</p>
-  <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos. You can also tap <b>Share</b> on any card in My highlights: a highlight or a liked vat becomes a picture, and a liked pravachan or a very long vat is sent as a link. Faxes can't be shared as quotes.</p>
+  <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos. You can also tap <b>Share</b> on any card in Highlights or Liked: a highlight or a liked vat becomes a picture, and a liked pravachan or a very long vat is sent as a link. Faxes can't be shared as quotes.</p>
   <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, change the line spacing, choose a font, and pick Light, Sepia or Night.</p>
   <h3>Read aloud</h3><p>Tap ${I.speak} to have the text read to you from where you are. Android uses a Gujarati voice (you may need to install it once in Settings › Text-to-speech). iPhone has no Gujarati voice, so the app offers a Hindi voice. <b>No sound?</b> Turn off Silent mode on your iPhone and turn the volume up.</p>
   <h3>What’s new</h3><p>When something is added, a note shows at the top of Home. Tap a line to open it, and <b>Got it</b> to close the note. <b>What’s new</b> at the bottom of Home shows the notes again.</p>
@@ -1751,7 +1771,7 @@ const helpView=()=>{
 /* ---------- navigation: back returns to where you came from ---------- */
 const ss={get(k,d){try{const v=sessionStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let stack=ss.get('pv.nav',[]),scrollMem=ss.get('pv.navy',{}),curHash=null,jumpCtx=null;
-const SRC={faxes:'Faxes',sv:'Swamini Vato',patrika:'Patrika',library:'Home',prasang:'Prasangs',search:'Search results',highlights:'My highlights'};
+const SRC={faxes:'Faxes',sv:'Swamini Vato',patrika:'Patrika',library:'Home',prasang:'Prasangs',search:'Search results',highlights:'My highlights',liked:'Liked'};
 const saveNav=()=>{ss.set('pv.nav',stack.slice(-40));ss.set('pv.navy',scrollMem)};
 const goBack=()=>{let t=stack.length>1?stack[stack.length-2]:'library';if(!t){stack.pop();stack[stack.length-1]='library';saveNav();t='library'}location.hash=t};
 const pill=$('pill');
@@ -1783,6 +1803,7 @@ const route=async()=>{
   if(jumpCtx&&!(h.startsWith('issue-'+(cur&&cur.id)))){jumpCtx=null;hidePill()}
   try{
     if(h==='highlights'){await hlView();return restore()}
+    if(h==='liked'){await likedView();return restore()}
     if(h==='favs'){await favView();return restore()}
     if(h==='recent'){recentView();return restore()}
     if(h==='readers'){await readersView();return restore()}
@@ -2092,7 +2113,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet.classList.contains('on
 const tagSheet=(hs,after,editing,fresh)=>{
   let chosen=new Set(hs.flatMap(h=>h.tags||[]));const pool=allTags();
   const chips=()=>[...new Set([...pool,...chosen])].map(t=>`<button data-t="${esc(t)}" style="min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);cursor:pointer;${chosen.has(t)?'background:var(--mast);color:var(--mastInk);border-color:transparent':'background:var(--card)'}">${esc(t)}</button>`).join('');
-  openSheet(`<h3>Topics (tags)</h3><p class="hint">What is this highlight about? You can then find it by topic in “My highlights”.</p>
+  openSheet(`<h3>Topics (tags)</h3><p class="hint">What is this ${LIKES.includes(hs[0])?'about? You can then find it by topic in “Liked”':'highlight about? You can then find it by topic in “My highlights”'}.</p>
     <div id="tc" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">${chips()}</div>
     ${GUBOX}<form id="tfm" style="display:flex;gap:8px"><div class="gtbox">${GUBTN}<input id="tn" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="New topic"></div><button class="ib" style="height:46px" type="submit">Add</button></form>
     <div class="btns">${fresh?'<button data-x="undo">↶ Undo</button><button data-x="adj">Adjust</button>':''}<button data-x="skip">${editing?'Cancel':'Later'}</button><button class="pri" data-x="ok">Save</button></div>`);
@@ -2296,13 +2317,13 @@ const recentView=()=>{cur=null;const R=store.get('pv.recent',[]);
   app.innerHTML=bar('Recent')+`<div class="wrap"><div class="ihead">${crumbs([['Home','library']])}<h1>Recent</h1><p>Your last 10 readings from every section. The oldest drops off when you open a new one.</p></div>${R.length?`<div class="issues">${R.map(x=>recRow(x,0)).join('')}</div>`:'<p class="empty">Nothing yet. Whatever you open will show here.</p>'}<div class="foot"></div></div>`;
   app.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=()=>{const k=b.dataset.rdel;store.set('pv.recent',store.get('pv.recent',[]).filter(x=>x.k!==k));const d=store.get('pv.recdel',{});d[k]=Date.now();store.set('pv.recdel',d);say('Removed from Recent');recentView()});
   document.title='Recent · HP Aachaman'};
-const TABS=[['library','home','Home'],['search','search','Search'],['favs','favs','Favourites'],['highlights','hl','Highlights']];
+const TABS=[['library','home','Home'],['search','search','Search'],['favs','favs','Favourites'],['liked','like','Liked'],['highlights','hl','Highlights']];
 const tabbar=document.createElement('nav');tabbar.className='tabbar';tabbar.setAttribute('aria-label','Main');
 tabbar.innerHTML=TABS.map(([h,k,l])=>`<a href="#${h}" data-tab="${h}">${tsvg(k,24)}<span>${l}</span></a>`).join('');document.body.appendChild(tabbar);
 tabbar.addEventListener('click',e=>{const a=e.target.closest('[data-tab]');if(!a)return;const h=a.dataset.tab;if(location.hash.slice(1)===h||(!location.hash&&h==='library')){e.preventDefault();scrollTo({top:0,behavior:'smooth'})}});
 const markTab=()=>{const h=location.hash.slice(1)||'library';for(const a of tabbar.children){const on=a.dataset.tab===h;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}};
 const TOUR=[['favs','Favourites','Tap ☆ Favourite on a Patrika article or a pravachan you are studying. You can keep up to 10, and the Favourites tab opens them in one tap.'],
- ['hl','Like and Tags','Tap ♡ Like on a vat or a pravachan, and add Tags (topics) to group them. Select any text to highlight it. Everything you keep shows under Highlights, where you can filter by topic.'],
+ ['like','Like and Highlight','Tap ♡ Like to keep a whole prasang, vat or pravachan in Liked. Select any text to highlight it; those lines are kept in Highlights. Add Tags (topics) to find both again.'],
  ['sv','Word meanings','In Swamini Vato, words with a dotted line under them have a meaning. Tap one to read it. The Index at the top of the Swamini Vato list has all meanings, people, prasangs and topics.'],
  ['share','Share','Use “Share link” to send a pravachan or article to someone. Select a few lines and tap Share to send them as a quote image.']];
 const tour=(k=0)=>{const [ic,t,x]=TOUR[k];openSheet(`<div class="tour"><div class="tico">${ic==='share'?I.share.replace(/width="18" height="18"/,'width="34" height="34"'):tsvg(ic,34)}</div><h3>${t}</h3><p>${x}</p><div class="dots">${TOUR.map((_,i)=>`<i${i===k?' class="on"':''}></i>`).join('')}</div>
