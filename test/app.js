@@ -183,12 +183,11 @@ const favLikes=d=>{let likes=d.likes||[];const likedel={...(d.likedel||{})};
 /* ♡ Like on a whole article of an issue (Patrika) or of a Paravani book */
 const canLikeArt=x=>{const i=typeof x==='string'?x:x&&x.id;return !!i&&!isPP(i)&&!isSV(i)&&!/^bk-g-/.test(i)};
 const artLike=(iid,aid)=>LIKES.find(x=>x.issue===iid&&x.a===aid);
-const artLikeHTML=aid=>{const L=artLike(cur.id,aid);return `<button class="vb${L?' on':''}" data-alike="${esc(aid)}" aria-pressed="${!!L}">${L?'♥ Liked':'♡ Like'}</button><button class="vb" data-atag="${esc(aid)}">Tags${L&&L.tags.length?' ('+L.tags.length+')':''}</button>`};
+const artLikeHTML=aid=>{const L=artLike(cur.id,aid);return `<button class="vb${L?' on':''}" data-alike="${esc(aid)}" aria-pressed="${!!L}">${L?'♥ Liked':'♡ Like'}</button>`};
 const artRedraw=aid=>{const e=app.querySelector(`[data-al="${CSS.escape(aid)}"]`);if(e&&cur)e.innerHTML=artLikeHTML(aid)};
 const artToggle=aid=>{const L=artLike(cur.id,aid);if(L){LIKES=LIKES.filter(x=>x!==L);say('Removed from Liked')}
   else{const k=cur.articles.findIndex(x=>x.id===aid);LIKES.push({id:'lk'+Date.now().toString(36),issue:cur.id,n:k+1,a:aid,b:aid+'-0',t:cur.articles[k].title+'\n'+issueName(cur),tags:[],ts:Date.now()});likedSay()}
   saveLikes();artRedraw(aid)};
-const artTag=aid=>{if(!artLike(cur.id,aid))artToggle(aid);const id=cur.id;tagSheet([artLike(id,aid)],()=>artRedraw(aid),true)};
 const likedSay=()=>say('♥ Liked','See Liked',()=>{location.hash='liked'});
 const ppRedraw=()=>{const e=$('pplk');if(e&&cur)e.innerHTML=ppLikeHTML(cur.id)};
 const ppToggle=()=>{const id=cur.id;const L=likeOf(id,1);
@@ -624,7 +623,7 @@ const toggleLike=n=>{const iss=cur.id;const L=likeOf(iss,n);
   saveLikes();redrawLike(n)};
 const redrawLike=n=>{const sec=app.querySelector(`section.vatc[data-v="${n}"] .vtools`);if(sec)sec.innerHTML=`<b class="vno">Vat ${n} <small>of ${svN.length}</small></b>${likeBtns(cur.id,n)}`};
 const tagVat=n=>{let L=likeOf(cur.id,n);if(!L){toggleLike(n);L=likeOf(cur.id,n)}tagSheet([L],()=>redrawLike(n),true)};
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('gw')&&e.target.tagName==='SPAN'){e.preventDefault();e.target.click()}});app.addEventListener('click',e=>{{const gw=e.target.closest('[data-gw],[data-gx]');if(gw&&cur){const sel=getSelection();if(sel&&String(sel).trim().length>1)return;const [bid,i]=(gw.dataset.gw||gw.dataset.gx).split('|');const [aid,bi]=bid.split('-');const a=cur.articles.find(x=>x.id===aid);const b=a&&a.blocks[+bi];if(b){e.preventDefault();e.stopPropagation();if(gw.dataset.gw)gCard(b.f[+i][2],gw.textContent);else gCard([b.xr[+i]],gw.textContent)}return}}{const al=e.target.closest('[data-alike],[data-atag]');if(al&&cur){al.dataset.alike?artToggle(al.dataset.alike):artTag(al.dataset.atag);return}}if(e.target.closest('[data-pplike]')&&cur){ppToggle();return}if(e.target.closest('[data-pptag]')&&cur){let L=likeOf(cur.id,1);if(!L){ppToggle();L=likeOf(cur.id,1)}tagSheet([L],ppRedraw,true);return}
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('gw')&&e.target.tagName==='SPAN'){e.preventDefault();e.target.click()}});app.addEventListener('click',e=>{{const gw=e.target.closest('[data-gw],[data-gx]');if(gw&&cur){const sel=getSelection();if(sel&&String(sel).trim().length>1)return;const [bid,i]=(gw.dataset.gw||gw.dataset.gx).split('|');const [aid,bi]=bid.split('-');const a=cur.articles.find(x=>x.id===aid);const b=a&&a.blocks[+bi];if(b){e.preventDefault();e.stopPropagation();if(gw.dataset.gw)gCard(b.f[+i][2],gw.textContent);else gCard([b.xr[+i]],gw.textContent)}return}}{const al=e.target.closest('[data-alike]');if(al&&cur){artToggle(al.dataset.alike);return}}if(e.target.closest('[data-pplike]')&&cur){ppToggle();return}if(e.target.closest('[data-pptag]')&&cur){let L=likeOf(cur.id,1);if(!L){ppToggle();L=likeOf(cur.id,1)}tagSheet([L],ppRedraw,true);return}
   const lb=e.target.closest('[data-like]');if(lb&&cur){toggleLike(+lb.dataset.like);return}
   const tb=e.target.closest('[data-vtag]');if(tb&&cur){tagVat(+tb.dataset.vtag);return}
   const st=e.target.closest('[data-vstep]');if(st){stepVat(+st.dataset.vstep)}});
@@ -1680,7 +1679,7 @@ const likedView=async()=>{cur=null;const quiet=f=>f().catch(()=>null);const [pv,
     <div class="lkfind"><input id="lkq" type="search" class="field" placeholder="Search liked…" aria-label="Search liked"><select id="lkt" class="field" aria-label="Topic"></select></div>
     <div class="lkcats" id="lkc" role="group" aria-label="Group"></div><div id="lkl"></div><div class="foot"></div></div>`;
   const card=({L,i})=>`<article class="row lkcard"><a href="#${esc(i.h)}">${i.f&&i.f.img?`<img class="fxthumb" src="${esc(faxTh(i.f))}" alt="" loading="lazy">`:''}${i.q!=null?`<span class="lkq">${esc(i.q).split('\n').join('<br>')}</span>`:`<b class="gu">${esc(i.t)}</b>`}<small>${esc(i.src)}</small></a>
-    <div class="lkfoot"><span class="lktags">${(L.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}</span><button class="lki" data-lktag="${esc(L.id)}" aria-label="Topics" title="Topics">${tsvg('tag',22)}</button>${L.fax?'':`<button class="lki" data-lksh="${esc(L.id)}" aria-label="Share" title="Share">${I.share}</button>`}<button class="lki on" data-lkun="${esc(L.id)}" aria-label="Remove from Liked" title="Remove from Liked">${tsvg('like',22)}</button></div></article>`;
+    <div class="lkfoot"><span class="lktags">${(L.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}</span>${L.a?'':`<button class="lki" data-lktag="${esc(L.id)}" aria-label="Topics" title="Topics">${tsvg('tag',22)}</button>`}${L.fax?'':`<button class="lki" data-lksh="${esc(L.id)}" aria-label="Share" title="Share">${I.share}</button>`}<button class="lki on" data-lkun="${esc(L.id)}" aria-label="Remove from Liked" title="Remove from Liked">${tsvg('like',22)}</button></div></article>`;
   const group=(t,L,more)=>`<div class="lkh"><h2>${esc(t)}</h2>${more||''}</div><div class="issues">${L.map(card).join('')}</div>`;
   const draw=()=>{const tags=tagCount(LIKES);if(!tags.includes(LKF.tag))LKF.tag='';const ql=q.trim().toLowerCase();
     $('lkt').innerHTML='<option value="">All topics</option>'+tags.map(t=>`<option value="${esc(t)}"${t===LKF.tag?' selected':''}>${esc(t)}</option>`).join('');
