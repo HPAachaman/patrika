@@ -327,7 +327,6 @@ const spokenOf=(a,is,b)=>{if(is&&isPR(is))return PRQ(is);if(is&&isSV(is)){const 
 /* ---------- icons ---------- */
 const TI={
  like:'<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/>',
- tag:'<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.2" cy="8.2" r="1.2"/>',
  patrika:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',
  purva:'<path d="M12 4c2 2.4 3 4 3 5.6a3 3 0 0 1-6 0C9 8 10 6.4 12 4z"/><path d="M4 14h16c-.6 3.6-3.6 6-8 6s-7.4-2.4-8-6z"/>',
  sevan:'<path d="M12 11C9.5 9 8 7.6 8 6a2 2 0 0 1 4-.6A2 2 0 0 1 16 6c0 1.6-1.5 3-4 5z"/><path d="M3 14c3 0 4.5 1.5 6 2.5h4M3 19.500c4 1.500 8 1.500 11 0l7-4c-1-1.500-2.500-1.500-4-.5l-4 1.500"/>',
@@ -543,7 +542,7 @@ const faxView=async fid=>{cur=null;const fx=await loadFax();const cat=ss.get('pv
   if(k<0)k=0;const prev=list[k-1],next=list[k+1];
   const L=faxLike(f.id);
   app.innerHTML=bar(f.title||'Fax',{sub:faxLabel(f)})+`<div class="wrap fxv"><div class="vtools"><b class="vno">${esc(catName(f.cat))} <small>${list.length>1?(k+1)+' of '+list.length:''}</small></b>
-    <button class="vb${L?' on':''}" data-flike="${esc(f.id)}" aria-pressed="${!!L}">${L?'♥ Liked':'♡ Like'}</button><button class="vb" data-ftag="${esc(f.id)}">Tags${L&&L.tags.length?' ('+L.tags.length+')':''}</button></div>
+    <button class="vb${L?' on':''}" data-flike="${esc(f.id)}" aria-pressed="${!!L}">${L?'♥ Liked':'♡ Like'}</button></div>
     ${f.sample?'<p class="hint">This is a sample page to show the layout. Your real faxes will replace it.</p>':''}
     ${f.imgs.length?`<div class="fximg" id="fximg">${f.imgs.map((u,i)=>`<img src="${esc(u)}" alt="Fax page ${i+1}">`).join('')}</div>${faxCap(f)}<p class="hint">${f.imgs.length>1?f.imgs.length+' pages · ':''}Pinch or double-tap the fax to zoom.</p>`:''}
     ${f.text?`<div class="txt fxtext">${faxText(f.text)}</div>${f.imgs.length?'':faxCap(f)}`:''}
@@ -555,7 +554,6 @@ const faxView=async fid=>{cur=null;const fx=await loadFax();const cat=ss.get('pv
    box.parentNode.addEventListener('touchend',e=>{if(tx==null)return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;tx=null;if(Math.abs(dx)>70&&Math.abs(dy)<45&&(visualViewport?visualViewport.scale<=1.01:true)){const g=dx<0?next:prev;if(g)location.hash='fax-'+g.id}},{passive:true})}};
 const toggleFaxLike=fid=>{const L=faxLike(fid);if(L){LIKES=LIKES.filter(x=>x!==L);say('Removed from liked faxes')}else{const f=faxIdx.faxes.find(x=>x.id===fid);LIKES.push({id:'lk'+Date.now().toString(36),issue:'fax',fax:fid,b:'',n:0,t:(f&&(f.title||''))+' '+catName(f&&f.cat),tags:[],ts:Date.now()});likedSay()}saveLikes()};
 app.addEventListener('click',e=>{const a=e.target.closest('[data-flike]');if(a){toggleFaxLike(a.dataset.flike);faxView(a.dataset.flike);return}
-  const t=e.target.closest('[data-ftag]');if(t){const fid=t.dataset.ftag;if(!faxLike(fid))toggleFaxLike(fid);tagSheet([faxLike(fid)],()=>faxView(fid),true);return}
   const st=e.target.closest('[data-fstep]');if(st){if(st.dataset.fstep)location.hash='fax-'+st.dataset.fstep;return}});
 addEventListener('keydown',e=>{if(!location.hash.startsWith('#fax-')||sheet.classList.contains('on'))return;const b=app.querySelector(`[data-fstep][aria-label^="${e.key==='ArrowRight'?'Next':e.key==='ArrowLeft'?'Previous':'x'}"]`);if(b&&b.dataset.fstep)location.hash='fax-'+b.dataset.fstep});
 const svView=async()=>{cur=null;const ix=await loadSV();const ps=ix.prakarans;
@@ -1678,7 +1676,7 @@ const likedView=async()=>{cur=null;const quiet=f=>f().catch(()=>null);const [pv,
     <div class="lkfind"><input id="lkq" type="search" class="field" placeholder="Search liked…" aria-label="Search liked"><select id="lkt" class="field" aria-label="Topic"></select></div>
     <div class="lkcats" id="lkc" role="group" aria-label="Group"></div><div id="lkl"></div><div class="foot"></div></div>`;
   const card=({L,i})=>`<article class="row lkcard"><a href="#${esc(i.h)}">${i.f&&i.f.img?`<img class="fxthumb" src="${esc(faxTh(i.f))}" alt="" loading="lazy">`:''}${i.q!=null?`<span class="lkq">${esc(i.q).split('\n').join('<br>')}</span>`:`<b class="gu">${esc(i.t)}</b>`}<small>${esc(i.src)}</small></a>
-    <div class="lkfoot"><span class="lktags">${(L.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}</span>${!L.fax?'':`<button class="lki" data-lktag="${esc(L.id)}" aria-label="Topics" title="Topics">${tsvg('tag',22)}</button>`}${L.fax?'':`<button class="lki" data-lksh="${esc(L.id)}" aria-label="Share" title="Share">${I.share}</button>`}<button class="lki on" data-lkun="${esc(L.id)}" aria-label="Remove from Liked" title="Remove from Liked">${tsvg('like',22)}</button></div></article>`;
+    <div class="lkfoot"><span class="lktags">${(L.tags||[]).map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}</span>${L.fax?'':`<button class="lki" data-lksh="${esc(L.id)}" aria-label="Share" title="Share">${I.share}</button>`}<button class="lki on" data-lkun="${esc(L.id)}" aria-label="Remove from Liked" title="Remove from Liked">${tsvg('like',22)}</button></div></article>`;
   const group=(t,L,more)=>`<div class="lkh"><h2>${esc(t)}</h2>${more||''}</div><div class="issues">${L.map(card).join('')}</div>`;
   const draw=()=>{const tags=tagCount(LIKES);if(!tags.includes(LKF.tag))LKF.tag='';const ql=q.trim().toLowerCase();
     $('lkt').hidden=!tags.length;$('lkt').innerHTML='<option value="">All topics</option>'+tags.map(t=>`<option value="${esc(t)}"${t===LKF.tag?' selected':''}>${esc(t)}</option>`).join('');
@@ -1691,7 +1689,6 @@ const likedView=async()=>{cur=null;const quiet=f=>f().catch(()=>null);const [pv,
   $('lkq').addEventListener('input',e=>{q=e.target.value;draw()});$('lkt').addEventListener('change',e=>{LKF.tag=e.target.value;draw()});
   app.querySelector('.wrap:not(.bar .wrap)').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,by=id=>LIKES.find(x=>x.id===id);
     if(d.lkcat){LKF.cat=d.lkcat;draw();if(b.closest('.lkh'))scrollTo(0,0)}
-    else if(d.lktag){const L=by(d.lktag);if(L)tagSheet([L],draw,true)}
     else if(d.lkun){const L=by(d.lkun);if(!L)return;LIKES=LIKES.filter(x=>x!==L);saveLikes();draw();say('Removed from Liked','Undo',()=>{if(!likeSame(L)){LIKES.push({...L,u:Date.now()+1});saveLikes()}if($('lkl'))draw()})}
     else if(d.lksh){const L=by(d.lksh);if(!L)return;let is=null;if(!isPP(L.issue)&&!L.a)try{is=await loadIssue(L.issue)}catch(x){}shareCard({...L,like:true,t:isPP(L.issue)?info(L).t:L.t},is)}});
   draw();document.title='Liked · HP Aachaman';
@@ -1758,7 +1755,7 @@ const helpView=()=>{
   <h3>Reading</h3><p>Everything reads top to bottom in one column, and the app remembers where you stopped. The <b>Continue</b> card on Home takes you back to the last thing you read. In an issue or a book, tap ${I.list} for the contents. A pravachan has ← Previous and Next → at the end.</p>
   <h3>On a computer</h3><p>In a wide window the sections stay in a menu on the left, and the text gets the rest of the screen. Tap <b>List</b> to see the other articles or pravachans. <b>Two pages</b> opens the text like a book: turn pages with the ← → keys. <b>Phone layout</b> near the top of the menu goes back to the narrow look, and <b>Wide layout</b> at the bottom brings the wide one back. The app remembers your choice on each computer.</p>
   <h3>Swamini Vato and Nididhyaas</h3><p>Each vat shows on its own screen: tap ← → at the bottom, swipe, or use the arrow keys. Tap the vat number to jump to any vat. In Swamini Vato, words with a dotted line under them have a meaning: tap one to read it. The <b>Index</b> at the top of the Swamini Vato list has the word meanings, people, prasangs, topics, Swami's words about himself, Yogi Vani and lists.</p>
-  <h3>Like, Highlight and Tags</h3><p><b>♡ Like</b> keeps a whole prasang, vat, pravachan, Patrika article or fax in <b>Liked</b>. <b>Highlight</b>: press and hold a word, drag over the lines you want, pick a colour, then tap Highlight. <b>Underline</b>: with an Apple Pencil, just draw a line under the words. With a finger, tap the pen button at the top first (two fingers scroll), then tap Done. Keep your finger down to go on to the next line. Right after, ↶ Undo removes it and Adjust gives you handles to change where it starts and ends. <b>Tags</b> are your own topics for the lines you mark (and for a fax), so you can find them later. Whole items you like are in <b>Liked</b>, grouped as Prasango, Vato, Pravachans, Patrika and Faxes; lines you mark are in <b>Highlights</b>. You can filter both by topic.</p>
+  <h3>Like, Highlight and Tags</h3><p><b>♡ Like</b> keeps a whole prasang, vat, pravachan, Patrika article or fax in <b>Liked</b>. <b>Highlight</b>: press and hold a word, drag over the lines you want, pick a colour, then tap Highlight. <b>Underline</b>: with an Apple Pencil, just draw a line under the words. With a finger, tap the pen button at the top first (two fingers scroll), then tap Done. Keep your finger down to go on to the next line. Right after, ↶ Undo removes it and Adjust gives you handles to change where it starts and ends. <b>Tags</b> are your own topics for the lines you mark, so you can find them later. Whole items you like are in <b>Liked</b>, grouped as Prasango, Vato, Pravachans, Patrika and Faxes; lines you mark are in <b>Highlights</b>. You can filter your highlights by topic.</p>
   <h3>Search</h3><p>Search looks through everything, or pick one section. Type a word, a year (1984), a month (Dec 1978) or a place (Ukai). Common words like સ્વામીજી appear almost everywhere, so add a second word.</p>
   <h3>Share a quote</h3><p>Select some text and tap <b>Share quote</b>. It becomes a picture you can send on WhatsApp or save to Photos. You can also tap <b>Share</b> on any card in Highlights or Liked: a highlight or a liked vat becomes a picture, and a liked pravachan or a very long vat is sent as a link. Faxes can't be shared as quotes.</p>
   <h3>Text size, font and theme</h3><p>Tap <b>Aa</b> to make the text bigger or smaller, change the line spacing, choose a font, and pick Light, Sepia or Night.</p>
@@ -2113,7 +2110,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet.classList.contains('on
 const tagSheet=(hs,after,editing,fresh)=>{
   let chosen=new Set(hs.flatMap(h=>h.tags||[]));const pool=allTags();
   const chips=()=>[...new Set([...pool,...chosen])].map(t=>`<button data-t="${esc(t)}" style="min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);cursor:pointer;${chosen.has(t)?'background:var(--mast);color:var(--mastInk);border-color:transparent':'background:var(--card)'}">${esc(t)}</button>`).join('');
-  openSheet(`<h3>Topics (tags)</h3><p class="hint">What is this ${LIKES.includes(hs[0])?'about? You can then find it by topic in “Liked”':'highlight about? You can then find it by topic in “My highlights”'}.</p>
+  openSheet(`<h3>Topics (tags)</h3><p class="hint">What is this highlight about? You can then find it by topic in “My highlights”.</p>
     <div id="tc" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">${chips()}</div>
     ${GUBOX}<form id="tfm" style="display:flex;gap:8px"><div class="gtbox">${GUBTN}<input id="tn" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="New topic"></div><button class="ib" style="height:46px" type="submit">Add</button></form>
     <div class="btns">${fresh?'<button data-x="undo">↶ Undo</button><button data-x="adj">Adjust</button>':''}<button data-x="skip">${editing?'Cancel':'Later'}</button><button class="pri" data-x="ok">Save</button></div>`);
@@ -2124,7 +2121,7 @@ const tagSheet=(hs,after,editing,fresh)=>{
     if(x.dataset.x==='undo'){closeSheet();removeHL(hs);say('Undone');return}
     if(x.dataset.x==='adj'){closeSheet();adjustHL(hs);return}
     const pend=x.dataset.x==='ok'&&settle();if(pend)chosen.add(pend);
-    if(x.dataset.x==='ok'){for(const h of hs){const o=HL.find(y=>y.id===h.id)||LIKES.find(y=>y.id===h.id);if(o){o.tags=[...chosen];o.u=Date.now()}}saveHL();saveLikes();say(chosen.size?'Topics saved':'Saved')}
+    if(x.dataset.x==='ok'){for(const h of hs){const o=HL.find(y=>y.id===h.id);if(o){o.tags=[...chosen];o.u=Date.now()}}saveHL();say(chosen.size?'Topics saved':'Saved')}
     closeSheet();if(after)after()});
 };
 
