@@ -348,10 +348,9 @@ mark.unsure{background:#ffe680;color:inherit;border-radius:3px;padding:0 2px}
 .secs.two .sec .cover{width:34px;height:46px}.secs.two .sec b{font-size:18px;line-height:1.2}
 .secs.two .sec small{font-size:12.5px}.secs.two .sec small.gu{font-size:14px}.secs.two .sec .arr{display:none}
 .fvc{background:linear-gradient(160deg,#c8962e,#8a5a12)}
-.vtools.favl{border-bottom:0;padding-bottom:0;margin-bottom:8px}.vb.fav.on{background:#c8962e;color:#fff}
-.favfull{display:grid;gap:8px;margin:12px 0;max-height:55vh;overflow:auto}.frow{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.vtools.favl{border-bottom:0;padding-bottom:0;margin-bottom:8px}
 .frow b,.frow2 b{display:block}.frow small,.frow2 small{display:block;color:var(--mute);font-size:13px}.frow2{display:flex;gap:10px;align-items:center}
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom));transition:transform .25s}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom));transition:transform .25s}
 .tabbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;text-decoration:none;color:var(--mute);font-size:12px;font-weight:600;border-radius:12px}
 .tabbar a.on{color:var(--deep)}.tabbar a.on svg{fill:currentColor;fill-opacity:.15}
 body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
@@ -407,7 +406,7 @@ mark.fxm{background:#ffe58a;color:#2a1a1f;border-radius:4px;padding:0 2px}
 .homew>.hl,.homew>.hr{display:contents}
 body:not(.wide) .secs.two .sec:nth-last-child(2):nth-child(odd){grid-column:1/-1}
 .prc{background:linear-gradient(160deg,#8a6a5c,#54392e)}
-@media(min-width:1100px){body:not(.wide) .tabbar{grid-template-columns:repeat(6,1fr)}body:not(.wide) .tabwide{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;background:none;color:var(--mute);font-size:12px;font-weight:600;cursor:pointer}}
+@media(min-width:1100px){body:not(.wide) .tabbar{grid-template-columns:repeat(5,1fr)}body:not(.wide) .tabwide{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;background:none;color:var(--mute);font-size:12px;font-weight:600;cursor:pointer}}
 .wide{--sx:248px;padding:0 0 0 var(--sx)}
 .wide.wlist{--sx:558px}
 .wide .tabbar{display:none}
@@ -517,7 +516,6 @@ body:not(.wide) .secs.two .sec:nth-last-child(2):nth-child(odd){grid-column:1/-1
 .verrow{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;justify-content:space-between;padding:12px 20px;border-top:1px solid #eadbd9}.verrow p{margin:2px 0 0}.vernow{font-weight:600;color:#1d5e3a}
 @media(max-width:600px){.uprow{grid-template-columns:auto minmax(0,1fr)}.uprow span{grid-column:2}}
 /* Liked page */
-@media(max-width:374px){.tabbar a{font-size:11px}}
 /* a message with a button sits low, clear of the Like button and the arrows */
 .toast.low{top:auto;bottom:calc(150px + env(safe-area-inset-bottom));width:max-content}.wide .toast.low{bottom:96px}
 .toast button{border:0;background:none;color:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:10px 6px;margin:-10px -6px -10px 8px}
