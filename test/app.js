@@ -539,6 +539,13 @@ const faxesView=async()=>{cur=null;const fx=await loadFax();let cat=ss.get('pv.f
     const list=fx.faxes.filter(f=>cat==='all'||f.cat===cat);
     $('fxg').innerHTML=list.length?list.map(f=>`<a class="fxt" href="#fax-${esc(f.id)}">${f.img?`<img src="${esc(faxTh(f))}" alt="Fax" loading="lazy">`:`<span class="fxtx">${esc((f.text||'').slice(0,180))}…</span>`}<span><b>Fax ${f.no}${f.dt?' · '+esc(f.dt):''}</b><small>${esc(catName(f.cat))}${faxLike(f.id)?' · ♥':''}</small></span></a>`).join(''):'<p class="empty">No faxes in this category yet.</p>'};
   app.querySelector('.fxseg').onclick=e=>{const b=e.target.closest('[data-cat]');if(!b)return;cat=b.dataset.cat;ss.set('pv.faxcat',cat);draw()};draw();document.title='Faxes · HP Aachaman'};
+/* small fax tools: a pill when the phone is upright, two side columns when it is sideways (CSS picks one; wide layout keeps .vnav) */
+const FXI={p:'<path d="M19 12H5M11 6l-6 6 6 6"/>',n:'<path d="M5 12h14M13 6l6 6-6 6"/>',h:'<path d="M12 20S4 15 4 9.3A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.3C20 15 12 20 12 20z"/>'};
+const fxSvg=k=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FXI[k]}</svg>`;
+const faxTools=(f,L,prev,next,at)=>{const st=(g,k,l)=>`<button${g?'':' class="edge" disabled'} data-fstep="${g?esc(g.id):''}" aria-label="${l} fax">${fxSvg(k)}</button>`;const P=st(prev,'p','Previous'),N=st(next,'n','Next');
+  return `<div class="fxp">${P}<a href="#faxes" aria-label="All faxes">${at?at[0]+' of '+at[1]:'All faxes'}</a>${N}</div>
+    <div class="fxs l"><button data-back="1" aria-label="Back">${I.back}</button><span>Fax<br>${f.no}</span>${P}</div>
+    <div class="fxs r"><button data-flike="${esc(f.id)}" class="${L?'on':''}" aria-pressed="${!!L}" aria-label="Like this fax">${fxSvg('h')}</button><a href="#faxes" aria-label="All faxes">${at?at[0]+'<small>of '+at[1]+'</small>':'All<small>faxes</small>'}</a>${N}</div>`};
 const faxView=async fid=>{cur=null;const fx=await loadFax();const cat=ss.get('pv.faxcat','all');const list=fx.faxes.filter(f=>cat==='all'||f.cat===cat);let k=list.findIndex(f=>f.id===fid);
   const f=fx.faxes.find(x=>x.id===fid);if(!f){app.innerHTML=bar('Fax')+'<div class="wrap"><p class="empty">This fax was not found.</p></div>';return}
   if(k<0)k=0;const prev=list[k-1],next=list[k+1];
@@ -549,13 +556,13 @@ const faxView=async fid=>{cur=null;const fx=await loadFax();const cat=ss.get('pv
     ${f.imgs.length?`<div class="fximg" id="fximg">${f.imgs.map((u,i)=>`<img src="${esc(u)}" alt="Fax page ${i+1}">`).join('')}</div>${faxCap(f)}<p class="hint">${f.imgs.length>1?f.imgs.length+' pages · ':''}Pinch or double-tap the fax to zoom.</p>`:''}
     ${f.text?`<div class="txt fxtext">${faxText(f.text)}</div>${f.imgs.length?'':faxCap(f)}`:''}
     ${L&&L.tags.length?`<div class="hrow">${L.tags.map(t=>`<span class="tagp">${esc(t)}</span>`).join('')}</div>`:''}
-    <div class="vnav"><button class="ib${prev?'':' edge'}" data-fstep="${prev?esc(prev.id):''}" aria-label="Previous fax">←</button><a class="vmid" href="#faxes">All faxes</a><button class="ib${next?'':' edge'}" data-fstep="${next?esc(next.id):''}" aria-label="Next fax">→</button></div></div>`;
+    <div class="vnav"><button class="ib${prev?'':' edge'}" data-fstep="${prev?esc(prev.id):''}" aria-label="Previous fax">←</button><a class="vmid" href="#faxes">All faxes</a><button class="ib${next?'':' edge'}" data-fstep="${next?esc(next.id):''}" aria-label="Next fax">→</button></div>${faxTools(f,L,prev,next,list.length>1?[k+1,list.length]:null)}</div>`;
   document.title=(f.title||'Fax')+' · HP Aachaman';
   const box=$('fximg')||app.querySelector('.fxv');let z=1;if($('fximg'))box.ondblclick=()=>{z=z>1?1:2.2;box.querySelectorAll('img').forEach(i=>i.style.width=(z*100)+'%')};
   {let tx=null,ty=0;box.parentNode.addEventListener('touchstart',e=>{if(e.touches.length!==1||z>1){tx=null;return}tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
    box.parentNode.addEventListener('touchend',e=>{if(tx==null)return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;tx=null;if(Math.abs(dx)>70&&Math.abs(dy)<45&&(visualViewport?visualViewport.scale<=1.01:true)){const g=dx<0?next:prev;if(g)location.hash='fax-'+g.id}},{passive:true})}};
 const toggleFaxLike=fid=>{const L=faxLike(fid);if(L){LIKES=LIKES.filter(x=>x!==L);say('Removed from liked faxes')}else{const f=faxIdx.faxes.find(x=>x.id===fid);LIKES.push({id:'lk'+Date.now().toString(36),issue:'fax',fax:fid,b:'',n:0,t:(f&&(f.title||''))+' '+catName(f&&f.cat),tags:[],ts:Date.now()});likedSay()}saveLikes()};
-app.addEventListener('click',e=>{const a=e.target.closest('[data-flike]');if(a){toggleFaxLike(a.dataset.flike);faxView(a.dataset.flike);return}
+app.addEventListener('click',e=>{const a=e.target.closest('[data-flike]');if(a){const id=a.dataset.flike;toggleFaxLike(id);if(app.querySelector('.fxv .hrow')){faxView(id);return}const on=!!faxLike(id);app.querySelectorAll('[data-flike]').forEach(b=>{b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);if(b.classList.contains('vb'))b.textContent=on?'♥ Liked':'♡ Like'});return}
   const st=e.target.closest('[data-fstep]');if(st){if(st.dataset.fstep)location.hash='fax-'+st.dataset.fstep;return}});
 addEventListener('keydown',e=>{if(!location.hash.startsWith('#fax-')||sheet.classList.contains('on'))return;const b=app.querySelector(`[data-fstep][aria-label^="${e.key==='ArrowRight'?'Next':e.key==='ArrowLeft'?'Previous':'x'}"]`);if(b&&b.dataset.fstep)location.hash='fax-'+b.dataset.fstep});
 const svView=async()=>{cur=null;const ix=await loadSV();const ps=ix.prakarans;
@@ -1896,7 +1903,7 @@ const curVat=()=>{let v=null;for(const p of app.querySelectorAll('p.vat')){if(p.
 let posT;
 let lastY=0;const onScroll=()=>{
   const T2=twoOn()?twoFix():null;
-  {const y=scrollY,b=document.body;if(WD.on||!cur||y<80||y<lastY-8)b.classList.remove('immerse');else if(y>lastY+8&&!sheet.classList.contains('on'))b.classList.add('immerse');if(Math.abs(y-lastY)>8)lastY=y}
+  {const y=scrollY,b=document.body,fxp=b.classList.contains('faxpg');if(WD.on||!(cur||fxp)||y<(fxp?24:80)||y<lastY-8)b.classList.remove('immerse');else if(y>lastY+8&&!sheet.classList.contains('on'))b.classList.add('immerse');if(Math.abs(y-lastY)>8)lastY=y}
   const p=$('prog');let pc=0;if(p){const d=document.documentElement,max=d.scrollHeight-innerHeight;pc=cur&&isSV(cur)&&svN.length?Math.round((svAt+1)/svN.length*100):T2?(T2.n>1?Math.round(T2.k/(T2.n-1)*100):0):max>0?Math.min(100,Math.round(scrollY/max*100)):0;p.style.width=pc+'%'}
   if(!cur)return;
   const here=artHere();listMark(here);
@@ -2327,7 +2334,7 @@ const TOUR=[['like','Like and Highlight','Tap ♡ Like to keep a whole prasang, 
 const tour=(k=0)=>{const [ic,t,x]=TOUR[k];openSheet(`<div class="tour"><div class="tico">${ic==='share'?I.share.replace(/width="18" height="18"/,'width="34" height="34"'):tsvg(ic,34)}</div><h3>${t}</h3><p>${x}</p><div class="dots">${TOUR.map((_,i)=>`<i${i===k?' class="on"':''}></i>`).join('')}</div>
   <div class="btns"><button data-tour="skip">${k<TOUR.length-1?'Skip':'Close'}</button><button class="pri" data-tour="${k<TOUR.length-1?k+1:'done'}">${k<TOUR.length-1?'Next':'Start reading'}</button></div></div>`);
   panel.onclick=ev=>{const b=ev.target.closest('[data-tour]');if(!b)return;const v=b.dataset.tour;if(v==='skip'||v==='done'){store.set('pv.tour',1);panel.onclick=null;closeSheet()}else tour(+v)}};
-const route2=async()=>{document.body.classList.remove('immerse');lastY=0;wideView();await route();if(pen&&!cur)penSet(false);markTab();wideView();try{recordLast()}catch(e){}
+const route2=async()=>{document.body.classList.remove('immerse');document.body.classList.toggle('faxpg',location.hash.startsWith('#fax-'));lastY=0;wideView();await route();if(pen&&!cur)penSet(false);markTab();wideView();try{recordLast()}catch(e){}
   if(location.hash==='#tour'){location.hash='library';setTimeout(()=>tour(0),300);return}
   if(!store.get('pv.tour',0)&&(location.hash===''||location.hash==='#library'))setTimeout(()=>{if(!sheet.classList.contains('on')&&!store.get('pv.tour',0))tour(0)},700)};
 app.addEventListener('click',e=>{const a=e.target.closest('a.sec[data-resume]');if(!a)return;const it=store.get('pv.lastsec',{})[a.dataset.sec];if(!it)return;e.preventDefault();stack.push(a.getAttribute('href').slice(1));saveNav();location.hash=it.h});

@@ -528,6 +528,24 @@ body:not(.wide) .secs.two .sec:nth-last-child(2):nth-child(odd){grid-column:1/-1
 .lkcard b{font-size:18px;line-height:1.45}.lkcard small{margin-top:5px;line-height:1.45}.lkq{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;line-height:1.7}
 .lkfoot{display:flex;align-items:center}.lktags{flex:1;display:flex;flex-wrap:wrap;gap:6px}.lki{width:44px;height:44px;flex:none;display:grid;place-items:center;border:0;border-radius:10px;background:none;color:var(--mute);cursor:pointer}.lki.on{color:var(--deep)}.lki.on svg{fill:currentColor}
 @media print{.side,.rlist,.pager{display:none!important}.wide{padding:0}}
+/* ---------- fax reading space ---------- */
+.fxp,.fxs{display:none}
+body:not(.wide) .fxv .vnav{display:none}body:not(.wide) .fxv{padding-bottom:64px}
+body:not(.wide) .fxp{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));z-index:6;display:flex;align-items:center;height:46px;border-radius:23px;background:var(--bg);border:1px solid var(--line);box-shadow:0 2px 10px #0003;color:var(--deep);transition:transform .25s}
+body.immerse:not(.wide) .fxp{transform:translate(-50%,220px)}
+.fxp button{width:50px;height:44px;border:0;background:none;color:inherit;display:grid;place-items:center;cursor:pointer}
+.fxp a{font:600 14px/44px system-ui,sans-serif;color:inherit;text-decoration:none;padding:0 4px;white-space:nowrap}
+.fxp .edge,.fxs .edge{opacity:.35;cursor:default}
+@media(orientation:landscape) and (max-height:500px) and (min-width:520px){
+body.faxpg:not(.wide){padding-bottom:0}
+body.faxpg:not(.wide) .tabbar,body.faxpg:not(.wide) .bar,body:not(.wide) .fxv .vtools,body:not(.wide) .fxv .fxp{display:none}
+body:not(.wide) .fxv{max-width:none;margin:0 62px;padding:0 0 12px}
+body:not(.wide) .fxv .fximg{border-radius:0;border-block:0}body:not(.wide) .fxv .fxtext:first-of-type{margin-top:12px}
+body:not(.wide) .fxs{position:fixed;top:8px;bottom:8px;width:50px;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:space-between;color:var(--deep);font:600 13px/1.25 system-ui,sans-serif;text-align:center}
+.fxs.l{left:6px}.pvtag{left:70px}.fxs.r{right:6px}
+.fxs button{width:46px;height:46px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--card);color:inherit;display:grid;place-items:center;cursor:pointer}
+.fxs button.on svg{fill:currentColor}.fxs a{color:inherit;text-decoration:none;padding:12px 4px}.fxs small{display:block;font-weight:400;color:var(--mute)}
+}
 </style>
 </head>
 <body>
