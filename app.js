@@ -53,7 +53,7 @@ const loadLib=async(force)=>{if(force||!lib){lib=await getJSON('../issues/index.
 let extras=null;
 const loadExtras=async()=>{if(!extras){try{extras=await getJSON('../issues/extras.json')}catch(e){extras={thoughts:[],prasangs:[]}}}return extras};
 const plain=x=>String(x||'').replace(/\{\{pg:\d+\}\}/g,'').replace(/\[\?(.+?)\?\]/g,'$1');
-const swamiOf=a=>{const l=(a.subs||[]).find(x=>/આશિષ/.test(x));return l?l.replace(/^\s*આશિષ\s*:\s*/,''):(a.subs||[]).slice(-1)[0]||''};
+const swamiOf=a=>{const l=(a.subs||[]).find(x=>/^\s*આશિષ\s*:/.test(x))||(a.subs||[]).find(x=>/આશિષ/.test(x));return l?l.replace(/^\s*આશિષ\s*:\s*/,''):(a.subs||[]).slice(-1)[0]||''};
 const articleOf=(is,b)=>is.articles.find(a=>a.id===String(b).split('-')[0]);
 const todayIndex=n=>{const d=new Date();return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5)%n};
 const isNew=id=>{const s=store.get(K.seen,[]);return !s.includes(id)};
@@ -325,16 +325,23 @@ const enBy=a=>{const s=swamiOf(a);for(const[r,n]of SW_EN.slice(0,2))if(r.test(s)
 const shortSwami=a=>{const s=swamiOf(a);for(const[r,n]of SW_EN)if(r.test(s))return n;const w=s.split(/\s+/).find(x=>/સ્વામીજી/.test(x));return w||s};
 const GMON={'જાન્યુઆરી':1,'ફેબ્રુઆરી':2,'માર્ચ':3,'એપ્રિલ':4,'મે':5,'જૂન':6,'જુલાઈ':7,'ઓગસ્ટ':8,'સપ્ટેમ્બર':9,'ઓક્ટોબર':10,'નવેમ્બર':11,'ડિસેમ્બર':12};
 const TIMES={'સવારે':'morning','બપોરે':'afternoon','સાંજે':'evening','રાત્રે':'night'};
+/* the line with the day a pravachan was spoken: the "તા. ..." line under the title, however it was typed, else a dated line under the title or a short "તા. ..." line at the start or end of the text */
+const DAYRE=/[૦-૯\d]{1,2}\s*[-\/.]\s*[૦-૯\d]{1,2}\s*[-\/.]\s*[૦-૯\d]{4}|[૦-૯\d]{1,2}\s*(?:મી|લી|જી|થી)?\s+(?:જાન્યુ|ફેબ્રુ|માર્ચ|એપ્રિલ|મે|જૂન|જુન|જુલા|[ઓઑ]ગ|સપ્ટે|[ઓઑ]ક્ટો|નવે|ડિસે)[^\s,\d૦-૯]*\s*,?\s*[૦-૯\d]{4}/;
+const dayLine=a=>{if(!a)return '';const S=(a.subs||[]).map(x=>String(x).trim());const l=S.find(x=>/^તા\./.test(x));if(l)return l;
+  const cut=x=>{x=x.replace(/^[\s(\[*•–-]+|[\s)\]*]+$/g,'');const m=x.match(DAYRE);if(!m)return '';return 'તા. '+x.slice(m.index)};
+  for(const x of [...S,a.title||'']){const c=cut(x);if(c)return c}
+  const B=(a.blocks||[]).map(b=>plain(b.x).trim());for(const x of [...B.slice(0,3),...B.slice(-2)])if(x.length<160&&/^[(\[]?\s*(?:તા\s*\.|તા\s|તારીખ)/.test(x)){const c=cut(x);if(c)return c}
+  return ''};
 /* "તા. ૨૯ મે, ૨૦૨૨, place" -> "29 May 2022 · place" (date in English, place kept as written) */
-const shortDate=(a,is)=>{const l=a&&(a.subs||[]).find(x=>/^\s*તા\./.test(x));if(!l)return is?issueName(is):'';
+const shortDate=(a,is)=>{const l=dayLine(a);if(!l)return is?issueName(is):'';
   let r=latin(l).replace(/^\s*તા\.\s*/,'').replace(/\.\s*$/,'');let date='',rest=r;
-  let m=r.match(/^(\d{1,2})-(\d{1,2})-(\d{4})\s*,?\s*/);
+  let m=r.match(/^(\d{1,2})\s*[-\/.]\s*(\d{1,2})\s*[-\/.]\s*(\d{4})\s*,?\s*/);
   if(m){date=`${+m[1]} ${MONTHS[+m[2]-1].slice(0,3)} ${m[3]}`;rest=r.slice(m[0].length)}
   else if((m=r.match(/^(\d{1,2})\s+(\S+?)\s*,?\s*(\d{4})\s*,?\s*/))&&GMON[m[2]]){date=`${+m[1]} ${MONTHS[GMON[m[2]]-1].slice(0,3)} ${m[3]}`;rest=r.slice(m[0].length)}
   const bits=rest.split(/,\s*/).map(x=>x.trim()).filter(Boolean);const out=[date];
   for(const b of bits){if(TIMES[b]){continue}if(/^\S+\s+(સવારે|રાત્રે|સાંજે)$/.test(b))continue;out.push(b);break}
   return out.filter(Boolean).join(' · ')};
-const spokenOf=(a,is,b)=>{if(is&&isPR(is))return PRQ(is);if(is&&isSV(is)){const v=b?vatOf(is,b):null;if(isND(is)&&!isVB(is)&&v){const bl=is.articles[0].blocks;const k=bl.findIndex(x=>x.n===v);for(let j=k+1;j<bl.length&&j<k+4&&!bl[j].n;j++){const m=(bl[j].x||'').match(/સ્વામીની વાતો\s*·\s*પ્રકરણ\s*(\d+)\s*·\s*વાત\s*(\d+)/);if(m)return 'સ્વામીની વાતો · પ્રકરણ '+m[1]+' · વાત '+m[2]}}return (isVB(is)?(is.theme||is.name):isND(is)?'નિદિધ્યાસ વાતો':'સ્વામીની વાતો · પ્રકરણ '+svNum(is))+(v?' · વાત '+v:'')}const l=a&&(a.subs||[]).find(x=>/^\s*તા\./.test(x));return l?l.trim():(is?issueName(is):'')};
+const spokenOf=(a,is,b)=>{if(is&&isPR(is))return PRQ(is);if(is&&isSV(is)){const v=b?vatOf(is,b):null;if(isND(is)&&!isVB(is)&&v){const bl=is.articles[0].blocks;const k=bl.findIndex(x=>x.n===v);for(let j=k+1;j<bl.length&&j<k+4&&!bl[j].n;j++){const m=(bl[j].x||'').match(/સ્વામીની વાતો\s*·\s*પ્રકરણ\s*(\d+)\s*·\s*વાત\s*(\d+)/);if(m)return 'સ્વામીની વાતો · પ્રકરણ '+m[1]+' · વાત '+m[2]}}return (isVB(is)?(is.theme||is.name):isND(is)?'નિદિધ્યાસ વાતો':'સ્વામીની વાતો · પ્રકરણ '+svNum(is))+(v?' · વાત '+v:'')}return dayLine(a)||(is?issueName(is):'')};
 
 /* ---------- icons ---------- */
 const TI={
@@ -1662,7 +1669,8 @@ const VATMAX=1000; // a longer liked vat is shared as a link, not a picture
 const quoteMeta=(is,h)=>{if(!is)return{by:isPR(h.issue)?'પ. પૂ. હરિપ્રસાદ સ્વામી મહારાજ':'',title:isSV(h.issue)?'':h.title,name:isPR(h.issue)?PRQ(h.issue):h.name||issueName(h.issue)};
   const c0=cur;cur=is;try{const a=articleOf(is,h.b);return{by:guBy(a,h.b),title:isSV(is)?'':(a?a.title:h.title),name:spokenOf(a,is,h.b)}}finally{cur=c0}};
 const likeVat=(h,is)=>{const t=is?vatText(is,h.n):'';return t.length<=VATMAX?t:''};
-const shareCard=(h,is)=>{
+const shareCard=async(h,is)=>{
+  if(!is&&h.issue!=='fax')try{is=await loadIssue(h.issue)}catch(e){}
   if(!h.like){shareQuote(h.t,quoteMeta(is,h),h.issue);return}
   if(isPP(h.issue)){shareLink(h.t.split('\n')[0]||issueName(h.issue),'issue-'+h.issue);return}
   const t=likeVat(h,is);if(t){const a=is.articles.find(x=>(x.blocks||[]).some(y=>y.n===h.n));shareQuote(t,quoteMeta(is,{...h,b:a.id+'-'+a.blocks.findIndex(y=>y.n===h.n)}));return}
@@ -2177,24 +2185,29 @@ const quoteImage=async(text,meta)=>{
   const QF='"Noto Sans Gujarati", sans-serif',GOLD='#e2bf7a';
   let size=text.length>500?38:text.length>220?44:54;
   try{await document.fonts.load(`600 96px "Noto Sans Gujarati"`,text);await document.fonts.load(`600 ${size}px "Noto Sans Gujarati"`,text);await document.fonts.load('700 38px "Noto Serif Gujarati"','પ. પૂ. હરિપ્રસાદ પ્રબોધ સ્વામી મહારાજ');await document.fonts.load('26px "Noto Sans Gujarati"','તા.')}catch(e){}
-  const W=1080,P=130,c=document.createElement('canvas');let ctx=c.getContext('2d'),lines,LH;
+  const W=1080,P=130,TP=112,c=document.createElement('canvas');let ctx=c.getContext('2d'),lines,LH;
   if(text.length<=260){let ok=0;for(size=96;size>=66;size-=4){ctx.font=`600 ${size}px ${QF}`;lines=wrapLines(ctx,text,W-2*P);LH=Math.round(size*1.5);if(lines.length*LH<=1080-290-390+40){ok=1;break}}if(!ok)for(size=66;size>54;size-=4){ctx.font=`600 ${size}px ${QF}`;lines=wrapLines(ctx,text,W-2*P);LH=Math.round(size*1.5);if(lines.length*LH<=1350-290-390)break}}
   for(;;){ctx.font=`600 ${size}px ${QF}`;lines=wrapLines(ctx,text,W-2*P);LH=Math.round(size*(size>54?1.5:1.65));if(lines.length*LH<4200||size<=28)break;size-=4}
   {ctx.font=`600 ${size}px ${QF}`;const n=lines.filter(Boolean).length;let lo=200,hi=W-2*P;while(hi-lo>6){const mid=(lo+hi)>>1;if(wrapLines(ctx,text,mid).filter(Boolean).length<=n)hi=mid;else lo=mid}lines=wrapLines(ctx,text,hi)}
-  const top=290,foot=390,H=Math.max(1080,top+lines.length*LH+foot);
+  let top=290,foot=390,H=Math.max(1080,top+lines.length*LH+foot);
+  /* a longer quote gets the WhatsApp status shape (9:16), with the biggest letters that fit; only a very long one grows taller than that */
+  const tall=H>1350;if(tall){top=330;foot=470;const room=1920-top-foot;for(size=64;size>=32;size-=2){ctx.font=`600 ${size}px ${QF}`;LH=Math.round(size*1.62);lines=wrapLines(ctx,text,W-2*TP);if(lines.length*LH<=room)break}
+    if(size<32){size=32;LH=52;ctx.font=`600 ${size}px ${QF}`;lines=wrapLines(ctx,text,W-2*TP)}
+    {const n=lines.filter(Boolean).length;let lo=600,hi=W-2*TP;while(hi-lo>6){const mid=(lo+hi)>>1;if(wrapLines(ctx,text,mid).filter(Boolean).length<=n)hi=mid;else lo=mid}lines=wrapLines(ctx,text,hi)}
+    H=Math.max(1920,top+lines.length*LH+foot)}
   c.width=W;c.height=H;ctx=c.getContext('2d');
   const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#a33d57');g.addColorStop(1,'#83283f');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
   ctx.save();ctx.strokeStyle='rgba(255,255,255,.035)';ctx.lineWidth=1;for(let x=-H;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+H,H);ctx.stroke()}ctx.restore();
   const mandala=(cx,cy,r)=>{ctx.save();ctx.strokeStyle=GOLD;ctx.globalAlpha=.10;ctx.lineWidth=2.5;
     for(const[rr,n]of[[r,16],[r*.72,12],[r*.46,8]]){for(let k=0;k<n;k++){const a=2*Math.PI*k/n;ctx.beginPath();ctx.ellipse(cx+rr*.55*Math.cos(a),cy+rr*.55*Math.sin(a),rr*.45,rr*.16,a,0,2*Math.PI);ctx.stroke()}ctx.beginPath();ctx.arc(cx,cy,rr*1.02,0,2*Math.PI);ctx.stroke()}ctx.restore()};
-  mandala(W/2,top+lines.length*LH/2,Math.min(520,H*.48));
+  mandala(W/2,top+(tall?H-top-foot:lines.length*LH)/2,Math.min(520,H*.48));
   ctx.save();ctx.strokeStyle=GOLD;ctx.globalAlpha=.55;ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect?ctx.roundRect(36,36,W-72,H-72,28):ctx.rect(36,36,W-72,H-72);ctx.stroke();ctx.restore();
   const lotus=(cx,cy,s)=>{ctx.save();ctx.translate(cx,cy);ctx.scale(s,s);ctx.strokeStyle=GOLD;ctx.fillStyle=GOLD;ctx.lineWidth=2.2;ctx.lineCap='round';
     ctx.beginPath();ctx.moveTo(-120,0);ctx.lineTo(-34,0);ctx.moveTo(34,0);ctx.lineTo(120,0);ctx.stroke();
     for(const x of[-128,128]){ctx.beginPath();ctx.arc(x,0,3,0,2*Math.PI);ctx.fill()}
     const p=new Path2D('M0 -20C8 -10 8 6 0 14C-8 6 -8 -10 0 -20Z');ctx.globalAlpha=.25;ctx.fill(p);ctx.globalAlpha=1;ctx.stroke(p);
     ctx.stroke(new Path2D('M0 14C-10 8 -22 -2 -26 -12C-14 -10 -6 -2 0 6'));ctx.stroke(new Path2D('M0 14C10 8 22 -2 26 -12C14 -10 6 -2 0 6'));ctx.restore()};
-  lotus(W/2,170,1.3);
+  lotus(W/2,tall?215:170,1.3);
   ctx.fillStyle='#fff8ee';ctx.font=`600 ${size}px ${QF}`;ctx.textAlign='center';
   let y=top+Math.max(0,(H-top-foot-lines.length*LH)/2)+size;for(const ln of lines){if(ln)ctx.fillText(ln.w.join(' '),W/2,y);y+=LH}
   const fy=H-foot+60;lotus(W/2,fy,1);
